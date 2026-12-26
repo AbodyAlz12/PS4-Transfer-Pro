@@ -1107,48 +1107,50 @@ class MainActivity : Activity() {
                                 val dest = (if (base == "/") "" else base) + "/" + remoteName
                                 val ds = f.data()
                                 activeDataSocket = ds
-                                val response = f.send("STOR " + dest)
-                                if (!response.startsWith("1")) {
-                                    ds.close()
-                                    throw Exception("رفض PS4 استقبال الملف: " + response)
-                                }
-                                val input = contentResolver.openInputStream(task.uri)
-                                    ?: throw Exception("تعذر قراءة الملف من الهاتف")
-                                val out = ds.getOutputStream()
-                                val buffer = ByteArray(128 * 1024)
-                                var sent = 0L
-                                val startTime = System.currentTimeMillis()
-                                var lowBatteryWarned = false
                                 try {
-                                    while (true) {
-                                        awaitQueueResume(task)
-                                        val count = input.read(buffer)
-                                        if (count < 0) break
-                                        if (count == 0) continue
-                                        out.write(buffer, 0, count)
-                                        digest.update(buffer, 0, count)
-                                        sent += count
-                                        synchronized(queueLock) { task.sent = sent }
-                                        val battery = getSystemService(BATTERY_SERVICE) as BatteryManager
-                                        val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-                                        if (level in 1..15 && !lowBatteryWarned) {
-                                            lowBatteryWarned = true
-                                            setStatus("تنبيه: بطارية الهاتف منخفضة (" + level + "%).")
-                                        }
-                                        val elapsed = ((System.currentTimeMillis() - startTime).coerceAtLeast(1L)) / 1000.0
-                                        val speed = sent / elapsed
-                                        val percent = (sent * 100 / task.size).toInt().coerceIn(0, 100)
-                                        runOnUiThread {
-                                            progress.progress = percent
-                                            speedText.text = task.name + " • " + percent + "% • " +
-                                                String.format(Locale.US, "%.2f MB/s", speed / 1048576.0)
-                                        }
-                                        renderQueue()
+                                    val response = f.send("STOR " + dest)
+                                    if (!response.startsWith("1")) {
+                                        throw Exception("رفض PS4 استقبال الملف: " + response)
                                     }
-                                    out.flush()
+                                    val input = contentResolver.openInputStream(task.uri)
+                                        ?: throw Exception("تعذر قراءة الملف من الهاتف")
+                                    val out = ds.getOutputStream()
+                                    val buffer = ByteArray(128 * 1024)
+                                    var sent = 0L
+                                    val startTime = System.currentTimeMillis()
+                                    var lowBatteryWarned = false
+                                    try {
+                                        while (true) {
+                                            awaitQueueResume(task)
+                                            val count = input.read(buffer)
+                                            if (count < 0) break
+                                            if (count == 0) continue
+                                            out.write(buffer, 0, count)
+                                            digest.update(buffer, 0, count)
+                                            sent += count
+                                            synchronized(queueLock) { task.sent = sent }
+                                            val battery = getSystemService(BATTERY_SERVICE) as BatteryManager
+                                            val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                                            if (level in 1..15 && !lowBatteryWarned) {
+                                                lowBatteryWarned = true
+                                                setStatus("تنبيه: بطارية الهاتف منخفضة (" + level + "%).")
+                                            }
+                                            val elapsed = ((System.currentTimeMillis() - startTime).coerceAtLeast(1L)) / 1000.0
+                                            val speed = sent / elapsed
+                                            val percent = (sent * 100 / task.size).toInt().coerceIn(0, 100)
+                                            runOnUiThread {
+                                                progress.progress = percent
+                                                speedText.text = task.name + " • " + percent + "% • " +
+                                                    String.format(Locale.US, "%.2f MB/s", speed / 1048576.0)
+                                            }
+                                            renderQueue()
+                                        }
+                                        out.flush()
+                                    } finally {
+                                        try { input.close() } catch (_: Exception) {}
+                                        try { out.close() } catch (_: Exception) {}
+                                    }
                                 } finally {
-                                    try { input.close() } catch (_: Exception) {}
-                                    try { out.close() } catch (_: Exception) {}
                                     try { ds.close() } catch (_: Exception) {}
                                     activeDataSocket = null
                                 }
