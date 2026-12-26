@@ -34,7 +34,6 @@ class MainActivity : Activity() {
     private lateinit var filesText: TextView
     private lateinit var progress: ProgressBar
     private var picked: List<Uri> = emptyList()
-    private var connected = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,7 +94,7 @@ class MainActivity : Activity() {
             askName("اسم المجلد الجديد") { makeFolder(it) }
         })
         root.addView(btn("حذف ملف أو مجلد") {
-            askName("اسم الملف أو المجلد للحذف") { deleteFile(it) }
+            askName("اسم الملف أو المجلد للحذف") { deleteRemote(it) }
         })
 
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
@@ -130,11 +129,6 @@ class MainActivity : Activity() {
 
     private fun setStatus(t: String) {
         runOnUiThread { statusText.text = "الحالة: " + t }
-    }
-
-    private fun setConnected(v: Boolean) {
-        connected = v
-        setStatus(if (v) "متصل بـ PS4" else "غير متصل")
     }
 
     private fun ps4Ip(): String = ipInput.text.toString().trim()
@@ -193,11 +187,9 @@ class MainActivity : Activity() {
             try {
                 ftp { f ->
                     val r = f.send("PWD")
-                    setConnected(r.startsWith("2"))
                     setStatus("الاتصال ناجح: " + r)
                 }
             } catch (e: Exception) {
-                setConnected(false)
                 setStatus("فشل الاتصال: " + e.message)
             }
         }.start()
@@ -407,7 +399,7 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun deleteFile(name: String) {
+    private fun deleteRemote(name: String) {
         Thread {
             try {
                 ftp { f ->
