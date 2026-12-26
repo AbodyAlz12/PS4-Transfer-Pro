@@ -63,6 +63,7 @@ class MainActivity : Activity() {
     private var pendingDirectDownloadUrl: String = ""
     private var installPkgUri: Uri? = null
     private var installPkgName: String = ""
+    @Volatile private var installRemoteUrl: String = ""
     @Volatile private var pkgServer: ServerSocket? = null
     @Volatile private var pkgServerToken: String = ""
 
@@ -772,16 +773,21 @@ class MainActivity : Activity() {
         if (directUrl.isBlank() && !installPkgName.lowercase(Locale.ROOT).endsWith(".pkg")) { setStatus("اختر ملفاً ينتهي اسمه بـ .pkg"); return }
         Thread {
             try {
-                val packageUrl = if (directUrl.isNotBlank()) directUrl else {
+                if (directUrl.isNotBlank()) {
+                    installRemoteUrl = directUrl
+                    installPkgUri = null
+                } else {
                     val uri = localUri!!
                     if (fileSize(uri) <= 0L) throw Exception("تعذر معرفة حجم ملف PKG")
-                    val server = ensurePkgServer()
-                    val token = UUID.randomUUID().toString().replace("-", "")
-                    pkgServerToken = token
-                    val probe = Socket()
-                    val phoneIp = try { probe.connect(InetSocketAddress(ps4Ip(), 12800), 5000); probe.localAddress.hostAddress } finally { probe.close() }
-                    "http://$phoneIp:${server.localPort}/pkg/$token"
+                    installRemoteUrl = ""
+                    installPkgUri = uri
                 }
+                val server = ensurePkgServer()
+                val token = UUID.randomUUID().toString().replace("-", "")
+                pkgServerToken = token
+                val probe = Socket()
+                val phoneIp = try { probe.connect(InetSocketAddress(ps4Ip(), 12800), 5000); probe.localAddress.hostAddress } finally { probe.close() }
+                val packageUrl = "http://$phoneIp:${server.localPort}/pkg/$token"
                 val body = "{\"type\":\"direct\",\"packages\":[\"${jsonEscape(packageUrl)}\"]}"
                 val conn = URL("http://${ps4Ip()}:12800/api/install").openConnection() as HttpURLConnection
                 conn.requestMethod = "POST"; conn.connectTimeout = 10000; conn.readTimeout = 15000; conn.doOutput = true
@@ -809,8 +815,9 @@ class MainActivity : Activity() {
                         .setTitle("تم قبول طلب التثبيت")
                         .setMessage("قبل Remote Package Installer الطلب وأنشأ المهمة رقم $taskId للحزمة $title. هذا لا يعني أن التثبيت اكتمل بعد. تابع النتيجة على شاشة PS4.\n\n$response")
                         .setPositiveButton("حسناً", null).show()
-                    setStatus("قبل RPI الطلب • المهمة $taskId • بانتظار نتيجة التثبيت على PS4")
+                    setStatus("قبل RPI الطلب • المهمة $taskId • جاري متابعة تقدم PS4")
                 }
+                monitorInstallTask(taskId)
             } catch (e: Exception) { setStatus("تعذر بدء التثبيت: " + (e.message ?: "خطأ غير معروف")) }
         }.start()
     }
@@ -827,54 +834,177 @@ class MainActivity : Activity() {
     }
 
     private fun servePkgRequest(client: Socket) {
-        client.use { socket -> try {
-            socket.soTimeout = 15000
-            val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
-            val request = reader.readLine() ?: return
-            var range: String? = null
-            while (true) { val line = reader.readLine() ?: break; if (line.isEmpty()) break; if (line.startsWith("Range:", true)) range = line.substringAfter(":").trim() }
-            val method = request.substringBefore(" ").uppercase(Locale.ROOT)
-            val reqPath = request.split(" ").getOrNull(1) ?: ""
-            if ((method != "GET" && method != "HEAD") || reqPath != "/pkg/$pkgServerToken") {
-                val msg = "Not Found"; socket.getOutputStream().write("HTTP/1.1 404 Not Found\r\nContent-Length: ${msg.length}\r\nConnection: close\r\n\r\n$msg".toByteArray()); return
-            }
-            val uri = installPkgUri ?: return
-            val total = fileSize(uri); var start = 0L; var end = total - 1
-            if (range != null && range.startsWith("bytes=")) {
-                val spec = range.removePrefix("bytes=").substringBefore(",").trim()
-                val parts = spec.split("-", limit = 2)
-                if (parts.size != 2 || total <= 0L) {
-                    socket.getOutputStream().write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$total\r\nConnection: close\r\n\r\n".toByteArray())
+        client.use { socket ->
+            var sourceConnection: HttpURLConnection? = null
+            try {
+                socket.soTimeout = 60000
+                val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.ISO_8859_1))
+                val request = reader.readLine() ?: return
+                var range: String? = null
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.isEmpty()) break
+                    if (line.startsWith("Range:", true)) range = line.substringAfter(":").trim()
+                }
+                val method = request.substringBefore(" ").uppercase(Locale.ROOT)
+                val reqPath = request.split(" ").getOrNull(1) ?: ""
+                val out = socket.getOutputStream()
+                if ((method != "GET" && method != "HEAD") || reqPath != "/pkg/$pkgServerToken") {
+                    val msg = "Not Found"
+                    out.write("HTTP/1.1 404 Not Found\r\nContent-Length: ${msg.length}\r\nConnection: close\r\n\r\n$msg".toByteArray())
+                    out.flush()
                     return
                 }
-                val first = parts[0].toLongOrNull()
-                val last = parts[1].toLongOrNull()
-                if (first == null && last != null && last > 0L) {
-                    start = (total - last).coerceAtLeast(0L)
-                    end = total - 1
+                val remote = installRemoteUrl
+                if (remote.isNotBlank()) {
+                    val conn = (URL(remote).openConnection() as HttpURLConnection)
+                    sourceConnection = conn
+                    conn.instanceFollowRedirects = true
+                    conn.connectTimeout = 20000
+                    conn.readTimeout = 60000
+                    conn.requestMethod = method
+                    conn.setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
+                    if (!range.isNullOrBlank()) conn.setRequestProperty("Range", range)
+                    val code = conn.responseCode
+                    val reason = when (code) {
+                        200 -> "OK"; 206 -> "Partial Content"; 301 -> "Moved Permanently"
+                        302 -> "Found"; 403 -> "Forbidden"; 404 -> "Not Found"
+                        416 -> "Range Not Satisfiable"; else -> "Upstream Response"
+                    }
+                    val length = conn.getHeaderFieldLong("Content-Length", -1L)
+                    val contentRange = conn.getHeaderField("Content-Range")
+                    val headers = StringBuilder("HTTP/1.1 $code $reason\r\n")
+                        .append("Content-Type: application/octet-stream\r\n")
+                        .append("Accept-Ranges: bytes\r\n")
+                    if (length >= 0) headers.append("Content-Length: $length\r\n")
+                    if (!contentRange.isNullOrBlank()) headers.append("Content-Range: $contentRange\r\n")
+                    headers.append("Connection: close\r\n\r\n")
+                    out.write(headers.toString().toByteArray(Charsets.US_ASCII))
+                    out.flush()
+                    if (method != "HEAD" && code in 200..299) {
+                        val input = conn.inputStream
+                        input.use { stream ->
+                            val buffer = ByteArray(256 * 1024)
+                            while (true) {
+                                val count = stream.read(buffer)
+                                if (count < 0) break
+                                out.write(buffer, 0, count)
+                            }
+                            out.flush()
+                        }
+                    }
+                    runOnUiThread { setStatus("PS4 طلب الرابط من الهاتف • HTTP $code") }
                 } else {
-                    start = first ?: 0L
-                    end = last ?: (total - 1)
+                    val uri = installPkgUri ?: throw Exception("ملف PKG غير متاح على الهاتف")
+                    val total = fileSize(uri)
+                    if (total <= 0L) throw Exception("حجم ملف PKG غير صالح")
+                    var start = 0L
+                    var end = total - 1
+                    if (!range.isNullOrBlank() && range.startsWith("bytes=")) {
+                        val parts = range.removePrefix("bytes=").substringBefore(",").trim().split("-", limit = 2)
+                        if (parts.size != 2) throw Exception("طلب Range غير صالح")
+                        val first = parts[0].toLongOrNull()
+                        val last = parts[1].toLongOrNull()
+                        if (first == null && last != null && last > 0L) {
+                            start = (total - last).coerceAtLeast(0L)
+                        } else {
+                            start = first ?: 0L
+                            end = last ?: (total - 1)
+                        }
+                        if (start < 0L || start >= total || end < start) {
+                            out.write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$total\r\nConnection: close\r\n\r\n".toByteArray())
+                            out.flush()
+                            return
+                        }
+                        end = minOf(end, total - 1)
+                    }
+                    val partial = !range.isNullOrBlank()
+                    val length = end - start + 1
+                    val headers = StringBuilder(if (partial) "HTTP/1.1 206 Partial Content\r\n" else "HTTP/1.1 200 OK\r\n")
+                        .append("Content-Type: application/octet-stream\r\n")
+                        .append("Accept-Ranges: bytes\r\n")
+                        .append("Content-Length: $length\r\n")
+                    if (partial) headers.append("Content-Range: bytes $start-$end/$total\r\n")
+                    headers.append("Connection: close\r\n\r\n")
+                    out.write(headers.toString().toByteArray(Charsets.US_ASCII))
+                    out.flush()
+                    if (method != "HEAD") {
+                        contentResolver.openInputStream(uri)?.use { input ->
+                            var skipped = 0L
+                            while (skipped < start) {
+                                val n = input.skip(start - skipped)
+                                if (n <= 0L) break
+                                skipped += n
+                            }
+                            if (skipped != start) throw Exception("تعذر الوصول إلى موضع الملف")
+                            val buffer = ByteArray(256 * 1024)
+                            var remaining = length
+                            while (remaining > 0L) {
+                                val n = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                                if (n < 0) throw Exception("انتهى ملف الهاتف قبل اكتمال الإرسال")
+                                out.write(buffer, 0, n)
+                                remaining -= n
+                            }
+                            out.flush()
+                        } ?: throw Exception("تعذر فتح ملف PKG من الهاتف")
+                    }
+                    runOnUiThread { setStatus("PS4 يقرأ ملف PKG من الهاتف") }
                 }
-                if (start < 0L || start >= total || end < start) {
-                    socket.getOutputStream().write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$total\r\nConnection: close\r\n\r\n".toByteArray())
-                    return
+            } catch (e: Exception) {
+                runOnUiThread { setStatus("خطأ أثناء تسليم PKG إلى PS4: ${e.message ?: "اتصال غير معروف"}") }
+            } finally {
+                try { sourceConnection?.disconnect() } catch (_: Exception) {}
+            }
+        }
+    }
+
+    private fun monitorInstallTask(taskId: String) {
+        val id = taskId.toLongOrNull() ?: return
+        if (id <= 0L) return
+        val started = System.currentTimeMillis()
+        var zeroProgressChecks = 0
+        while (System.currentTimeMillis() - started < 10 * 60 * 1000L) {
+            try {
+                val conn = URL("http://${ps4Ip()}:12800/api/get_task_progress").openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 5000
+                conn.readTimeout = 7000
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write("{\"task_id\":$id}".toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+                conn.disconnect()
+                if (code in 200..299 && body.isNotBlank()) {
+                    val data = org.json.JSONObject(body)
+                    val error = data.optLong("error", 0L)
+                    val transferred = data.optLong("transferred_total", data.optLong("transferred", 0L))
+                    val total = data.optLong("length_total", data.optLong("length", 0L))
+                    if (error != 0L) {
+                        setStatus("PS4 أبلغ عن فشل المهمة $id • رمز الخطأ: $error")
+                        return
+                    }
+                    if (transferred > 0L) {
+                        zeroProgressChecks = 0
+                        val detail = if (total > 0L) " • ${(transferred * 100 / total).coerceIn(0, 100)}%" else " • تم نقل ${fmt(transferred)}"
+                        setStatus("PS4 ينزّل الحزمة • المهمة $id$detail")
+                    } else {
+                        zeroProgressChecks++
+                        if (zeroProgressChecks == 8) setStatus("المهمة $id مقبولة لكن PS4 لم يبدأ نقل بيانات الحزمة بعد؛ تحقق من ظهور طلب الملف على الهاتف")
+                    }
+                    val preparing = data.optLong("preparing_percent", -1L)
+                    val localCopy = data.optLong("local_copy_percent", -1L)
+                    if ((total > 0L && transferred >= total) || (preparing >= 100L && localCopy >= 100L)) {
+                        setStatus("اكتمل نقل بيانات المهمة $id إلى PS4؛ تحقق من اكتمال التثبيت على الجهاز")
+                        return
+                    }
                 }
-                end = minOf(end, total - 1)
+            } catch (_: Exception) {
+                // The RPI task-progress endpoint is optional across versions.
             }
-            val length = end - start + 1; val status = if (range == null) "200 OK" else "206 Partial Content"
-            val headers = StringBuilder().append("HTTP/1.1 $status\r\nContent-Type: application/octet-stream\r\nAccept-Ranges: bytes\r\nContent-Length: $length\r\n")
-            if (range != null) headers.append("Content-Range: bytes $start-$end/$total\r\n")
-            headers.append("Connection: close\r\n\r\n"); val out = socket.getOutputStream(); out.write(headers.toString().toByteArray(Charsets.US_ASCII)); out.flush()
-            if (method == "HEAD") return
-            contentResolver.openInputStream(uri)?.use { input ->
-                var skipped = 0L; while (skipped < start) { val n = input.skip(start - skipped); if (n <= 0) break; skipped += n }
-                if (skipped != start) throw Exception("تعذر الوصول إلى موضع الملف")
-                val buffer = ByteArray(512 * 1024); var remaining = length
-                while (remaining > 0) { val n = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt()); if (n < 0) break; out.write(buffer, 0, n); remaining -= n }
-                out.flush()
-            }
-        } catch (_: Exception) {} }
+            try { Thread.sleep(2000L) } catch (_: InterruptedException) { return }
+        }
+        setStatus("انتهت متابعة المهمة $id؛ راجع حالة التثبيت على شاشة PS4")
     }
     private fun goUp() {
         val p = currentPath.trimEnd('/')
