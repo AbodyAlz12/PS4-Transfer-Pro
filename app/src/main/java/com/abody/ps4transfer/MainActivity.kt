@@ -340,8 +340,10 @@ class MainActivity : Activity() {
         val stats = card()
         stats.addView(text("إحصائيات النقل", 16f, Color.WHITE, true))
         val statsPrefs = getSharedPreferences("ps4", MODE_PRIVATE)
-        statsBytesText = text("البيانات المنقولة: " + fmt(statsPrefs.getLong("stats_bytes", 0L)), 13f, gray, false)
-        statsCountText = text("عمليات ناجحة: " + statsPrefs.getInt("stats_success", 0) + " • فاشلة: " + statsPrefs.getInt("stats_failed", 0), 13f, gray, false)
+        val statsEnglish = prefs.getString("language", "ar") == "en"
+        statsBytesText = text((if (statsEnglish) "Data transferred: " else "البيانات المنقولة: ") + fmt(statsPrefs.getLong("stats_bytes", 0L)), 13f, gray, false)
+        statsCountText = text((if (statsEnglish) "Successful: " else "عمليات ناجحة: ") + statsPrefs.getInt("stats_success", 0) +
+            (if (statsEnglish) " • Failed: " else " • فاشلة: ") + statsPrefs.getInt("stats_failed", 0), 13f, gray, false)
         stats.addView(statsBytesText)
         stats.addView(statsCountText)
         settings.addView(stats)
@@ -1456,10 +1458,13 @@ class MainActivity : Activity() {
         prefs.edit().putLong("stats_bytes", total)
             .putInt(if (success) "stats_success" else "stats_failed", count).apply()
         runOnUiThread {
-            if (::statsBytesText.isInitialized) statsBytesText.text = "البيانات المنقولة: " + fmt(total)
+            val english = prefs.getString("language", "ar") == "en"
+            if (::statsBytesText.isInitialized) statsBytesText.text =
+                (if (english) "Data transferred: " else "البيانات المنقولة: ") + fmt(total)
             if (::statsCountText.isInitialized) {
-                statsCountText.text = "عمليات ناجحة: " + prefs.getInt("stats_success", 0) +
-                    " • فاشلة: " + prefs.getInt("stats_failed", 0)
+                statsCountText.text = (if (english) "Successful: " else "عمليات ناجحة: ") +
+                    prefs.getInt("stats_success", 0) + (if (english) " • Failed: " else " • فاشلة: ") +
+                    prefs.getInt("stats_failed", 0)
             }
         }
     }
