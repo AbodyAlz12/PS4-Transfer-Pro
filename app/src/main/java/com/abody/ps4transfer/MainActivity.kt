@@ -1092,12 +1092,13 @@ class MainActivity : Activity() {
                             break
                         } catch (e: Exception) {
                             lastError = explainFtpError(e.message ?: "خطأ غير معروف")
-                            if (task.attempts < 3 && !cancelledTaskIds.contains(task.id)) {
+                            if (cancelledTaskIds.contains(task.id)) break
+                            if (task.attempts < 3) {
                                 setStatus("تعذرت المهمة، ستتم إعادة المحاولة: " + task.name)
                                 Thread.sleep(1200L)
                                 task.sent = 0L
-                                synchronized(queueLock) { task.state = "queued"; persistQueueLocked() }
-                                break
+                                task.attempts++
+                                continue
                             }
                         }
                     }
