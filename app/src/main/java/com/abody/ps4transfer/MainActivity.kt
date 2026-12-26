@@ -26,11 +26,17 @@ import java.io.OutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.Inet4Address
+import java.net.NetworkInterface
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
 
@@ -172,7 +178,7 @@ class MainActivity : Activity() {
         val connCard = card()
         connText = text("🔴 غير متصل", 17f, Color.WHITE, true)
         connCard.addView(connText)
-        connCard.addView(text("اضغط اختبار الاتصال من قائمة الاتصال", 13f, gray, false))
+        connCard.addView(text("اختر «اختبار الاتصال» من صفحة الاتصال للتحقق من اتصال الجهاز.", 13f, gray, false))
         home.addView(connCard)
 
         home.addView(text("مركز النقل", 19f, Color.WHITE, true))
@@ -198,7 +204,7 @@ class MainActivity : Activity() {
         home.addView(text("الملفات المختارة", 17f, Color.WHITE, true))
         pickedBox = LinearLayout(this)
         pickedBox.orientation = LinearLayout.VERTICAL
-        pickedBox.addView(text("ما اخترت شيء بعد، اضغط نقل جديد", 13f, gray, false))
+        pickedBox.addView(text("لم تختر ملفات بعد. اضغط «اختيار ملفات» للبدء.", 13f, gray, false))
         home.addView(pickedBox)
 
         home.addView(text("تنزيل مباشر من رابط", 19f, Color.WHITE, true))
@@ -216,7 +222,7 @@ class MainActivity : Activity() {
         val conn = page()
         conn.addView(text("اتصال جديد", 19f, Color.WHITE, true))
         val connForm = card()
-        connForm.addView(text("عنوان IP متاع PS4", 14f, gray, false))
+        connForm.addView(text("عنوان IP لجهاز PS4", 14f, gray, false))
         ipInput = input(prefs.getString("ip", "192.168.1.50") ?: "192.168.1.50")
         connForm.addView(ipInput)
         connForm.addView(text("منفذ FTP", 14f, gray, false))
@@ -232,7 +238,7 @@ class MainActivity : Activity() {
         conn.addView(r3)
         val savedCard = card()
         savedCard.addView(text("🎮 الجهاز المحفوظ", 16f, Color.WHITE, true))
-        savedCard.addView(text("يتحفظ IP والمنفذ والمسار تلقائياً بعد كل عملية", 13f, gray, false))
+        savedCard.addView(text("يُحفظ عنوان IP والمنفذ ومسار الوجهة تلقائياً بعد كل عملية.", 13f, gray, false))
         conn.addView(savedCard)
 
         // ===== الملفات =====
@@ -241,7 +247,7 @@ class MainActivity : Activity() {
         val pathCard = card()
         pathText = text("📂 " + currentPath, 15f, Color.WHITE, true)
         pathCard.addView(pathText)
-        pathCard.addView(text("اضغط على مجلد للدخول، واضغط مطولاً على ملف للحذف", 12f, gray, false))
+        pathCard.addView(text("اضغط على المجلد لفتحه، أو اضغط مطولاً على الملف لحذفه.", 12f, gray, false))
         files.addView(pathCard)
         val r4 = row()
         r4.addView(smallBtn("🔄 عرض الملفات") { showFiles() })
@@ -264,7 +270,7 @@ class MainActivity : Activity() {
         files.addView(r6)
         filesBox = LinearLayout(this)
         filesBox.orientation = LinearLayout.VERTICAL
-        filesBox.addView(text("اضغط عرض الملفات باش تظهر هنا", 13f, gray, false))
+        filesBox.addView(text("اضغط «عرض الملفات» لعرض محتويات المجلد هنا.", 13f, gray, false))
         files.addView(filesBox)
 
         // ===== الإعدادات =====
@@ -273,7 +279,7 @@ class MainActivity : Activity() {
         val perf = card()
         perf.addView(text("إعدادات الأداء", 16f, Color.WHITE, true))
         perf.addView(switchRow("منع إطفاء الشاشة أثناء النقل", "awake"))
-        perf.addView(text("أزلت الخيارات الوهمية التي لم تكن تغيّر أداء النقل فعلياً. ستظهر هنا فقط الإعدادات التي تم ربطها بوظائف حقيقية.", 12f, gray, false))
+        perf.addView(text("عند تفعيل هذا الخيار، تبقى الشاشة مضاءة ولا تنطفئ تلقائياً أثناء استخدام التطبيق.", 12f, gray, false))
         settings.addView(perf)
         val info = card()
         info.addView(text("ℹ عن التطبيق", 16f, Color.WHITE, true))
@@ -302,7 +308,15 @@ class MainActivity : Activity() {
         }
         root.addView(nav)
 
+        window.statusBarColor = bg
+        window.navigationBarColor = Color.parseColor("#0F1A2E")
         setContentView(root)
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            view.setPadding(0, insets.systemWindowInsetTop, 0, 0)
+            nav.setPadding(8, 8, 8, 8 + insets.systemWindowInsetBottom)
+            insets
+        }
+        root.requestApplyInsets()
         showPage(0)
     }
 
@@ -372,30 +386,106 @@ class MainActivity : Activity() {
     }
 
     private fun discover() {
-        setStatus("جاري البحث عن PS4...")
+        val port = portInput.text.toString().trim().toIntOrNull()
+        if (port == null || port !in 1..65535) {
+            setStatus("أدخل رقم منفذ صالحاً قبل البحث.")
+            return
+        }
+        saveAll()
+        setStatus("جارٍ تحديد شبكة Wi-Fi والبحث عن جهاز PS4...")
         Thread {
+            var executor: java.util.concurrent.ExecutorService? = null
             try {
-                val socket = DatagramSocket()
-                socket.broadcast = true
-                socket.soTimeout = 3000
-                val msg = "SRCH".toByteArray()
-                socket.send(DatagramPacket(msg, msg.size, InetAddress.getByName("255.255.255.255"), 987))
-                val buf = ByteArray(1024)
-                val reply = DatagramPacket(buf, buf.size)
-                socket.receive(reply)
-                val ip = reply.address.hostAddress ?: ""
-                runOnUiThread { ipInput.setText(ip); saveAll() }
-                setStatus("تم العثور على PS4: " + ip)
-                socket.close()
+                val hosts = linkedSetOf<String>()
+                val interfaces = NetworkInterface.getNetworkInterfaces()
+                    ?: throw Exception("تعذر الوصول إلى معلومات الشبكة.")
+                while (interfaces.hasMoreElements()) {
+                    val network = interfaces.nextElement()
+                    val interfaceName = network.name.lowercase(Locale.US)
+                    if (!network.isUp || network.isLoopback ||
+                        interfaceName.startsWith("lo") ||
+                        interfaceName.startsWith("tun") ||
+                        interfaceName.startsWith("rmnet")) continue
+                    for (interfaceAddress in network.interfaceAddresses) {
+                        val address = interfaceAddress.address
+                        if (address !is Inet4Address || address.isLoopbackAddress) continue
+                        val prefix = interfaceAddress.networkPrefixLength.toInt().coerceIn(1, 32)
+                        val scanPrefix = maxOf(prefix, 24)
+                        val mask = -1 shl (32 - scanPrefix)
+                        var localIp = 0
+                        for (byte in address.address) localIp = (localIp shl 8) or (byte.toInt() and 0xFF)
+                        val subnet = localIp and mask
+                        val broadcast = subnet or mask.inv()
+                        for (candidate in (subnet + 1) until broadcast) {
+                            if (candidate == localIp) continue
+                            val host = listOf(
+                                (candidate ushr 24) and 0xFF,
+                                (candidate ushr 16) and 0xFF,
+                                (candidate ushr 8) and 0xFF,
+                                candidate and 0xFF
+                            ).joinToString(".")
+                            hosts.add(host)
+                        }
+                    }
+                }
+                if (hosts.isEmpty()) throw Exception("لم يتم العثور على شبكة محلية. تأكد من اتصال الهاتف بشبكة Wi-Fi.")
+                executor = Executors.newFixedThreadPool(32)
+                val completion = ExecutorCompletionService<String?>(executor)
+                for (host in hosts) {
+                    completion.submit(Callable { if (hasFtpService(host, port)) host else null })
+                }
+                var foundIp: String? = null
+                var completed = 0
+                while (completed < hosts.size) {
+                    val future = completion.poll(12, TimeUnit.SECONDS) ?: break
+                    completed++
+                    val candidate = future.get()
+                    if (candidate != null) {
+                        foundIp = candidate
+                        break
+                    }
+                    if (completed % 32 == 0) setStatus("جارٍ فحص أجهزة الشبكة: " + completed + " من " + hosts.size)
+                }
+                if (foundIp != null) {
+                    val discoveredIp = foundIp
+                    runOnUiThread {
+                        ipInput.setText(discoveredIp)
+                        saveAll()
+                        setStatus("تم العثور على خادم FTP في الجهاز: " + discoveredIp)
+                    }
+                } else {
+                    setStatus("لم يتم العثور على PS4. تأكد من تشغيل خادم FTP على الجهاز، واتصال الهاتف وPS4 بالشبكة نفسها، وصحة المنفذ.")
+                }
             } catch (e: Exception) {
-                setStatus("لم يتم العثور، أدخل IP يدوياً من قائمة الاتصال")
+                setStatus("تعذر البحث عن PS4: " + (e.message ?: "تحقق من اتصال Wi-Fi."))
+            } finally {
+                executor?.shutdownNow()
             }
         }.start()
     }
 
+    private fun hasFtpService(host: String, port: Int): Boolean {
+        val socket = Socket()
+        return try {
+            socket.connect(InetSocketAddress(host, port), 450)
+            socket.soTimeout = 800
+            val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
+            val greeting = reader.readLine() ?: return false
+            if (!greeting.startsWith("220")) return false
+            val writer = socket.getOutputStream()
+            writer.write("USER anonymous\\r\\n".toByteArray())
+            writer.flush()
+            val response = reader.readLine() ?: return false
+            response.startsWith("230") || response.startsWith("331") || response.startsWith("332")
+        } catch (_: Exception) {
+            false
+        } finally {
+            try { socket.close() } catch (_: Exception) { }
+        }
+    }
     private fun testConnection() {
         saveAll()
-        setStatus("جاري اختبار الاتصال...")
+        setStatus("جارٍ اختبار الاتصال...")
         Thread {
             try {
                 ftp { f ->
@@ -437,7 +527,7 @@ class MainActivity : Activity() {
             for (uri in list) {
                 pickedBox.addView(fileCard("📦", fileName(uri), fmt(fileSize(uri))))
             }
-            setStatus("تم اختيار " + list.size + " ملف، اضغط بدء الرفع")
+            setStatus("تم اختيار " + list.size + " ملف. اختر «رفع إلى PS4» لبدء النقل.")
         } else if (requestCode == 103 && resultCode == RESULT_OK && data?.data != null) {
             val targetUri = data.data!!
             try { contentResolver.takePersistableUriPermission(targetUri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) {}
@@ -601,7 +691,7 @@ class MainActivity : Activity() {
 
     private fun upload() {
         if (picked.isEmpty()) {
-            setStatus("اختر ملفات أولاً من نقل جديد")
+            setStatus("يرجى اختيار ملف واحد على الأقل قبل بدء الرفع.")
             return
         }
         saveAll()
@@ -676,7 +766,7 @@ class MainActivity : Activity() {
     private fun downloadUrlToUri(source: String, target: Uri) {
         var connection: HttpURLConnection? = null
         try {
-            setStatus("جاري الاتصال برابط التحميل...")
+            setStatus("جارٍ الاتصال برابط التحميل...")
             connection = (URL(source).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 20000
                 readTimeout = 30000
@@ -737,7 +827,7 @@ class MainActivity : Activity() {
 
     private fun showFiles() {
         saveAll()
-        setStatus("جاري جلب قائمة الملفات...")
+        setStatus("جارٍ جلب قائمة الملفات...")
         Thread {
             try {
                 ftp { f ->
@@ -775,7 +865,7 @@ class MainActivity : Activity() {
                                     e.first.lowercase().endsWith(".jpg") -> "🖼"
                                 else -> "📄"
                             }
-                            val sub = if (e.second) "مجلد، اضغط للدخول" else fmt(e.third)
+                            val sub = if (e.second) "مجلد • اضغط لفتحه" else fmt(e.third)
                             val c = fileCard(icon, e.first, sub)
                             val entryName = e.first
                             val entryDir = e.second
