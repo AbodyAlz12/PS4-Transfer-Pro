@@ -51,6 +51,9 @@ class MainActivity : Activity() {
     private lateinit var progress: ProgressBar
     private var picked: List<Uri> = emptyList()
     private var currentPath = "/data/pkg"
+    private var pendingDownloadName = ""
+    private var sortBySize = false
+    private var searchTerm = ""
 
     private fun rounded(color: Int, radius: Float): GradientDrawable {
         val d = GradientDrawable()
@@ -236,6 +239,10 @@ class MainActivity : Activity() {
             showFiles()
         })
         files.addView(r5)
+        val r6 = row()
+        r6.addView(smallBtn("🔎 بحث") { askName("ابحث عن ملف أو مجلد") { searchTerm = it.trim(); showFiles() } })
+        r6.addView(smallBtn("↕ ترتيب: " + if (sortBySize) "الحجم" else "الاسم") { sortBySize = !sortBySize; showFiles() })
+        files.addView(r6)
         filesBox = LinearLayout(this)
         filesBox.orientation = LinearLayout.VERTICAL
         filesBox.addView(text("اضغط عرض الملفات باش تظهر هنا", 13f, gray, false))
@@ -256,6 +263,9 @@ class MainActivity : Activity() {
         info.addView(text("ℹ عن التطبيق", 16f, Color.WHITE, true))
         info.addView(text("PS4 Transfer Pro\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\nالمنفذ الافتراضي 2121", 13f, gray, false))
         settings.addView(info)
+        val historyRow = row()
+        historyRow.addView(smallBtn("📜 سجل النقل") { showHistory() })
+        settings.addView(historyRow)
 
         // ===== شريط القوائم تحت =====
         val nav = LinearLayout(this)
@@ -406,6 +416,39 @@ class MainActivity : Activity() {
                 pickedBox.addView(fileCard("📦", fileName(uri), fmt(fileSize(uri))))
             }
             setStatus("تم اختيار " + list.size + " ملف، اضغط بدء الرفع")
+        } else if (requestCode == 101 && resultCode == RESULT_OK && data?.data != null) {
+            val targetUri = data.data!!
+            val remoteName = pendingDownloadName
+            Thread {
+                try {
+                    ftp { f ->
+                        val remotePath = currentPath.trimEnd('/') + "/" + remoteName
+                        val ds = f.data()
+                        val response = f.send("RETR " + remotePath)
+                        if (!response.startsWith("1")) { ds.close(); throw Exception("تعذر بدء التنزيل: " + response) }
+                        val output = contentResolver.openOutputStream(targetUri) ?: throw Exception("تعذر إنشاء الملف على الهاتف")
+                        var received = 0L
+                        ds.getInputStream().use { input ->
+                            output.use { out ->
+                                val buffer = ByteArray(262144)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    out.write(buffer, 0, count)
+                                    received += count
+                                    if (received % (4L * 1024 * 1024) < count) setStatus("جاري تنزيل " + remoteName + " • " + fmt(received))
+                                }
+                                out.flush()
+                            }
+                        }
+                        ds.close()
+                        val completed = f.readReply()
+                        if (!completed.startsWith("2")) throw Exception("اكتمل النقل بشكل غير مؤكد: " + completed)
+                        recordTransfer("تنزيل", remoteName)
+                        setStatus("تم تنزيل " + remoteName + " بنجاح • " + fmt(received))
+                    }
+                } catch (e: Exception) { setStatus("فشل التنزيل: " + e.message) }
+            }.start()
         }
     }
 
@@ -565,6 +608,7 @@ class MainActivity : Activity() {
                         if (!done.startsWith("2")) throw Exception("الرفع فشل: " + done)
                     }
                     runOnUiThread { progress.progress = 100 }
+                    for (uri in picked) recordTransfer("رفع", fileName(uri))
                     setStatus("اكتمل الرفع بنجاح ✅")
                 }
             } catch (e: Exception) {
@@ -607,12 +651,14 @@ class MainActivity : Activity() {
                     }
                     entries.sortWith(compareByDescending<Triple<String, Boolean, Long>> { it.second }
                         .thenBy { it.first.lowercase() })
+                    if (sortBySize) entries.sortByDescending { it.third }
+                    val visibleEntries = entries.filter { it.first.contains(searchTerm, ignoreCase = true) }
                     runOnUiThread {
                         filesBox.removeAllViews()
-                        if (entries.isEmpty()) {
-                            filesBox.addView(text("المجلد فارغ", 14f, gray, false))
+                        if (visibleEntries.isEmpty()) {
+                            filesBox.addView(text(if (searchTerm.isBlank()) "المجلد فارغ" else "لا توجد نتائج للبحث", 14f, gray, false))
                         }
-                        for (e in entries) {
+                        for (e in visibleEntries) {
                             val icon = when {
                                 e.second -> "📁"
                                 e.first.lowercase().endsWith(".pkg") -> "📦"
@@ -635,7 +681,8 @@ class MainActivity : Activity() {
                                     AlertDialog.Builder(this@MainActivity)
                                         .setTitle(entryName)
                                         .setMessage("الحجم: " + fmt(entrySize) + "\nالمسار: " + currentPath)
-                                        .setPositiveButton("إغلاق", null)
+                                        .setPositiveButton("تنزيل") { _, _ -> startDownload(entryName) }
+                                        .setNeutralButton("إعادة تسمية") { _, _ -> askName("الاسم الجديد") { newName -> renameRemote(entryName, newName) } }
                                         .setNegativeButton("حذف") { _, _ -> deleteRemote(entryName) }
                                         .show()
                                 }
@@ -651,12 +698,59 @@ class MainActivity : Activity() {
                             filesBox.addView(c)
                         }
                     }
-                    setStatus("تم جلب " + entries.size + " عنصر")
+                    setStatus("تم جلب " + visibleEntries.size + " عنصر")
                 }
             } catch (e: Exception) {
                 setStatus("فشل جلب القائمة: " + e.message)
             }
         }.start()
+    }
+
+    private fun startDownload(name: String) {
+        pendingDownloadName = name
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        intent.type = "*/*"
+        intent.putExtra(Intent.EXTRA_TITLE, name)
+        startActivityForResult(intent, 101)
+    }
+
+    private fun renameRemote(oldName: String, newName: String) {
+        val safeName = newName.trim()
+        if (safeName.isEmpty() || safeName.contains("/") || safeName.contains("\\") || safeName.contains("\r") || safeName.contains("\n")) {
+            setStatus("اسم الملف غير صالح"); return
+        }
+        Thread {
+            try {
+                ftp { f ->
+                    val oldPath = currentPath.trimEnd('/') + "/" + oldName
+                    val newPath = currentPath.trimEnd('/') + "/" + safeName
+                    val from = f.send("RNFR " + oldPath)
+                    if (!from.startsWith("3")) throw Exception("تعذر تحديد الملف: " + from)
+                    val to = f.send("RNTO " + newPath)
+                    if (!to.startsWith("2")) throw Exception("فشلت إعادة التسمية: " + to)
+                    recordTransfer("إعادة تسمية", oldName + " ← " + safeName)
+                    setStatus("تمت إعادة التسمية بنجاح")
+                }
+                showFiles()
+            } catch (e: Exception) { setStatus("فشلت إعادة التسمية: " + e.message) }
+        }.start()
+    }
+
+    private fun recordTransfer(action: String, name: String) {
+        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        val history = prefs.getStringSet("transfer_history", emptySet())?.toMutableSet() ?: mutableSetOf()
+        history.add(System.currentTimeMillis().toString() + " | " + action + " | " + name)
+        prefs.edit().putStringSet("transfer_history", history).apply()
+    }
+
+    private fun showHistory() {
+        val history = getSharedPreferences("ps4", MODE_PRIVATE).getStringSet("transfer_history", emptySet())?.toList()?.sortedDescending() ?: emptyList()
+        AlertDialog.Builder(this).setTitle("سجل عمليات النقل")
+            .setMessage(if (history.isEmpty()) "لا توجد عمليات مسجلة بعد" else history.joinToString("\n"))
+            .setPositiveButton("إغلاق", null)
+            .setNeutralButton("مسح السجل") { _, _ -> getSharedPreferences("ps4", MODE_PRIVATE).edit().remove("transfer_history").apply(); setStatus("تم مسح سجل النقل") }
+            .show()
     }
 
     private fun makeFolder(name: String) {
