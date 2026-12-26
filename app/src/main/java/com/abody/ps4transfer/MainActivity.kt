@@ -352,12 +352,12 @@ class MainActivity : Activity() {
         val values = arrayOf("night", "black", "purple")
         val current = getSharedPreferences("ps4", MODE_PRIVATE).getString("theme", "night")
         val selected = values.indexOf(current).coerceAtLeast(0)
-        AlertDialog.Builder(this).setTitle("سمة التطبيق")
+        AlertDialog.Builder(this).setTitle(tr("سمة التطبيق"))
             .setSingleChoiceItems(labels, selected) { dialog, which ->
                 getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("theme", values[which]).apply()
                 dialog.dismiss()
                 recreate()
-            }.setNegativeButton("إلغاء", null).show()
+            }.setNegativeButton(tr("إلغاء"), null).show()
     }
 
     private fun chooseLanguage() {
@@ -411,7 +411,22 @@ class MainActivity : Activity() {
             "🌐 اللغة / Language" to "🌐 Language", "ℹ عن التطبيق" to "ℹ About",
             "📜 سجل النقل" to "📜 Transfer history", "سمة التطبيق" to "App theme", "لغة التطبيق" to "App language",
             "إلغاء" to "Cancel", "موافق" to "OK", "تنزيل" to "Download", "إعادة تسمية" to "Rename", "حذف" to "Delete",
-            "مجلد • اضغط لفتحه" to "Folder • tap to open", "المجلد فارغ" to "Folder is empty", "لا توجد نتائج للبحث" to "No search results"
+            "مجلد • اضغط لفتحه" to "Folder • tap to open", "المجلد فارغ" to "Folder is empty", "لا توجد نتائج للبحث" to "No search results",
+            "اضغط على المجلد لفتحه، أو اضغط مطولاً على الملف لحذفه." to "Tap a folder to open it, or long-press a file to delete it.",
+            "اسم المجلد الجديد" to "New folder name", "ابحث عن ملف أو مجلد" to "Search for a file or folder",
+            "ترتيب: الاسم" to "Sort: name", "ترتيب: الحجم" to "Sort: size", "الحجم" to "Size", "الاسم" to "Name",
+            "مسح السجل" to "Clear history", "إغلاق" to "Close", "لا توجد عمليات مسجلة بعد" to "No operations recorded yet",
+            "سجل عمليات النقل" to "Transfer history", "اسم الملف غير صالح" to "Invalid file name",
+            "لم يتم العثور على شبكة محلية. تأكد من اتصال الهاتف بشبكة Wi-Fi." to "No local network found. Connect the phone to Wi-Fi.",
+            "تعذر الوصول إلى معلومات الشبكة." to "Could not read network information.",
+            "تعذر الوصول إلى خادم FTP" to "Could not reach the FTP server",
+            "يرجى اختيار ملف واحد على الأقل قبل بدء الرفع." to "Select at least one file before uploading.",
+            "تم إنشاء المجلد:" to "Folder created:", "فشل إنشاء المجلد:" to "Could not create folder:",
+            "فشل الحذف:" to "Delete failed:", "تم الحذف:" to "Deleted:",
+            "فشل التنزيل:" to "Download failed:", "تم تنزيل" to "Downloaded",
+            "جارٍ رفع:" to "Uploading:", "جارٍ تنزيل" to "Downloading",
+            "تعذر بدء التنزيل:" to "Could not start download:",
+            "المجلد الرئيسي" to "Root folder"
         )
         return translations[value] ?: value
     }
@@ -498,9 +513,9 @@ class MainActivity : Activity() {
     private fun askName(title: String, action: (String) -> Unit) {
         val input = EditText(this)
         AlertDialog.Builder(this)
-            .setTitle(title)
+            .setTitle(tr(title))
             .setView(input)
-            .setPositiveButton("موافق") { _, _ ->
+            .setPositiveButton(tr("موافق")) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isNotEmpty()) action(name)
             }
@@ -556,9 +571,11 @@ class MainActivity : Activity() {
                 val completion = ExecutorCompletionService<String?>(executor)
                 val savedIp = ps4Ip()
                 var foundIp: String? = if (savedIp.isNotBlank() && hasFtpService(savedIp, port)) savedIp else null
-                for (host in hosts) {
-                    if (host == savedIp) continue
-                    completion.submit(Callable { if (hasFtpService(host, port)) host else null })
+                if (foundIp == null) {
+                    for (host in hosts) {
+                        if (host == savedIp) continue
+                        completion.submit(Callable { if (hasFtpService(host, port)) host else null })
+                    }
                 }
                 var completed = 0
                 while (foundIp == null && completed < hosts.size) {
@@ -920,9 +937,9 @@ class MainActivity : Activity() {
                                 } else {
                                     AlertDialog.Builder(this@MainActivity)
                                         .setTitle(entryName)
-                                        .setMessage("الحجم: " + fmt(entrySize) + "\nالمسار: " + currentPath)
+                                        .setMessage(tr("الحجم: ") + fmt(entrySize) + "\nالمسار: " + currentPath)
                                         .setPositiveButton("تنزيل") { _, _ -> startDownload(entryName) }
-                                        .setNeutralButton("إعادة تسمية") { _, _ -> askName("الاسم الجديد") { newName -> renameRemote(entryName, newName) } }
+                                        .setNeutralButton(tr("إعادة تسمية")) { _, _ -> askName("الاسم الجديد") { newName -> renameRemote(entryName, newName) } }
                                         .setNegativeButton("حذف") { _, _ -> deleteRemote(entryName) }
                                         .show()
                                 }
