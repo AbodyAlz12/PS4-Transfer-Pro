@@ -303,7 +303,7 @@ class MainActivity : Activity() {
                     }
                 }.start()
 
-                val pkgUrl = "http://$phoneIp:8080/${URLEncoder.encode(name, "UTF-8")}"
+                val pkgUrl = "http://$phoneIp:8080/file.pkg"
                 val body = JSONObject().apply {
                     put("type", "direct")
                     put("packages", JSONArray().put(pkgUrl))
