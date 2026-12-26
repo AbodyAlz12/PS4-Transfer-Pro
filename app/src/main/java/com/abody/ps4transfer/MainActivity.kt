@@ -74,7 +74,7 @@ class MainActivity : Activity() {
     @Volatile private var queuePaused = false
     @Volatile private var activeTaskId: String? = null
     @Volatile private var activeDataSocket: Socket? = null
-    private val cancelledTaskIds = mutableSetOf<String>()
+    private val cancelledTaskIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private lateinit var queueBox: LinearLayout
     private lateinit var queueSummary: TextView
     private lateinit var statsBytesText: TextView
@@ -1072,7 +1072,7 @@ class MainActivity : Activity() {
                                         out.write(buffer, 0, count)
                                         digest.update(buffer, 0, count)
                                         sent += count
-                                        task.sent = sent
+                                        synchronized(queueLock) { task.sent = sent }
                                         val battery = getSystemService(BATTERY_SERVICE) as BatteryManager
                                         val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
                                         if (level in 1..15 && !lowBatteryWarned) {
