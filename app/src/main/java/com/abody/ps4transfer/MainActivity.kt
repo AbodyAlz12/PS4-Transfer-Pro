@@ -332,7 +332,8 @@ class MainActivity : Activity() {
         settings.addView(appearance)
         val info = card()
         info.addView(text("ℹ عن التطبيق", 16f, Color.WHITE, true))
-        info.addView(text("PS4 Transfer Pro\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\nالمنفذ الافتراضي 2121", 13f, gray, false))
+        val aboutText = if (prefs.getString("language", "ar") == "en") "PS4 Transfer Pro\nTransfer PKG files from your phone to PS4 over FTP\nDefault port: 2121" else "PS4 Transfer Pro\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\nالمنفذ الافتراضي 2121"
+        info.addView(text(aboutText, 13f, gray, false))
         settings.addView(info)
         val historyRow = row()
         historyRow.addView(smallBtn("📜 سجل النقل") { showHistory() })
@@ -416,7 +417,8 @@ class MainActivity : Activity() {
     }
 
     private fun chooseTheme() {
-        val labels = arrayOf("أزرق ليلي", "أسود", "بنفسجي")
+        val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+        val labels = if (english) arrayOf("Night blue", "Black", "Purple") else arrayOf("أزرق ليلي", "أسود", "بنفسجي")
         val values = arrayOf("night", "black", "purple")
         val current = getSharedPreferences("ps4", MODE_PRIVATE).getString("theme", "night")
         val selected = values.indexOf(current).coerceAtLeast(0)
@@ -433,7 +435,7 @@ class MainActivity : Activity() {
         val values = arrayOf("ar", "en")
         val current = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar")
         val selected = values.indexOf(current).coerceAtLeast(0)
-        AlertDialog.Builder(this).setTitle("لغة التطبيق")
+        AlertDialog.Builder(this).setTitle(tr("لغة التطبيق"))
             .setSingleChoiceItems(labels, selected) { dialog, which ->
                 getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("language", values[which]).apply()
                 dialog.dismiss()
@@ -451,7 +453,12 @@ class MainActivity : Activity() {
             "تعذر البحث عن PS4:" to "Could not find PS4:",
             "جارٍ اختبار الاتصال..." to "Testing connection...",
             "جارٍ تحديد شبكة Wi-Fi والبحث عن جهاز PS4..." to "Searching the Wi-Fi network for PS4...",
-            "أدخل رقم منفذ صالحاً قبل البحث." to "Enter a valid FTP port before searching."
+            "أدخل رقم منفذ صالحاً قبل البحث." to "Enter a valid FTP port before searching.",
+            "جارٍ فحص منافذ FTP الشائعة على " to "Scanning common FTP ports on ",
+            "تم العثور على خدمة FTP على المنفذ " to "FTP service found on port ",
+            "جارٍ قياس زمن استجابة خادم FTP..." to "Measuring FTP server response time...",
+            "الخادم يستجيب • زمن الاتصال وأمر PWD: " to "Server responded • connection and PWD time: ",
+            "فشل قياس الاستجابة:" to "Response measurement failed:"
         )
         val connectionMatch = connectionPrefixes.firstOrNull { value.startsWith(it.first) }
         if (connectionMatch != null) return connectionMatch.second + value.removePrefix(connectionMatch.first)
@@ -1602,7 +1609,8 @@ class MainActivity : Activity() {
 
     private fun showHistory() {
         val history = getSharedPreferences("ps4", MODE_PRIVATE).getStringSet("transfer_history", emptySet())?.toList()?.sortedDescending() ?: emptyList()
-        val labels = arrayOf("الكل", "رفع", "تنزيل", "إعادة تسمية")
+        val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+        val labels = if (english) arrayOf("All", "Upload", "Download", "Rename") else arrayOf("الكل", "رفع", "تنزيل", "إعادة تسمية")
         AlertDialog.Builder(this).setTitle("سجل عمليات النقل")
             .setItems(labels) { _, which ->
                 val filtered = when (which) {
