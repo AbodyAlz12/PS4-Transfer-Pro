@@ -450,5 +450,18 @@ class MainActivity : Activity() {
                     val cwd = f.send("CWD " + dest)
                     if (!cwd.startsWith("2")) throw Exception("المسار غير متاح: " + cwd)
                     val text = f.data().use { ds ->
-                        val r = f.send("LIST")
+                                 val r = f.send("LIST"); if (!r.startsWith("1"))
+                            throw Exception("رفض العرض: " + r)
+                        ds.getInputStream().bufferedReader().readText()
+                    }
+                    f.reply()
+                    if (text.isEmpty()) setStatus("المجلد فارغ: " + dest)
+                    else setStatus("ملفات " + dest + ": " + text)
+                }
+            } catch (e: Exception) {
+                setStatus("فشل العرض: " + e.message)
+            }
+        }.start()
+    }
+}
                  
