@@ -347,14 +347,6 @@ class MainActivity : Activity() {
         stats.addView(statsBytesText)
         stats.addView(statsCountText)
         settings.addView(stats)
-        val featureCard = card()
-        featureCard.addView(text("مركز الأدوات والميزات", 16f, Color.WHITE, true))
-        featureCard.addView(text("• إدارة قائمة النقل: إضافة ملفات أثناء العمل، ترتيب المهام، إيقاف ومتابعة، إلغاء وإعادة المحاولة.\n• مراقبة النقل: تقدم وسرعة كل ملف، حجم البيانات، وعدّاد النجاح والفشل.\n• التحقق: رفض الملفات الفارغة، حساب SHA-256 محلياً، ومقارنة الحجم البعيد عند دعم FTP لأمر SIZE.\n• مدير PS4: تصفح الملفات، تنزيل، إعادة تسمية، حذف، إنشاء مجلد، وبحث وترتيب.\n• الاتصال: اكتشاف الجهاز، فحص منفذ FTP، وقياس زمن الاستجابة.\n• السجل والإعدادات: سجل العمليات، السمات، اللغة، وحفظ إعدادات الجهاز.", 12f, gray, false))
-        val featureActions = row()
-        featureActions.addView(smallBtn("فتح قائمة النقل") { showPage(0) })
-        featureActions.addView(smallBtn("فتح مدير الملفات") { showPage(2) })
-        featureCard.addView(featureActions)
-        settings.addView(featureCard)
 
         // ===== شريط القوائم تحت =====
         val nav = LinearLayout(this)
@@ -525,7 +517,86 @@ class MainActivity : Activity() {
             "تمت متابعة قائمة النقل." to "Transfer resumed.",
             "البيانات المنقولة:" to "Data transferred:",
             "عمليات ناجحة:" to "Successful:" ,
-            "فاشلة:" to "Failed:"
+            "فاشلة:" to "Failed:",
+            "مركز النقل" to "Transfer center",
+            "الحالة: جاهز" to "Status: Ready",
+            "قائمة النقل" to "Transfer queue",
+            "لا توجد ملفات في قائمة النقل" to "No files in the transfer queue",
+            "اتصال جديد" to "New connection",
+            "عنوان IP لجهاز PS4" to "PS4 IP address",
+            "مسار الوجهة على PS4" to "PS4 destination path",
+            "نتيجة الاتصال" to "Connection result",
+            "لم يتم اختبار الاتصال بعد" to "Connection has not been tested yet",
+            "أدوات فحص الاتصال" to "Connection diagnostics",
+            "ابحث عن منفذ FTP المفتوح على عنوان الجهاز، أو قِس زمن استجابة خادم FTP." to "Find an open FTP port on the console or measure the FTP server response time.",
+            "اكتشاف منفذ FTP" to "Detect FTP port",
+            "قياس الاستجابة" to "Measure response",
+            "🎮 الجهاز المحفوظ" to "🎮 Saved console",
+            "يُحفظ عنوان IP والمنفذ ومسار الوجهة تلقائياً بعد كل عملية." to "The IP address, port and destination path are saved automatically.",
+            "قائمة انتظار النقل" to "Transfer queue",
+            "إدارة قائمة النقل" to "Manage transfer queue",
+            "إعادة محاولة الملفات الفاشلة" to "Retry failed files",
+            "حذف الملفات المكتملة" to "Remove completed files",
+            "مسح المهام غير النشطة" to "Clear inactive tasks",
+            "جارٍ النقل" to "Transferring",
+            "في الانتظار" to "Queued",
+            "لا توجد مهام نشطة. أضف ملفات PKG للبدء." to "No active tasks. Add PKG files to begin.",
+            "الملفات المختارة" to "Selected files",
+            "لا توجد مهام ضمن هذا التصنيف." to "No tasks in this category.",
+            "تم إيقاف قائمة النقل مؤقتاً." to "Transfer queue paused.",
+            "تمت متابعة قائمة النقل." to "Transfer resumed.",
+            "تمت إضافة " to "Added ",
+            " ملف إلى قائمة الانتظار." to " file(s) to the queue.",
+            "جارٍ تنزيل " to "Downloading ",
+            " بنجاح • " to " successfully • ",
+            "جارٍ جلب قائمة الملفات..." to "Loading file list...",
+            "تم جلب " to "Loaded ",
+            " عنصر" to " item(s)",
+            "فشل جلب القائمة:" to "Could not load file list:",
+            "تم إنشاء المجلد:" to "Created folder:",
+            "فشل إنشاء المجلد:" to "Could not create folder:",
+            "فشل الحذف:" to "Delete failed:",
+            "تم الحذف:" to "Deleted:",
+            "فشل التنزيل:" to "Download failed:",
+            "تعذر بدء التنزيل:" to "Could not start download:",
+            "الحجم: " to "Size: ",
+            "المسار: " to "Path: ",
+            "المجلد فارغ" to "Folder is empty",
+            "لا توجد نتائج للبحث" to "No search results",
+            "إدارة قائمة النقل" to "Manage transfer queue",
+            "سجل عمليات النقل" to "Transfer history",
+            "الكل" to "All",
+            "رفع" to "Upload",
+            "تنزيل" to "Download",
+            "مسح قائمة النقل" to "Clear transfer queue",
+            "سيتم حذف المهام غير النشطة من القائمة. المهمة الجاري نقلها لن تُحذف." to "Inactive tasks will be removed. The active transfer will not be deleted.",
+            "تم تنظيف قائمة النقل." to "Transfer queue cleaned.",
+            "تم حذف المهام المكتملة من القائمة." to "Completed tasks removed from the queue.",
+            "هل تريد مسح سجل العمليات بالكامل؟" to "Do you want to clear the entire operation history?",
+            "لا توجد عمليات ضمن هذا التصنيف" to "No operations in this category",
+            "تم مسح سجل النقل" to "Transfer history cleared",
+            "فشل قياس الاستجابة:" to "Response test failed:",
+            "الخادم يستجيب • زمن الاتصال وأمر PWD: " to "Server responded • connection and PWD time: ",
+            "تم العثور على خدمة FTP على المنفذ " to "FTP service found on port ",
+            "لم يُعثر على FTP في المنافذ الشائعة. أدخل المنفذ يدوياً وتأكد من تشغيل الخادم." to "No FTP service found on common ports. Enter the port manually and make sure the server is running.",
+            "جارٍ فحص منافذ FTP الشائعة على " to "Scanning common FTP ports on ",
+            "تنبيه: بطارية الهاتف منخفضة (" to "Warning: phone battery is low (",
+            "فشل نقل " to "Transfer failed for ",
+            "اكتمل نقل الملفات الموجودة في القائمة." to "All queued files have been transferred.",
+            "انتهى النقل مع " to "Transfer finished with ",
+            " ملفات فاشلة." to " failed file(s).",
+            "توقف مركز النقل:" to "Transfer center stopped:",
+            "تعذر تشغيل خدمة النقل في الخلفية:" to "Could not start the background transfer service:",
+            "توجد ملفات فاشلة. استخدم «إعادة محاولة الفاشل» لبدء نقلها مجدداً." to "Some files failed. Use Retry failed files to try again.",
+            "لا توجد ملفات جاهزة للنقل." to "No files are ready to transfer.",
+            "تم تجاهل ملف فارغ أو تعذر معرفة حجمه:" to "Skipped an empty file or a file with unknown size:",
+            "تم تجاهل ملف لا يمكن قراءته حالياً:" to "Skipped a file that cannot currently be read:",
+            "تم العثور على خادم FTP في الجهاز:" to "FTP server found at:",
+            "لم يتم العثور على PS4. تأكد من تشغيل خادم FTP على الجهاز، واتصال الهاتف وPS4 بالشبكة نفسها، وصحة المنفذ." to "PS4 was not found. Make sure FTP is running, both devices use the same network, and the port is correct.",
+            "جارٍ تحديد شبكة Wi-Fi والبحث عن جهاز PS4..." to "Scanning the Wi-Fi network for PS4...",
+            "جارٍ اختبار الاتصال..." to "Testing connection...",
+            "✓ الاتصال ناجح • " to "✓ Connected • ",
+            "✕ فشل الاتصال: " to "✕ Connection failed: "
         )
         return translations[value] ?: extraTranslations[value] ?: value
     }
@@ -587,6 +658,23 @@ class MainActivity : Activity() {
 
     private fun translateStatus(message: String): String {
         val prefixes = listOf(
+            "جارٍ رفع:" to "Uploading:",
+            "جارٍ تنزيل " to "Downloading ",
+            "تم تنزيل " to "Downloaded ",
+            "فشل التنزيل:" to "Download failed:",
+            "تمت إضافة " to "Added ",
+            "فشل نقل " to "Transfer failed for ",
+            "تنبيه: بطارية الهاتف منخفضة (" to "Warning: phone battery is low (",
+            "توقف مركز النقل:" to "Transfer center stopped:",
+            "تعذر تشغيل خدمة النقل في الخلفية:" to "Could not start background transfer service:",
+            "فشل جلب القائمة:" to "Could not load file list:",
+            "تم جلب " to "Loaded ",
+            "تم إنشاء المجلد:" to "Created folder:",
+            "فشل إنشاء المجلد:" to "Could not create folder:",
+            "تم الحذف:" to "Deleted:",
+            "فشل الحذف:" to "Delete failed:",
+            "فشلت إعادة التسمية:" to "Rename failed:",
+            "تمت إعادة التسمية بنجاح" to "Rename completed successfully",
             "جارٍ اختبار الاتصال..." to "Testing connection...",
             "الاتصال ناجح" to "Connection successful",
             "فشل الاتصال:" to "Connection failed:",
@@ -1024,7 +1112,8 @@ class MainActivity : Activity() {
             val done = snapshot.count { it.state == "done" }
             val failed = snapshot.count { it.state == "failed" }
             val waiting = snapshot.count { it.state == "queued" || it.state == "running" || it.state == "paused" }
-            queueSummary.text = "الإجمالي: " + snapshot.size + " • قيد الانتظار: " + waiting + " • مكتمل: " + done + " • فاشل: " + failed
+            val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+            queueSummary.text = if (english) "Total: ${snapshot.size} • Waiting: $waiting • Done: $done • Failed: $failed" else "الإجمالي: " + snapshot.size + " • قيد الانتظار: " + waiting + " • مكتمل: " + done + " • فاشل: " + failed
             val currentTask = snapshot.firstOrNull { it.state == "running" }
             val visibleTasks = snapshot.filter { it.state == "running" || it.state == "queued" || it.state == "failed" }
                 .take(5)
@@ -1252,7 +1341,7 @@ class MainActivity : Activity() {
                                                     speedText.text = task.name + "\n" +
                                                         fmt(sent) + " / " + fmt(task.size) + "  •  " + percent + "%\n" +
                                                         String.format(Locale.US, "%.2f MB/s", displayedSpeed / 1048576.0) +
-                                                        "  •  متوسط " + String.format(Locale.US, "%.2f MB/s", averageSpeed / 1048576.0)
+                                                        "  •  " + (if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Avg. " else "متوسط ") + String.format(Locale.US, "%.2f MB/s", averageSpeed / 1048576.0)
                                                     val currentDetail = queueBox
                                                     for (i in 0 until currentDetail.childCount) {
                                                         val cardView = currentDetail.getChildAt(i) as? LinearLayout ?: continue
