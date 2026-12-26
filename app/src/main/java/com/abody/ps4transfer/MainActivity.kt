@@ -28,10 +28,8 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.net.ServerSocket
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.UUID
 import java.util.Locale
 
 class MainActivity : Activity() {
@@ -58,14 +56,8 @@ class MainActivity : Activity() {
     private var pendingDownloadName = ""
     private var sortBySize = false
     private var searchTerm = ""
-    private lateinit var installUrlInput: EditText
     private lateinit var downloadUrlInput: EditText
     private var pendingDirectDownloadUrl: String = ""
-    private var installPkgUri: Uri? = null
-    private var installPkgName: String = ""
-    @Volatile private var installRemoteUrl: String = ""
-    @Volatile private var pkgServer: ServerSocket? = null
-    @Volatile private var pkgServerToken: String = ""
 
     private fun rounded(color: Int, radius: Float): GradientDrawable {
         val d = GradientDrawable()
@@ -86,13 +78,13 @@ class MainActivity : Activity() {
     private fun card(): LinearLayout {
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
-        c.background = rounded(cardColor, 36f)
-        c.setPadding(36, 30, 36, 30)
+        c.background = rounded(cardColor, 24f)
+        c.setPadding(22, 20, 22, 20)
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        lp.setMargins(0, 0, 0, 28)
+        lp.setMargins(0, 0, 0, 16)
         c.layoutParams = lp
         return c
     }
@@ -100,12 +92,16 @@ class MainActivity : Activity() {
     private fun smallBtn(t: String, action: () -> Unit): Button {
         val b = Button(this)
         b.text = t
-        b.textSize = 14f
+        b.textSize = 13f
+        b.isAllCaps = false
+        b.typeface = Typeface.DEFAULT_BOLD
         b.setTextColor(Color.WHITE)
-        b.background = rounded(blue, 30f)
-        b.setPadding(10, 26, 10, 26)
+        b.background = rounded(blue, 16f)
+        b.setPadding(12, 14, 12, 14)
+        b.minHeight = 48
+        b.elevation = 2f
         val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        lp.setMargins(8, 8, 8, 8)
+        lp.setMargins(5, 5, 5, 5)
         b.layoutParams = lp
         b.setOnClickListener { action() }
         return b
@@ -122,8 +118,8 @@ class MainActivity : Activity() {
         v.setText(value)
         v.setTextColor(Color.WHITE)
         v.setHintTextColor(gray)
-        v.background = rounded(Color.parseColor("#0F1A2E"), 24f)
-        v.setPadding(30, 26, 30, 26)
+        v.background = rounded(Color.parseColor("#0F1A2E"), 16f)
+        v.setPadding(18, 16, 18, 16)
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -144,7 +140,7 @@ class MainActivity : Activity() {
 
         val header = LinearLayout(this)
         header.orientation = LinearLayout.HORIZONTAL
-        header.setPadding(40, 36, 40, 20)
+        header.setPadding(24, 20, 24, 12)
         header.addView(text("⚙", 22f, Color.WHITE, false))
         val title = text("PS4 Transfer Pro", 21f, Color.WHITE, true)
         title.gravity = Gravity.CENTER
@@ -164,7 +160,7 @@ class MainActivity : Activity() {
             val scroll = ScrollView(this)
             val col = LinearLayout(this)
             col.orientation = LinearLayout.VERTICAL
-            col.setPadding(36, 20, 36, 36)
+            col.setPadding(20, 14, 20, 24)
             scroll.addView(col)
             frame.addView(scroll)
             pages.add(col)
@@ -191,12 +187,12 @@ class MainActivity : Activity() {
         home.addView(transferCard)
 
         val r1 = row()
-        r1.addView(smallBtn("➕ نقل جديد") { pickFiles() })
-        r1.addView(smallBtn("📡 مسح الشبكة") { discover() })
+        r1.addView(smallBtn("＋ اختيار ملفات") { pickFiles() })
+        r1.addView(smallBtn("↑ رفع إلى PS4") { upload() })
         home.addView(r1)
         val r2 = row()
-        r2.addView(smallBtn("⬆ بدء الرفع") { upload() })
-        r2.addView(smallBtn("📁 ملفات PS4") { showPage(2) })
+        r2.addView(smallBtn("▦ مدير الملفات") { showPage(2) })
+        r2.addView(smallBtn("⌁ الاتصال") { showPage(1) })
         home.addView(r2)
 
         home.addView(text("الملفات المختارة", 17f, Color.WHITE, true))
@@ -216,25 +212,6 @@ class MainActivity : Activity() {
         directDownloadCard.addView(directDownloadRow)
         home.addView(directDownloadCard)
 
-        home.addView(text("تثبيت PKG على PS4", 19f, Color.WHITE, true))
-        val installCard = card()
-        installCard.addView(text("اختر ملف PKG من الهاتف أو أدخل رابط تحميل مباشر. يجب تشغيل Remote Package Installer على PS4.", 13f, gray, false))
-        val installPickRow = row()
-        installPickRow.addView(smallBtn("📦 اختيار ملف PKG") { pickInstallPkg() })
-        installCard.addView(installPickRow)
-        val selectedPkgLabel = text("لم يتم اختيار ملف PKG", 12f, gray, false)
-        selectedPkgLabel.tag = "install_pkg_label"
-        installCard.addView(selectedPkgLabel)
-        installCard.addView(text("أو رابط مباشر يبدأ بـ http:// أو https://", 13f, gray, false))
-        installUrlInput = input("")
-        installUrlInput.hint = "https://example.com/game.pkg"
-        installCard.addView(installUrlInput)
-        val installActions = row()
-        installActions.addView(smallBtn("🚀 بدء التثبيت") { installPkg() })
-        installActions.addView(smallBtn("⏹ إيقاف خادم الملف") { stopPkgServer() })
-        installCard.addView(installActions)
-        home.addView(installCard)
-
         // ===== الاتصال =====
         val conn = page()
         conn.addView(text("اتصال جديد", 19f, Color.WHITE, true))
@@ -250,8 +227,8 @@ class MainActivity : Activity() {
         connForm.addView(destInput)
         conn.addView(connForm)
         val r3 = row()
-        r3.addView(smallBtn("🔌 اختبار الاتصال") { testConnection() })
-        r3.addView(smallBtn("📡 مسح تلقائي") { discover() })
+        r3.addView(smallBtn("اختبار الاتصال") { testConnection() })
+        r3.addView(smallBtn("البحث عن PS4") { discover() })
         conn.addView(r3)
         val savedCard = card()
         savedCard.addView(text("🎮 الجهاز المحفوظ", 16f, Color.WHITE, true))
@@ -271,19 +248,19 @@ class MainActivity : Activity() {
         r4.addView(smallBtn("⬆ المجلد الأعلى") { goUp() })
         files.addView(r4)
         val r5 = row()
-        r5.addView(smallBtn("➕ مجلد جديد") {
+        r5.addView(smallBtn("＋ مجلد جديد") {
             askName("اسم المجلد الجديد") { makeFolder(it) }
         })
-        r5.addView(smallBtn("🏠 /data/pkg") {
+        r5.addView(smallBtn("⌕ بحث") { askName("ابحث عن ملف أو مجلد") { searchTerm = it.trim(); showFiles() } })
+        files.addView(r5)
+        val r6 = row()
+        r6.addView(smallBtn("ترتيب: " + if (sortBySize) "الحجم" else "الاسم") { sortBySize = !sortBySize; showFiles() })
+        r6.addView(smallBtn("المجلد الرئيسي") {
             currentPath = "/data/pkg"
             destInput.setText(currentPath)
             pathText.text = "📂 " + currentPath
             showFiles()
         })
-        files.addView(r5)
-        val r6 = row()
-        r6.addView(smallBtn("🔎 بحث") { askName("ابحث عن ملف أو مجلد") { searchTerm = it.trim(); showFiles() } })
-        r6.addView(smallBtn("↕ ترتيب: " + if (sortBySize) "الحجم" else "الاسم") { sortBySize = !sortBySize; showFiles() })
         files.addView(r6)
         filesBox = LinearLayout(this)
         filesBox.orientation = LinearLayout.VERTICAL
@@ -310,14 +287,14 @@ class MainActivity : Activity() {
         val nav = LinearLayout(this)
         nav.orientation = LinearLayout.HORIZONTAL
         nav.setBackgroundColor(Color.parseColor("#0F1A2E"))
-        nav.setPadding(10, 14, 10, 14)
+        nav.setPadding(8, 8, 8, 8)
         navBtns = mutableListOf()
         val labels = listOf("🏠\nالرئيسية", "🔌\nالاتصال", "📁\nالملفات", "⚙\nالإعدادات")
         for (i in labels.indices) {
             val b = text(labels[i], 13f, gray, false)
             b.gravity = Gravity.CENTER
             b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            b.setPadding(0, 10, 0, 10)
+            b.setPadding(0, 8, 0, 8)
             val index = i
             b.setOnClickListener { showPage(index) }
             navBtns.add(b)
@@ -458,13 +435,6 @@ class MainActivity : Activity() {
                 pickedBox.addView(fileCard("📦", fileName(uri), fmt(fileSize(uri))))
             }
             setStatus("تم اختيار " + list.size + " ملف، اضغط بدء الرفع")
-        } else if (requestCode == 102 && resultCode == RESULT_OK && data?.data != null) {
-            installPkgUri = data.data!!
-            try { contentResolver.takePersistableUriPermission(installPkgUri!!, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
-            installPkgName = fileName(installPkgUri!!)
-            val label = pages.firstOrNull()?.findViewWithTag<TextView>("install_pkg_label")
-            label?.text = "الملف المختار: " + installPkgName + " • " + fmt(fileSize(installPkgUri!!))
-            setStatus("تم اختيار ملف PKG للتثبيت")
         } else if (requestCode == 103 && resultCode == RESULT_OK && data?.data != null) {
             val targetUri = data.data!!
             try { contentResolver.takePersistableUriPermission(targetUri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) {}
@@ -749,263 +719,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun pickInstallPkg() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
-        intent.addCategory(Intent.CATEGORY_OPENABLE)
-        intent.type = "*/*"
-        startActivityForResult(intent, 102)
-    }
-
-    private fun stopPkgServer() {
-        try { pkgServer?.close() } catch (_: Exception) {}
-        pkgServer = null
-        pkgServerToken = ""
-        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        setStatus("تم إيقاف خادم ملف PKG")
-    }
-
-    private fun installPkg() {
-        saveAll()
-        val directUrl = installUrlInput.text.toString().trim()
-        val localUri = installPkgUri
-        if (directUrl.isBlank() && localUri == null) { setStatus("اختر ملف PKG أو أدخل رابطاً مباشراً"); return }
-        if (directUrl.isNotBlank() && !(directUrl.startsWith("http://", true) || directUrl.startsWith("https://", true))) { setStatus("الرابط يجب أن يبدأ بـ http:// أو https://"); return }
-        if (directUrl.isBlank() && !installPkgName.lowercase(Locale.ROOT).endsWith(".pkg")) { setStatus("اختر ملفاً ينتهي اسمه بـ .pkg"); return }
-        Thread {
-            try {
-                if (directUrl.isNotBlank()) {
-                    installRemoteUrl = directUrl
-                    installPkgUri = null
-                } else {
-                    val uri = localUri!!
-                    if (fileSize(uri) <= 0L) throw Exception("تعذر معرفة حجم ملف PKG")
-                    installRemoteUrl = ""
-                    installPkgUri = uri
-                }
-                val server = ensurePkgServer()
-                val token = UUID.randomUUID().toString().replace("-", "")
-                pkgServerToken = token
-                val probe = Socket()
-                val phoneIp = try { probe.connect(InetSocketAddress(ps4Ip(), 12800), 5000); probe.localAddress.hostAddress } finally { probe.close() }
-                val packageUrl = "http://$phoneIp:${server.localPort}/pkg/$token"
-                val body = "{\"type\":\"direct\",\"packages\":[\"${jsonEscape(packageUrl)}\"]}"
-                val conn = URL("http://${ps4Ip()}:12800/api/install").openConnection() as HttpURLConnection
-                conn.requestMethod = "POST"; conn.connectTimeout = 10000; conn.readTimeout = 15000; conn.doOutput = true
-                conn.setRequestProperty("Content-Type", "application/json")
-                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-                val code = conn.responseCode
-                val response = try { (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "" } finally { conn.disconnect() }
-                if (code !in 200..299) throw Exception("رفض PS4 أمر التثبيت (HTTP $code): $response")
-                val result = try { org.json.JSONObject(response) } catch (_: Exception) {
-                    throw Exception("وصل رد HTTP ناجح لكن صيغة رد RPI غير مفهومة؛ لم أعتبر التثبيت ناجحاً: $response")
-                }
-                val installStatus = result.optString("status", "").lowercase(Locale.ROOT)
-                if (installStatus == "fail" || installStatus == "failed" || installStatus == "error") {
-                    val message = result.optString("message", "فشل تسجيل الحزمة")
-                    val error = if (result.has("error")) " • رمز الخطأ: " + result.opt("error").toString() else ""
-                    throw Exception("رفض RPI تسجيل الحزمة: $message$error")
-                }
-                if (installStatus != "success") {
-                    throw Exception("رد RPI غير مؤكد (status=$installStatus). لم أعتبره تثبيتاً ناجحاً: $response")
-                }
-                val taskId = if (result.has("task_id")) result.optString("task_id") else "غير متاح"
-                val title = result.optString("title", installPkgName.ifBlank { "الحزمة" })
-                runOnUiThread {
-                    AlertDialog.Builder(this)
-                        .setTitle("تم قبول طلب التثبيت")
-                        .setMessage("قبل Remote Package Installer الطلب وأنشأ المهمة رقم $taskId للحزمة $title. هذا لا يعني أن التثبيت اكتمل بعد. تابع النتيجة على شاشة PS4.\n\n$response")
-                        .setPositiveButton("حسناً", null).show()
-                    setStatus("قبل RPI الطلب • المهمة $taskId • جاري متابعة تقدم PS4")
-                }
-                monitorInstallTask(taskId)
-            } catch (e: Exception) { setStatus("تعذر بدء التثبيت: " + (e.message ?: "خطأ غير معروف")) }
-        }.start()
-    }
-
-    private fun jsonEscape(value: String): String = value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r")
-
-    @Synchronized private fun ensurePkgServer(): ServerSocket {
-        pkgServer?.let { if (!it.isClosed) return it }
-        val server = ServerSocket(0, 8, InetAddress.getByName("0.0.0.0"))
-        pkgServer = server
-        Thread { while (!server.isClosed) { try { val client = server.accept(); Thread { servePkgRequest(client) }.start() } catch (_: Exception) { break } } }.start()
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        return server
-    }
-
-    private fun servePkgRequest(client: Socket) {
-        client.use { socket ->
-            var sourceConnection: HttpURLConnection? = null
-            try {
-                socket.soTimeout = 60000
-                val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.ISO_8859_1))
-                val request = reader.readLine() ?: return
-                var range: String? = null
-                while (true) {
-                    val line = reader.readLine() ?: break
-                    if (line.isEmpty()) break
-                    if (line.startsWith("Range:", true)) range = line.substringAfter(":").trim()
-                }
-                val method = request.substringBefore(" ").uppercase(Locale.ROOT)
-                val reqPath = request.split(" ").getOrNull(1) ?: ""
-                val out = socket.getOutputStream()
-                if ((method != "GET" && method != "HEAD") || reqPath != "/pkg/$pkgServerToken") {
-                    val msg = "Not Found"
-                    out.write("HTTP/1.1 404 Not Found\r\nContent-Length: ${msg.length}\r\nConnection: close\r\n\r\n$msg".toByteArray())
-                    out.flush()
-                    return
-                }
-                val remote = installRemoteUrl
-                if (remote.isNotBlank()) {
-                    val conn = (URL(remote).openConnection() as HttpURLConnection)
-                    sourceConnection = conn
-                    conn.instanceFollowRedirects = true
-                    conn.connectTimeout = 20000
-                    conn.readTimeout = 60000
-                    conn.requestMethod = method
-                    conn.setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
-                    if (!range.isNullOrBlank()) conn.setRequestProperty("Range", range)
-                    val code = conn.responseCode
-                    val reason = when (code) {
-                        200 -> "OK"; 206 -> "Partial Content"; 301 -> "Moved Permanently"
-                        302 -> "Found"; 403 -> "Forbidden"; 404 -> "Not Found"
-                        416 -> "Range Not Satisfiable"; else -> "Upstream Response"
-                    }
-                    val length = conn.getHeaderFieldLong("Content-Length", -1L)
-                    val contentRange = conn.getHeaderField("Content-Range")
-                    val headers = StringBuilder("HTTP/1.1 $code $reason\r\n")
-                        .append("Content-Type: application/octet-stream\r\n")
-                        .append("Accept-Ranges: bytes\r\n")
-                    if (length >= 0) headers.append("Content-Length: $length\r\n")
-                    if (!contentRange.isNullOrBlank()) headers.append("Content-Range: $contentRange\r\n")
-                    headers.append("Connection: close\r\n\r\n")
-                    out.write(headers.toString().toByteArray(Charsets.US_ASCII))
-                    out.flush()
-                    if (method != "HEAD" && code in 200..299) {
-                        val input = conn.inputStream
-                        input.use { stream ->
-                            val buffer = ByteArray(256 * 1024)
-                            while (true) {
-                                val count = stream.read(buffer)
-                                if (count < 0) break
-                                out.write(buffer, 0, count)
-                            }
-                            out.flush()
-                        }
-                    }
-                    runOnUiThread { setStatus("PS4 طلب الرابط من الهاتف • HTTP $code") }
-                } else {
-                    val uri = installPkgUri ?: throw Exception("ملف PKG غير متاح على الهاتف")
-                    val total = fileSize(uri)
-                    if (total <= 0L) throw Exception("حجم ملف PKG غير صالح")
-                    var start = 0L
-                    var end = total - 1
-                    if (!range.isNullOrBlank() && range.startsWith("bytes=")) {
-                        val parts = range.removePrefix("bytes=").substringBefore(",").trim().split("-", limit = 2)
-                        if (parts.size != 2) throw Exception("طلب Range غير صالح")
-                        val first = parts[0].toLongOrNull()
-                        val last = parts[1].toLongOrNull()
-                        if (first == null && last != null && last > 0L) {
-                            start = (total - last).coerceAtLeast(0L)
-                        } else {
-                            start = first ?: 0L
-                            end = last ?: (total - 1)
-                        }
-                        if (start < 0L || start >= total || end < start) {
-                            out.write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$total\r\nConnection: close\r\n\r\n".toByteArray())
-                            out.flush()
-                            return
-                        }
-                        end = minOf(end, total - 1)
-                    }
-                    val partial = !range.isNullOrBlank()
-                    val length = end - start + 1
-                    val headers = StringBuilder(if (partial) "HTTP/1.1 206 Partial Content\r\n" else "HTTP/1.1 200 OK\r\n")
-                        .append("Content-Type: application/octet-stream\r\n")
-                        .append("Accept-Ranges: bytes\r\n")
-                        .append("Content-Length: $length\r\n")
-                    if (partial) headers.append("Content-Range: bytes $start-$end/$total\r\n")
-                    headers.append("Connection: close\r\n\r\n")
-                    out.write(headers.toString().toByteArray(Charsets.US_ASCII))
-                    out.flush()
-                    if (method != "HEAD") {
-                        contentResolver.openInputStream(uri)?.use { input ->
-                            var skipped = 0L
-                            while (skipped < start) {
-                                val n = input.skip(start - skipped)
-                                if (n <= 0L) break
-                                skipped += n
-                            }
-                            if (skipped != start) throw Exception("تعذر الوصول إلى موضع الملف")
-                            val buffer = ByteArray(256 * 1024)
-                            var remaining = length
-                            while (remaining > 0L) {
-                                val n = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                                if (n < 0) throw Exception("انتهى ملف الهاتف قبل اكتمال الإرسال")
-                                out.write(buffer, 0, n)
-                                remaining -= n
-                            }
-                            out.flush()
-                        } ?: throw Exception("تعذر فتح ملف PKG من الهاتف")
-                    }
-                    runOnUiThread { setStatus("PS4 يقرأ ملف PKG من الهاتف") }
-                }
-            } catch (e: Exception) {
-                runOnUiThread { setStatus("خطأ أثناء تسليم PKG إلى PS4: ${e.message ?: "اتصال غير معروف"}") }
-            } finally {
-                try { sourceConnection?.disconnect() } catch (_: Exception) {}
-            }
-        }
-    }
-
-    private fun monitorInstallTask(taskId: String) {
-        val id = taskId.toLongOrNull() ?: return
-        if (id <= 0L) return
-        val started = System.currentTimeMillis()
-        var zeroProgressChecks = 0
-        while (System.currentTimeMillis() - started < 10 * 60 * 1000L) {
-            try {
-                val conn = URL("http://${ps4Ip()}:12800/api/get_task_progress").openConnection() as HttpURLConnection
-                conn.requestMethod = "POST"
-                conn.connectTimeout = 5000
-                conn.readTimeout = 7000
-                conn.doOutput = true
-                conn.setRequestProperty("Content-Type", "application/json")
-                conn.outputStream.use { it.write("{\"task_id\":$id}".toByteArray(Charsets.UTF_8)) }
-                val code = conn.responseCode
-                val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
-                conn.disconnect()
-                if (code in 200..299 && body.isNotBlank()) {
-                    val data = org.json.JSONObject(body)
-                    val error = data.optLong("error", 0L)
-                    val transferred = data.optLong("transferred_total", data.optLong("transferred", 0L))
-                    val total = data.optLong("length_total", data.optLong("length", 0L))
-                    if (error != 0L) {
-                        setStatus("PS4 أبلغ عن فشل المهمة $id • رمز الخطأ: $error")
-                        return
-                    }
-                    if (transferred > 0L) {
-                        zeroProgressChecks = 0
-                        val detail = if (total > 0L) " • ${(transferred * 100 / total).coerceIn(0, 100)}%" else " • تم نقل ${fmt(transferred)}"
-                        setStatus("PS4 ينزّل الحزمة • المهمة $id$detail")
-                    } else {
-                        zeroProgressChecks++
-                        if (zeroProgressChecks == 8) setStatus("المهمة $id مقبولة لكن PS4 لم يبدأ نقل بيانات الحزمة بعد؛ تحقق من ظهور طلب الملف على الهاتف")
-                    }
-                    val preparing = data.optLong("preparing_percent", -1L)
-                    val localCopy = data.optLong("local_copy_percent", -1L)
-                    if ((total > 0L && transferred >= total) || (preparing >= 100L && localCopy >= 100L)) {
-                        setStatus("اكتمل نقل بيانات المهمة $id إلى PS4؛ تحقق من اكتمال التثبيت على الجهاز")
-                        return
-                    }
-                }
-            } catch (_: Exception) {
-                // The RPI task-progress endpoint is optional across versions.
-            }
-            try { Thread.sleep(2000L) } catch (_: InterruptedException) { return }
-        }
-        setStatus("انتهت متابعة المهمة $id؛ راجع حالة التثبيت على شاشة PS4")
-    }
     private fun goUp() {
         val p = currentPath.trimEnd('/')
         val idx = p.lastIndexOf('/')
