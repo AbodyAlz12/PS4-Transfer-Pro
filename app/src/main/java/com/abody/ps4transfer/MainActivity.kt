@@ -548,8 +548,24 @@ class MainActivity : Activity() {
         return if (match != null) match.second + message.removePrefix(match.first) else message
     }
 
-    private fun ps4Ip(): String = ipInput.text.toString().trim()
-    private fun ftpPort(): Int = portInput.text.toString().trim().toIntOrNull() ?: 2121
+    private fun ps4Ip(): String {
+        val host = ipInput.text.toString().trim()
+        val parsed = host.split(".")
+        if (parsed.size != 4 || parsed.any { part ->
+                part.isEmpty() || part.length > 3 || part.any { !it.isDigit() } ||
+                    (part.toIntOrNull() ?: 256) !in 0..255
+            }) {
+            throw IllegalArgumentException("عنوان IP غير صالح. أدخل عنوان IPv4 مثل 192.168.1.13")
+        }
+        return parsed.joinToString(".") { it.toInt().toString() }
+    }
+
+    private fun ftpPort(): Int {
+        val raw = portInput.text.toString().trim()
+        val port = raw.toIntOrNull() ?: throw IllegalArgumentException("منفذ FTP غير صالح.")
+        if (port !in 1..65535) throw IllegalArgumentException("منفذ FTP يجب أن يكون بين 1 و65535.")
+        return port
+    }
     private fun destPath(): String {
         val raw = destInput.text.toString().trim().ifEmpty { "/" }
         if (!raw.startsWith("/") || raw.contains("\r") || raw.contains("\n") || raw.contains("\u0000")) {
@@ -1260,8 +1276,13 @@ class MainActivity : Activity() {
                                 }
                             }
                             c.setOnLongClickListener {
+                                val title = if (entryDir) "تأكيد حذف المجلد" else "تأكيد حذف الملف"
+                                val message = if (entryDir)
+                                    "هل تريد حذف المجلد «" + entryName + "»؟ إذا كان يحتوي على ملفات فقد يرفض خادم FTP حذفه."
+                                else "هل تريد حذف الملف «" + entryName + "»؟"
                                 AlertDialog.Builder(this@MainActivity)
-                                    .setTitle("حذف " + entryName + "؟")
+                                    .setTitle(title)
+                                    .setMessage(message)
                                     .setPositiveButton("حذف") { _, _ -> deleteRemote(entryName) }
                                     .setNegativeButton("إلغاء", null)
                                     .show()
