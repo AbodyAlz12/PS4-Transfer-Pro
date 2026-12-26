@@ -234,7 +234,11 @@ class MainActivity : Activity() {
         files.addView(pathCard)
         val r4 = row()
         r4.addView(smallBtn("🔄 عرض الملفات") { showFiles() })
-        r4.addView(smallBtn("⬆ المجلد الأعلى") { goUp() })
+        r4.addView(smallBtn("المجلد الرئيسي") {
+            currentPath = "/"
+            pathText.text = "📂 " + currentPath
+            showFiles()
+        })
         files.addView(r4)
         val r5 = row()
         r5.addView(smallBtn("＋ مجلد جديد") {
@@ -262,7 +266,6 @@ class MainActivity : Activity() {
             Gravity.BOTTOM
         )
         backParams.setMargins(20, 0, 20, 10)
-        frame.addView(filesBackButton, backParams)
 
         // ===== الإعدادات =====
         val settings = page()
@@ -274,8 +277,12 @@ class MainActivity : Activity() {
         settings.addView(perf)
         val appearance = card()
         appearance.addView(text("المظهر واللغة", 16f, Color.WHITE, true))
-        appearance.addView(smallBtn("🎨 تغيير سمة التطبيق") { chooseTheme() })
-        appearance.addView(smallBtn("🌐 اللغة / Language") { chooseLanguage() })
+        val themeRow = row()
+        themeRow.addView(smallBtn("🎨 تغيير سمة التطبيق") { chooseTheme() })
+        appearance.addView(themeRow)
+        val languageRow = row()
+        languageRow.addView(smallBtn("🌐 اللغة / Language") { chooseLanguage() })
+        appearance.addView(languageRow)
         settings.addView(appearance)
         val info = card()
         info.addView(text("ℹ عن التطبيق", 16f, Color.WHITE, true))
@@ -302,6 +309,7 @@ class MainActivity : Activity() {
             navBtns.add(b)
             nav.addView(b)
         }
+        frame.addView(filesBackButton, backParams)
         root.addView(nav)
 
         window.statusBarColor = bg
@@ -546,12 +554,14 @@ class MainActivity : Activity() {
                 if (hosts.isEmpty()) throw Exception("لم يتم العثور على شبكة محلية. تأكد من اتصال الهاتف بشبكة Wi-Fi.")
                 executor = Executors.newFixedThreadPool(32)
                 val completion = ExecutorCompletionService<String?>(executor)
+                val savedIp = ps4Ip()
+                var foundIp: String? = if (savedIp.isNotBlank() && hasFtpService(savedIp, port)) savedIp else null
                 for (host in hosts) {
+                    if (host == savedIp) continue
                     completion.submit(Callable { if (hasFtpService(host, port)) host else null })
                 }
-                var foundIp: String? = null
                 var completed = 0
-                while (completed < hosts.size) {
+                while (foundIp == null && completed < hosts.size) {
                     val future = completion.poll(12, TimeUnit.SECONDS) ?: break
                     completed++
                     val candidate = future.get()
@@ -559,7 +569,7 @@ class MainActivity : Activity() {
                         foundIp = candidate
                         break
                     }
-                    if (completed % 32 == 0) setStatus("جارٍ فحص أجهزة الشبكة: " + completed + " من " + hosts.size)
+                    if (completed % 32 == 0) setConnectionStatus("جارٍ فحص أجهزة الشبكة: " + completed + " من " + hosts.size)
                 }
                 if (foundIp != null) {
                     val discoveredIp = foundIp
@@ -605,7 +615,7 @@ class MainActivity : Activity() {
                     setConnectionStatus("✓ الاتصال ناجح • " + ps4Ip() + ":" + ftpPort(), true)
                 }
             } catch (e: Exception) {
-                val reason = e.message?.takeIf { it.isNotBlank() } ?: "تعذر الوصول إلى خادم FTP"
+                val reason = (e.message?.takeIf { it.isNotBlank() } ?: "تعذر الوصول إلى خادم FTP").take(120)
                 setConnectionStatus("✕ فشل الاتصال: " + reason, false)
             }
         }.start()
