@@ -850,15 +850,20 @@ class MainActivity : Activity() {
         }
 
         fun data(): Socket {
-            val r = send("PASV")
-            val start = r.indexOf('(')
-            val end = r.indexOf(')', start)
-            if (start < 0 || end < 0) throw Exception("PASV failed: " + r)
-            val parts = r.substring(start + 1, end).split(",")
-            val ip = parts[0] + "." + parts[1] + "." + parts[2] + "." + parts[3]
-            val p = parts[4].trim().toInt() * 256 + parts[5].trim().toInt()
+            val reply = send("PASV")
+            if (!reply.startsWith("227")) throw Exception("رفض خادم FTP وضع PASV: " + reply)
+            val start = reply.indexOf('(')
+            val end = reply.indexOf(')', start)
+            if (start < 0 || end <= start) throw Exception("استجابة PASV غير صالحة: " + reply)
+            val values = reply.substring(start + 1, end).split(",").map { it.trim().toIntOrNull() }
+            if (values.size != 6 || values.any { it == null || it !in 0..255 }) {
+                throw Exception("بيانات منفذ PASV غير صالحة: " + reply)
+            }
+            val p = values[4]!! * 256 + values[5]!!
+            if (p !in 1..65535) throw Exception("منفذ PASV خارج النطاق.")
+            // Use the configured PS4 host, not an arbitrary address advertised by the FTP server.
             val ds = Socket()
-            ds.connect(InetSocketAddress(ip, p), 10000)
+            ds.connect(InetSocketAddress(host, p), 10000)
             ds.soTimeout = 30000
             return ds
         }
@@ -1274,7 +1279,10 @@ class MainActivity : Activity() {
     }
 
     private fun startDownload(name: String) {
-        pendingDownloadName = name
+        pendingDownloadName = try { safeRemoteName(name) } catch (e: Exception) {
+            setStatus(e.message ?: "اسم الملف غير صالح")
+            return
+        }
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
         intent.addCategory(Intent.CATEGORY_OPENABLE)
         intent.type = "*/*"
