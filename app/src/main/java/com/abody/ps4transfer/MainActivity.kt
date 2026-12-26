@@ -673,6 +673,13 @@ class MainActivity : Activity() {
             "فشل الحذف:" to "Delete failed:",
             "فشلت إعادة التسمية:" to "Rename failed:",
             "تمت إعادة التسمية بنجاح" to "Rename completed successfully",
+            "تم إيقاف قائمة النقل مؤقتاً." to "Transfer queue paused.",
+            "تمت متابعة قائمة النقل." to "Transfer resumed.",
+            "لا يوجد نقل جارٍ لإيقافه." to "No active transfer to pause.",
+            "لا توجد ملفات جاهزة للنقل." to "No files are ready to transfer.",
+            "اكتمل نقل الملفات الموجودة في القائمة." to "All queued files have been transferred.",
+            "مسح قائمة النقل" to "Clear transfer queue",
+            "توجد ملفات فاشلة. استخدم «إعادة محاولة الفاشل» لبدء نقلها مجدداً." to "Some files failed. Use Retry failed files to try again.",
             "جارٍ اختبار الاتصال..." to "Testing connection...",
             "الاتصال ناجح" to "Connection successful",
             "فشل الاتصال:" to "Connection failed:",
@@ -685,7 +692,7 @@ class MainActivity : Activity() {
             "فشل الرفع:" to "Upload failed:"
         )
         val match = prefixes.firstOrNull { message.startsWith(it.first) }
-        return if (match != null) match.second + message.removePrefix(match.first) else message
+        return if (match != null) match.second + message.removePrefix(match.first) else tr(message)
     }
 
     private fun ps4Ip(): String {
