@@ -1,18 +1,20 @@
 package com.abody.ps4transfer
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.Gravity
+import android.view.WindowManager
 import android.widget.*
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.*
-import java.net.*
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -20,9 +22,12 @@ class MainActivity : Activity() {
     private lateinit var ipInput: EditText
     private lateinit var portInput: EditText
     private lateinit var pathInput: EditText
-    private lateinit var modeSpinner: Spinner
     private lateinit var status: TextView
     private lateinit var progress: ProgressBar
+    private lateinit var logView: TextView
+
+    @Volatile private var paused = false
+    @Volatile private var cancelled = false
 
     private val paths = arrayOf(
         "/data/pkg", "/data", "/user/home", "/user/download",
@@ -31,49 +36,70 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(44, 56, 44, 44)
-            setBackgroundColor(Color.parseColor("#07111f"))
+            setPadding(36, 48, 36, 36)
+            setBackgroundColor(Color.parseColor("#050b16"))
+        }
+        fun card(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 24, 32, 24)
+            background = GradientDrawable().apply {
+                cornerRadius = 36f
+                setColor(Color.parseColor("#0d1b30"))
+                setStroke(2, Color.parseColor("#1d3a5f"))
+            }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                setMargins(0, 14, 0, 14)
+            }
         }
         fun label(text: String, size: Float, color: String = "#ffffff"): TextView =
             TextView(this).apply {
                 this.text = text; textSize = size
                 setTextColor(Color.parseColor(color)); gravity = Gravity.CENTER
-                setPadding(0, 14, 0, 14)
+                setPadding(0, 10, 0, 10)
             }
         fun input(value: String): EditText = EditText(this).apply {
             setText(value); textSize = 19f; gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#12233d"))
+            background = GradientDrawable().apply {
+                cornerRadius = 24f
+                setColor(Color.parseColor("#12233d"))
+            }
         }
         fun button(text: String, color: String, action: () -> Unit): Button =
             Button(this).apply {
                 this.text = text; textSize = 17f; setTextColor(Color.WHITE)
-                setBackgroundColor(Color.parseColor(color))
+                background = GradientDrawable().apply {
+                    cornerRadius = 28f
+                    setColor(Color.parseColor(color))
+                }
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                    setMargins(0, 8, 0, 8)
+                }
                 setOnClickListener { action() }
             }
 
-        root.addView(label("🎮 PS4 Transfer Pro", 31f, "#38bdf8"))
-        root.addView(label("نقل وتثبيت ملفات PS4 من الهاتف", 17f, "#cbd5e1"))
-        root.addView(label("عنوان IP الخاص بـ PS4", 16f))
-        ipInput = input("192.168.0.103"); root.addView(ipInput)
-        root.addView(label("منفذ FTP", 16f))
-        portInput = input("2121"); root.addView(portInput)
-        root.addView(button("🔍 اكتشاف PS4 تلقائياً", "#2563eb") { discover() })
-        root.addView(button("✅ اختبار الاتصال", "#0891b2") { testConnection() })
+        root.addView(label("🎮 PS4 Transfer Pro", 32f, "#38bdf8"))
+        root.addView(label("مدير نقل ملفات PS4", 17f, "#94a3b8"))
 
-        root.addView(label("طريقة النقل", 16f, "#38bdf8"))
-        modeSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                arrayOf("نقل FTP إلى مسار أختاره", "تثبيت PKG مباشرة على PS4")
-            )
-            setBackgroundColor(Color.parseColor("#12233d"))
-        }
-        root.addView(modeSpinner)
+        val connCard = card()
+        connCard.addView(label("📡 الاتصال", 20f, "#38bdf8"))
+        connCard.addView(label("عنوان IP الخاص بـ PS4", 15f, "#cbd5e1"))
+        ipInput = input(prefs.getString("ip", "192.168.0.103")!!)
+        connCard.addView(ipInput)
+        connCard.addView(label("منفذ FTP", 15f, "#cbd5e1"))
+        portInput = input(prefs.getString("port", "2121")!!)
+        connCard.addView(portInput)
+        connCard.addView(button("🔍 اكتشاف PS4 تلقائياً", "#2563eb") { discover() })
+        connCard.addView(button("✅ اختبار الاتصال", "#0891b2") { testConnection() })
+        root.addView(connCard)
 
-        root.addView(label("مسار الوجهة على PS4", 16f, "#38bdf8"))
+        val destCard = card()
+        destCard.addView(label("📂 مسار الوجهة", 20f, "#38bdf8"))
         val pathSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(
                 this@MainActivity, android.R.layout.simple_spinner_dropdown_item, paths
@@ -86,28 +112,111 @@ class MainActivity : Activity() {
                 override fun onNothingSelected(p: AdapterView<*>?) {}
             }
         }
-        root.addView(pathSpinner)
-        pathInput = input("/data/pkg"); root.addView(pathInput)
-        root.addView(label("تقدر تعدّل المسار يدوياً في المربع اللي فوق", 14f, "#94a3b8"))
+        destCard.addView(pathSpinner)
+        pathInput = input(prefs.getString("path", "/data/pkg")!!)
+        destCard.addView(pathInput)
+        destCard.addView(button("🗂️ تصفح ملفات PS4 واختيار المجلد", "#7c3aed") {
+            browse(pathInput.text.toString().trim().ifEmpty { "/" })
+        })
+        root.addView(destCard)
 
-        root.addView(button("📁 اختيار ملف أو أكثر وإرساله", "#16a34a") { pickFiles() })
+        val sendCard = card()
+        sendCard.addView(label("🚀 النقل", 20f, "#38bdf8"))
+        sendCard.addView(button("📁 اختيار ملف أو أكثر وإرساله", "#16a34a") { pickFiles() })
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row.addView(Button(this).apply {
+            text = "⏸️ إيقاف مؤقت"; setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#d97706"))
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            setOnClickListener { paused = true; setStatus("تم الإيقاف المؤقت. اضغط استئناف للمتابعة.") }
+        })
+        row.addView(Button(this).apply {
+            text = "▶️ استئناف"; setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#0891b2"))
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            setOnClickListener { paused = false; setStatus("تم الاستئناف...") }
+        })
+        row.addView(Button(this).apply {
+            text = "✖️ إلغاء"; setTextColor(Color.WHITE)
+            setBackgroundColor(Color.parseColor("#dc2626"))
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            setOnClickListener { cancelled = true; paused = false; setStatus("جارٍ الإلغاء...") }
+        })
+        sendCard.addView(row)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100
         }
-        root.addView(progress)
-        status = label("جاهز. اختر المسار ثم اختر الملف.", 17f, "#facc15")
-        root.addView(status)
-        root.addView(label(
-            "الميزات الجاية: متصفح ملفات PS4، حذف وإعادة تسمية، استكمال النقل، " +
-            "قائمة انتظار، سجل عمليات، ألوان ولغات، أيقونة احترافية.",
-            14f, "#94a3b8"
-        ))
+        sendCard.addView(progress)
+        status = label("جاهز. تصفح واختر المجلد، ثم اختر الملف.", 17f, "#facc15")
+        sendCard.addView(status)
+        root.addView(sendCard)
+
+        val logCard = card()
+        logCard.addView(label("🧾 سجل العمليات", 20f, "#38bdf8"))
+        logView = label("لا توجد عمليات بعد.", 14f, "#cbd5e1")
+        logCard.addView(logView)
+        root.addView(logCard)
+
+        root.addView(label("🏠 الرئيسية   📡 الاتصال   📁 الملفات   ⚙️ الإعدادات", 15f, "#38bdf8"))
         setContentView(ScrollView(this).apply { addView(root) })
     }
 
+    private fun savePrefs() {
+        getSharedPreferences("ps4", MODE_PRIVATE).edit()
+            .putString("ip", ps4Ip())
+            .putString("port", portInput.text.toString())
+            .putString("path", pathInput.text.toString())
+            .apply()
+    }
+
     private fun setStatus(text: String) = runOnUiThread { status.text = text }
+    private fun addLog(text: String) = runOnUiThread {
+        logView.text = text + "\n" + logView.text
+    }
     private fun ps4Ip() = ipInput.text.toString().trim()
     private fun ftpPort() = portInput.text.toString().toIntOrNull() ?: 2121
+
+    private class Ftp(val ip: String, val port: Int) : Closeable {
+        private val control = Socket()
+        private lateinit var reader: BufferedReader
+        private lateinit var writer: BufferedWriter
+
+        fun connect() {
+            control.connect(InetSocketAddress(ip, port), 8000)
+            reader = BufferedReader(InputStreamReader(control.getInputStream()))
+            writer = BufferedWriter(OutputStreamWriter(control.getOutputStream()))
+            readReply()
+            send("USER anonymous")
+            send("PASS anonymous@example.com")
+            send("TYPE I")
+        }
+
+        fun readReply(): String {
+            var line = reader.readLine() ?: ""
+            while (line.length > 3 && line[3] == '-') line = reader.readLine() ?: break
+            return line
+        }
+
+        fun send(cmd: String): String {
+            writer.write(cmd + "\r\n"); writer.flush(); return readReply()
+        }
+
+        fun openData(): Socket {
+            val pasv = send("PASV")
+            val nums = Regex("\\((\\d+),(\\d+),(\\d+),(\\d+),(\\d+),(\\d+)\\)")
+                .find(pasv)?.groupValues ?: throw Exception("رفض PASV: $pasv")
+            val dataIp = "${nums[1]}.${nums[2]}.${nums[3]}.${nums[4]}"
+            val dataPort = nums[5].toInt() * 256 + nums[6].toInt()
+            return Socket().apply {
+                connect(InetSocketAddress(dataIp, dataPort), 8000)
+            }
+        }
+
+        override fun close() {
+            try { send("QUIT") } catch (_: Exception) {}
+            try { control.close() } catch (_: Exception) {}
+        }
+    }
 
     private fun discover() {
         setStatus("جارٍ البحث عن PS4...")
@@ -124,7 +233,7 @@ class MainActivity : Activity() {
                         Socket().use { s ->
                             s.connect(InetSocketAddress(prefix + i, ftpPort()), 350)
                             if (found.compareAndSet(false, true)) {
-                                runOnUiThread { ipInput.setText(prefix + i) }
+                                runOnUiThread { ipInput.setText(prefix + i); savePrefs() }
                                 setStatus("تم العثور على PS4: ${prefix + i}")
                             }
                         }
@@ -138,6 +247,7 @@ class MainActivity : Activity() {
     }
 
     private fun testConnection() {
+        savePrefs()
         setStatus("جارٍ الاتصال بـ ${ps4Ip()}:${ftpPort()} ...")
         Thread {
             try {
@@ -145,12 +255,80 @@ class MainActivity : Activity() {
                     s.connect(InetSocketAddress(ps4Ip(), ftpPort()), 5000)
                     val greeting = BufferedReader(InputStreamReader(s.getInputStream())).readLine() ?: ""
                     setStatus("نجح الاتصال. رد PS4: $greeting")
+                    addLog("✅ اتصال ناجح بـ ${ps4Ip()}")
                 }
             } catch (e: Exception) { setStatus("فشل الاتصال: ${e.message}") }
         }.start()
     }
 
+    private fun browse(path: String) {
+        savePrefs()
+        setStatus("جارٍ فتح $path ...")
+        Thread {
+            try {
+                val names = mutableListOf<String>()
+                val isDir = mutableListOf<Boolean>()
+                Ftp(ps4Ip(), ftpPort()).use { ftp ->
+                    ftp.connect()
+                    val cwd = ftp.send("CWD $path")
+                    if (!cwd.startsWith("2")) throw Exception("تعذر فتح $path ($cwd)")
+                    ftp.openData().use { data ->
+                        val list = ftp.send("LIST")
+                        if (!list.startsWith("1")) throw Exception("رفض العرض: $list")
+                        BufferedReader(InputStreamReader(data.getInputStream()))
+                            .readLines().forEach { line ->
+                                val parts = line.trim().split(Regex("\\s+"), 9)
+                                if (parts.size == 9) {
+                                    val name = parts[8]
+                                    if (name != "." && name != "..") {
+                                        names.add(name)
+                                        isDir.add(line.startsWith("d"))
+                                    }
+                                }
+                            }
+                    }
+                    ftp.readReply()
+                }
+                runOnUiThread {
+                    val items = mutableListOf("✅ اختيار هذا المجلد: $path")
+                    if (path != "/") items.add("⬆️ الرجوع للمجلد اللي قبله")
+                    names.indices.sortedByDescending { isDir[it] }.forEach { i ->
+                        items.add(if (isDir[i]) "📁 ${names[i]}" else "📄 ${names[i]}")
+                    }
+                    val sorted = names.indices.sortedByDescending { isDir[it] }
+                    AlertDialog.Builder(this)
+                        .setTitle(path)
+                        .setItems(items.toTypedArray()) { _, which ->
+                            when {
+                                which == 0 -> {
+                                    pathInput.setText(path); savePrefs()
+                                    setStatus("تم اختيار المجلد: $path")
+                                }
+                                path != "/" && which == 1 -> {
+                                    val parent = path.trimEnd('/').substringBeforeLast('/', "")
+                                    browse(if (parent.isEmpty()) "/" else parent)
+                                }
+                                else -> {
+                                    val offset = if (path != "/") 2 else 1
+                                    val idx = sorted[which - offset]
+                                    if (isDir[idx]) {
+                                        browse(path.trimEnd('/') + "/" + names[idx])
+                                    } else {
+                                        setStatus("هذا ملف: ${names[idx]}. اختر مجلداً للوجهة.")
+                                    }
+                                }
+                            }
+                        }
+                        .setNegativeButton("إغلاق", null)
+                        .show()
+                    setStatus("اختر مجلداً، أو اضغط اختيار هذا المجلد.")
+                }
+            } catch (e: Exception) { setStatus("فشل التصفح: ${e.message}") }
+        }.start()
+    }
+
     private fun pickFiles() {
+        savePrefs()
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
@@ -169,8 +347,8 @@ class MainActivity : Activity() {
         }
         data.data?.let { if (uris.isEmpty()) uris.add(it) }
         if (uris.isEmpty()) return
-        if (modeSpinner.selectedItemPosition == 1) directInstall(uris[0])
-        else Thread { uris.forEach { upload(it) } }.start()
+        paused = false; cancelled = false
+        Thread { uris.forEach { if (!cancelled) upload(it) } }.start()
     }
 
     private fun fileName(uri: Uri): String {
@@ -191,36 +369,16 @@ class MainActivity : Activity() {
         val destPath = pathInput.text.toString().trim().ifEmpty { "/data" }
         setStatus("جارٍ إرسال $name إلى $destPath ...")
         try {
-            Socket().use { control ->
-                control.connect(InetSocketAddress(ps4Ip(), ftpPort()), 8000)
-                val reader = BufferedReader(InputStreamReader(control.getInputStream()))
-                val writer = BufferedWriter(OutputStreamWriter(control.getOutputStream()))
-                fun readReply(): String {
-                    var line = reader.readLine() ?: ""
-                    while (line.length > 3 && line[3] == '-') line = reader.readLine() ?: break
-                    return line
-                }
-                fun send(cmd: String): String {
-                    writer.write(cmd + "\r\n"); writer.flush(); return readReply()
-                }
-                readReply()
-                send("USER anonymous")
-                send("PASS anonymous@example.com")
-                send("TYPE I")
-                send("MKD $destPath")
-                val cwd = send("CWD $destPath")
+            Ftp(ps4Ip(), ftpPort()).use { ftp ->
+                ftp.connect()
+                ftp.send("MKD $destPath")
+                val cwd = ftp.send("CWD $destPath")
                 if (!cwd.startsWith("2")) throw Exception("المسار غير متاح: $destPath ($cwd)")
-                val pasv = send("PASV")
-                val nums = Regex("\\((\\d+),(\\d+),(\\d+),(\\d+),(\\d+),(\\d+)\\)")
-                    .find(pasv)?.groupValues ?: throw Exception("رفض PASV: $pasv")
-                val dataIp = "${nums[1]}.${nums[2]}.${nums[3]}.${nums[4]}"
-                val dataPort = nums[5].toInt() * 256 + nums[6].toInt()
-                Socket().use { dataSocket ->
-                    dataSocket.connect(InetSocketAddress(dataIp, dataPort), 8000)
-                    val stor = send("STOR $name")
+                ftp.openData().use { dataSocket ->
+                    val stor = ftp.send("STOR $name")
                     if (!stor.startsWith("1")) throw Exception("رفض PS4 الإرسال: $stor")
                     val total = fileSize(uri)
-                    val start = System.currentTimeMillis()
+                    var activeMs = 0L
                     val input = contentResolver.openInputStream(uri)
                         ?: throw Exception("تعذر فتح الملف")
                     input.use { inp ->
@@ -228,107 +386,38 @@ class MainActivity : Activity() {
                             val buffer = ByteArray(262144)
                             var sent = 0L
                             while (true) {
+                                if (cancelled) throw Exception("تم الإلغاء من المستخدم")
+                                while (paused && !cancelled) Thread.sleep(300)
+                                val t0 = System.currentTimeMillis()
                                 val n = inp.read(buffer)
                                 if (n <= 0) break
                                 out.write(buffer, 0, n); sent += n
-                                val sec = (System.currentTimeMillis() - start) / 1000.0
+                                activeMs += System.currentTimeMillis() - t0
+                                val sec = activeMs / 1000.0
                                 val mbps = if (sec > 0) sent / 1048576.0 / sec else 0.0
                                 if (total > 0) {
                                     val pct = (sent * 100 / total).toInt()
+                                    val eta = if (mbps > 0)
+                                        ((total - sent) / 1048576.0 / mbps).toInt() else 0
                                     runOnUiThread { progress.progress = pct }
-                                    setStatus("إرسال $name: $pct% | السرعة ${"%.1f".format(mbps)} MB/s")
+                                    setStatus(
+                                        "إرسال $name: $pct% | ${"%.1f".format(mbps)} MB/s | متبقي $eta ثانية"
+                                    )
                                 }
                             }
                             out.flush()
                         }
                     }
                 }
-                val done = readReply()
+                if (cancelled) throw Exception("تم الإلغاء من المستخدم")
+                val done = ftp.readReply()
                 runOnUiThread { progress.progress = 100 }
                 setStatus("اكتمل إرسال $name إلى $destPath. رد PS4: $done")
-                send("QUIT")
+                addLog("✅ $name ← $destPath")
             }
-        } catch (e: Exception) { setStatus("فشل إرسال $name: ${e.message}") }
-    }
-
-    private fun directInstall(uri: Uri) {
-        val name = fileName(uri)
-        if (!name.lowercase().endsWith(".pkg")) {
-            setStatus("التثبيت المباشر لملفات PKG فقط. اختر ملف .pkg")
-            return
+        } catch (e: Exception) {
+            setStatus("توقف إرسال $name: ${e.message}")
+            addLog("⚠️ $name: ${e.message}")
         }
-        setStatus("جارٍ تجهيز التثبيت المباشر لـ $name ...")
-        Thread {
-            try {
-                val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
-                val ipInt = wifi.connectionInfo.ipAddress
-                val phoneIp = "${ipInt and 0xff}.${ipInt shr 8 and 0xff}." +
-                    "${ipInt shr 16 and 0xff}.${ipInt shr 24 and 0xff}"
-                val server = ServerSocket(8080)
-                Thread {
-                    try {
-                        server.accept().use { client ->
-                            val req = BufferedReader(InputStreamReader(client.getInputStream()))
-                            req.readLine()
-                            while (true) {
-                                val line = req.readLine()
-                                if (line.isNullOrEmpty()) break
-                            }
-                            val total = fileSize(uri)
-                            val out = client.getOutputStream()
-                            val header = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n" +
-                                "Content-Length: $total\r\nConnection: close\r\n\r\n"
-                            out.write(header.toByteArray())
-                            contentResolver.openInputStream(uri)?.use { inp ->
-                                val buffer = ByteArray(262144)
-                                var sent = 0L
-                                while (true) {
-                                    val n = inp.read(buffer)
-                                    if (n <= 0) break
-                                    out.write(buffer, 0, n); sent += n
-                                    if (total > 0) {
-                                        val pct = (sent * 100 / total).toInt()
-                                        runOnUiThread { progress.progress = pct }
-                                        setStatus("PS4 يثبّت $name: $pct%")
-                                    }
-                                }
-                            }
-                            out.flush()
-                        }
-                        setStatus("أرسل الهاتف $name كاملاً. تابع التثبيت على شاشة PS4.")
-                    } catch (e: Exception) {
-                        setStatus("توقف خادم التثبيت: ${e.message}")
-                    } finally {
-                        try { server.close() } catch (_: Exception) {}
-                    }
-                }.start()
-
-                val pkgUrl = "http://$phoneIp:8080/file.pkg"
-                val body = JSONObject().apply {
-                    put("type", "direct")
-                    put("packages", JSONArray().put(pkgUrl))
-                }.toString()
-                val conn = URL("http://${ps4Ip()}:12800/api/install")
-                    .openConnection() as HttpURLConnection
-                conn.requestMethod = "POST"
-                conn.doOutput = true
-                conn.connectTimeout = 8000
-                conn.setRequestProperty("Content-Type", "application/json")
-                conn.outputStream.use { it.write(body.toByteArray()) }
-                val code = conn.responseCode
-                val reply = try {
-                    (if (code in 200..299) conn.inputStream else conn.errorStream)
-                        ?.bufferedReader()?.readText() ?: ""
-                } catch (_: Exception) { "" }
-                if (code in 200..299) {
-                    setStatus("بدأ التثبيت المباشر على PS4. خلي التطبيق مفتوح لين يكمل.")
-                } else {
-                    setStatus("رفض PS4 التثبيت ($code): $reply. تأكد أن Remote Package Installer شغال.")
-                    server.close()
-                }
-            } catch (e: Exception) {
-                setStatus("فشل التثبيت المباشر: ${e.message}. تأكد أن Remote Package Installer شغال على PS4.")
-            }
-        }.start()
     }
 }
