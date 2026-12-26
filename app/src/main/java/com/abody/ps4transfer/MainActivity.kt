@@ -23,15 +23,10 @@ import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Locale
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorCompletionService
@@ -40,10 +35,10 @@ import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
 
-    private val bg = Color.parseColor("#0B1220")
-    private val cardColor = Color.parseColor("#16213A")
-    private val blue = Color.parseColor("#1E88E5")
-    private val gray = Color.parseColor("#9FB3C8")
+    private var bg = Color.parseColor("#0B1220")
+    private var cardColor = Color.parseColor("#16213A")
+    private var blue = Color.parseColor("#1E88E5")
+    private var gray = Color.parseColor("#9FB3C8")
 
     private lateinit var pages: MutableList<LinearLayout>
     private lateinit var navBtns: MutableList<TextView>
@@ -51,19 +46,18 @@ class MainActivity : Activity() {
     private lateinit var portInput: EditText
     private lateinit var destInput: EditText
     private lateinit var statusText: TextView
-    private lateinit var connText: TextView
+    private lateinit var connStatusText: TextView
+    private lateinit var filesBackButton: Button
     private lateinit var speedText: TextView
     private lateinit var pickedBox: LinearLayout
     private lateinit var filesBox: LinearLayout
     private lateinit var pathText: TextView
     private lateinit var progress: ProgressBar
     private var picked: List<Uri> = emptyList()
-    private var currentPath = "/data/pkg"
+    private var currentPath = "/"
     private var pendingDownloadName = ""
     private var sortBySize = false
     private var searchTerm = ""
-    private lateinit var downloadUrlInput: EditText
-    private var pendingDirectDownloadUrl: String = ""
 
     private fun rounded(color: Int, radius: Float): GradientDrawable {
         val d = GradientDrawable()
@@ -74,7 +68,7 @@ class MainActivity : Activity() {
 
     private fun text(t: String, size: Float, color: Int, bold: Boolean): TextView {
         val v = TextView(this)
-        v.text = t
+        v.text = tr(t)
         v.textSize = size
         v.setTextColor(color)
         if (bold) v.typeface = Typeface.DEFAULT_BOLD
@@ -97,7 +91,7 @@ class MainActivity : Activity() {
 
     private fun smallBtn(t: String, action: () -> Unit): Button {
         val b = Button(this)
-        b.text = t
+        b.text = tr(t)
         b.textSize = 13f
         b.isAllCaps = false
         b.typeface = Typeface.DEFAULT_BOLD
@@ -138,7 +132,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
-        currentPath = prefs.getString("dest", "/data/pkg") ?: "/data/pkg"
+        currentPath = "/"
+        applyTheme(prefs.getString("theme", "night") ?: "night")
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
@@ -175,12 +170,6 @@ class MainActivity : Activity() {
 
         // ===== الرئيسية =====
         val home = page()
-        val connCard = card()
-        connText = text("🔴 غير متصل", 17f, Color.WHITE, true)
-        connCard.addView(connText)
-        connCard.addView(text("اختر «اختبار الاتصال» من صفحة الاتصال للتحقق من اتصال الجهاز.", 13f, gray, false))
-        home.addView(connCard)
-
         home.addView(text("مركز النقل", 19f, Color.WHITE, true))
         val transferCard = card()
         statusText = text("الحالة: جاهز", 15f, Color.WHITE, false)
@@ -207,17 +196,6 @@ class MainActivity : Activity() {
         pickedBox.addView(text("لم تختر ملفات بعد. اضغط «اختيار ملفات» للبدء.", 13f, gray, false))
         home.addView(pickedBox)
 
-        home.addView(text("تنزيل مباشر من رابط", 19f, Color.WHITE, true))
-        val directDownloadCard = card()
-        directDownloadCard.addView(text("الصق رابط الملف لتحميله إلى ذاكرة الهاتف. يدعم روابط HTTP وHTTPS.", 13f, gray, false))
-        downloadUrlInput = input("")
-        downloadUrlInput.hint = "https://example.com/file.pkg"
-        directDownloadCard.addView(downloadUrlInput)
-        val directDownloadRow = row()
-        directDownloadRow.addView(smallBtn("⬇ تنزيل إلى الهاتف") { startDirectDownload() })
-        directDownloadCard.addView(directDownloadRow)
-        home.addView(directDownloadCard)
-
         // ===== الاتصال =====
         val conn = page()
         conn.addView(text("اتصال جديد", 19f, Color.WHITE, true))
@@ -232,6 +210,11 @@ class MainActivity : Activity() {
         destInput = input(currentPath)
         connForm.addView(destInput)
         conn.addView(connForm)
+        val resultCard = card()
+        resultCard.addView(text("نتيجة الاتصال", 16f, Color.WHITE, true))
+        connStatusText = text("لم يتم اختبار الاتصال بعد", 14f, gray, false)
+        resultCard.addView(connStatusText)
+        conn.addView(resultCard)
         val r3 = row()
         r3.addView(smallBtn("اختبار الاتصال") { testConnection() })
         r3.addView(smallBtn("البحث عن PS4") { discover() })
@@ -262,8 +245,7 @@ class MainActivity : Activity() {
         val r6 = row()
         r6.addView(smallBtn("ترتيب: " + if (sortBySize) "الحجم" else "الاسم") { sortBySize = !sortBySize; showFiles() })
         r6.addView(smallBtn("المجلد الرئيسي") {
-            currentPath = "/data/pkg"
-            destInput.setText(currentPath)
+            currentPath = "/"
             pathText.text = "📂 " + currentPath
             showFiles()
         })
@@ -272,6 +254,15 @@ class MainActivity : Activity() {
         filesBox.orientation = LinearLayout.VERTICAL
         filesBox.addView(text("اضغط «عرض الملفات» لعرض محتويات المجلد هنا.", 13f, gray, false))
         files.addView(filesBox)
+        files.setPadding(20, 14, 20, 88)
+        filesBackButton = smallBtn("↑ الرجوع إلى المجلد السابق") { goUp() }
+        val backParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.BOTTOM
+        )
+        backParams.setMargins(20, 0, 20, 10)
+        frame.addView(filesBackButton, backParams)
 
         // ===== الإعدادات =====
         val settings = page()
@@ -281,6 +272,11 @@ class MainActivity : Activity() {
         perf.addView(switchRow("إبقاء الشاشة مضاءة أثناء استخدام التطبيق", "awake"))
         perf.addView(text("عند تفعيل هذا الخيار، تبقى الشاشة مضاءة ولا تنطفئ تلقائياً أثناء استخدام التطبيق.", 12f, gray, false))
         settings.addView(perf)
+        val appearance = card()
+        appearance.addView(text("المظهر واللغة", 16f, Color.WHITE, true))
+        appearance.addView(smallBtn("🎨 تغيير سمة التطبيق") { chooseTheme() })
+        appearance.addView(smallBtn("🌐 اللغة / Language") { chooseLanguage() })
+        settings.addView(appearance)
         val info = card()
         info.addView(text("ℹ عن التطبيق", 16f, Color.WHITE, true))
         info.addView(text("PS4 Transfer Pro\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\nالمنفذ الافتراضي 2121", 13f, gray, false))
@@ -320,6 +316,86 @@ class MainActivity : Activity() {
         showPage(0)
     }
 
+    private fun applyTheme(theme: String) {
+        when (theme) {
+            "black" -> {
+                bg = Color.parseColor("#080808")
+                cardColor = Color.parseColor("#191919")
+                blue = Color.parseColor("#00A6A6")
+                gray = Color.parseColor("#B0B0B0")
+            }
+            "purple" -> {
+                bg = Color.parseColor("#140D22")
+                cardColor = Color.parseColor("#26183A")
+                blue = Color.parseColor("#A56BDE")
+                gray = Color.parseColor("#C6B5D8")
+            }
+            else -> {
+                bg = Color.parseColor("#0B1220")
+                cardColor = Color.parseColor("#16213A")
+                blue = Color.parseColor("#1E88E5")
+                gray = Color.parseColor("#9FB3C8")
+            }
+        }
+    }
+
+    private fun chooseTheme() {
+        val labels = arrayOf("أزرق ليلي", "أسود", "بنفسجي")
+        val values = arrayOf("night", "black", "purple")
+        val current = getSharedPreferences("ps4", MODE_PRIVATE).getString("theme", "night")
+        val selected = values.indexOf(current).coerceAtLeast(0)
+        AlertDialog.Builder(this).setTitle("سمة التطبيق")
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("theme", values[which]).apply()
+                dialog.dismiss()
+                recreate()
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun chooseLanguage() {
+        val labels = arrayOf("العربية", "English")
+        val values = arrayOf("ar", "en")
+        val current = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar")
+        val selected = values.indexOf(current).coerceAtLeast(0)
+        AlertDialog.Builder(this).setTitle("لغة التطبيق")
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("language", values[which]).apply()
+                dialog.dismiss()
+                recreate()
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun tr(value: String): String {
+        if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") != "en") return value
+        val translations = mapOf(
+            "الرئيسية" to "Home", "الاتصال" to "Connection", "الملفات" to "Files", "الإعدادات" to "Settings",
+            "🏠\nالرئيسية" to "🏠\nHome", "🔌\nالاتصال" to "🔌\nConnection", "📁\nالملفات" to "📁\nFiles", "⚙\nالإعدادات" to "⚙\nSettings",
+            "مركز النقل" to "Transfer Center", "الحالة: جاهز" to "Status: Ready",
+            "＋ اختيار ملفات" to "＋ Select files", "↑ رفع إلى PS4" to "↑ Upload to PS4",
+            "▦ مدير الملفات" to "▦ File manager", "⌁ الاتصال" to "⌁ Connection",
+            "الملفات المختارة" to "Selected files", "لم تختر ملفات بعد. اضغط «اختيار ملفات» للبدء." to "No files selected. Tap Select files to begin.",
+            "اتصال جديد" to "New connection", "عنوان IP لجهاز PS4" to "PS4 IP address",
+            "منفذ FTP" to "FTP port", "مسار الوجهة على PS4" to "PS4 destination path",
+            "نتيجة الاتصال" to "Connection result", "لم يتم اختبار الاتصال بعد" to "Connection has not been tested yet",
+            "اختبار الاتصال" to "Test connection", "البحث عن PS4" to "Find PS4",
+            "🎮 الجهاز المحفوظ" to "🎮 Saved device",
+            "يُحفظ عنوان IP والمنفذ ومسار الوجهة تلقائياً بعد كل عملية." to "IP address, port and destination are saved automatically.",
+            "مدير الملفات" to "File manager", "🔄 عرض الملفات" to "🔄 Refresh files",
+            "⬆ المجلد الأعلى" to "⬆ Parent folder", "↑ الرجوع إلى المجلد السابق" to "↑ Go to parent folder",
+            "＋ مجلد جديد" to "＋ New folder", "⌕ بحث" to "⌕ Search", "المجلد الرئيسي" to "Root folder",
+            "اضغط «عرض الملفات» لعرض محتويات المجلد هنا." to "Tap Refresh files to view this folder.",
+            "الإعدادات والميزات" to "Settings and features", "إعدادات الشاشة" to "Screen settings",
+            "إبقاء الشاشة مضاءة أثناء استخدام التطبيق" to "Keep screen on while using the app",
+            "عند تفعيل هذا الخيار، تبقى الشاشة مضاءة ولا تنطفئ تلقائياً أثناء استخدام التطبيق." to "When enabled, the screen stays on while you use the app.",
+            "المظهر واللغة" to "Appearance and language", "🎨 تغيير سمة التطبيق" to "🎨 Change app theme",
+            "🌐 اللغة / Language" to "🌐 Language", "ℹ عن التطبيق" to "ℹ About",
+            "📜 سجل النقل" to "📜 Transfer history", "سمة التطبيق" to "App theme", "لغة التطبيق" to "App language",
+            "إلغاء" to "Cancel", "موافق" to "OK", "تنزيل" to "Download", "إعادة تسمية" to "Rename", "حذف" to "Delete",
+            "مجلد • اضغط لفتحه" to "Folder • tap to open", "المجلد فارغ" to "Folder is empty", "لا توجد نتائج للبحث" to "No search results"
+        )
+        return translations[value] ?: value
+    }
+
     private fun switchRow(label: String, key: String): LinearLayout {
         val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
         val r = row()
@@ -350,10 +426,10 @@ class MainActivity : Activity() {
             scroll.visibility = if (i == index) View.VISIBLE else View.GONE
             navBtns[i].setTextColor(if (i == index) blue else gray)
         }
+        filesBackButton.visibility = if (index == 2) View.VISIBLE else View.GONE
     }
 
     private fun saveAll() {
-        currentPath = destPath()
         pathText.text = "📂 " + currentPath
         getSharedPreferences("ps4", MODE_PRIVATE).edit()
             .putString("ip", ipInput.text.toString())
@@ -362,7 +438,34 @@ class MainActivity : Activity() {
     }
 
     private fun setStatus(t: String) {
-        runOnUiThread { statusText.text = "الحالة: " + t }
+        runOnUiThread {
+            val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+            statusText.text = (if (english) "Status: " else "الحالة: ") + if (english) translateStatus(t) else t
+        }
+    }
+
+    private fun setConnectionStatus(message: String, success: Boolean? = null) {
+        runOnUiThread {
+            connStatusText.text = tr(message)
+            connStatusText.setTextColor(if (success == true) Color.parseColor("#4CAF50") else if (success == false) Color.parseColor("#FF6B6B") else Color.WHITE)
+        }
+    }
+
+    private fun translateStatus(message: String): String {
+        val prefixes = listOf(
+            "جارٍ اختبار الاتصال..." to "Testing connection...",
+            "الاتصال ناجح" to "Connection successful",
+            "فشل الاتصال:" to "Connection failed:",
+            "جارٍ تحديد شبكة Wi-Fi والبحث عن جهاز PS4..." to "Searching the local Wi-Fi network for PS4...",
+            "لم يتم العثور على PS4." to "PS4 was not found.",
+            "تعذر البحث عن PS4:" to "Could not search for PS4:",
+            "جارٍ جلب قائمة الملفات..." to "Loading file list...",
+            "فشل جلب القائمة:" to "Could not load the list:",
+            "اكتمل الرفع بنجاح" to "Upload completed successfully",
+            "فشل الرفع:" to "Upload failed:"
+        )
+        val match = prefixes.firstOrNull { message.startsWith(it.first) }
+        return if (match != null) match.second + message.removePrefix(match.first) else message
     }
 
     private fun ps4Ip(): String = ipInput.text.toString().trim()
@@ -388,11 +491,11 @@ class MainActivity : Activity() {
     private fun discover() {
         val port = portInput.text.toString().trim().toIntOrNull()
         if (port == null || port !in 1..65535) {
-            setStatus("أدخل رقم منفذ صالحاً قبل البحث.")
+            setConnectionStatus("أدخل رقم منفذ صالحاً قبل البحث.", false)
             return
         }
         saveAll()
-        setStatus("جارٍ تحديد شبكة Wi-Fi والبحث عن جهاز PS4...")
+        setConnectionStatus("جارٍ تحديد شبكة Wi-Fi والبحث عن جهاز PS4...")
         Thread {
             var executor: java.util.concurrent.ExecutorService? = null
             try {
@@ -451,13 +554,13 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         ipInput.setText(discoveredIp)
                         saveAll()
-                        setStatus("تم العثور على خادم FTP في الجهاز: " + discoveredIp)
+                        setConnectionStatus("تم العثور على خادم FTP في الجهاز: " + discoveredIp, true)
                     }
                 } else {
-                    setStatus("لم يتم العثور على PS4. تأكد من تشغيل خادم FTP على الجهاز، واتصال الهاتف وPS4 بالشبكة نفسها، وصحة المنفذ.")
+                    setConnectionStatus("لم يتم العثور على PS4. تأكد من تشغيل خادم FTP على الجهاز، واتصال الهاتف وPS4 بالشبكة نفسها، وصحة المنفذ.", false)
                 }
             } catch (e: Exception) {
-                setStatus("تعذر البحث عن PS4: " + (e.message ?: "تحقق من اتصال Wi-Fi."))
+                setConnectionStatus("تعذر البحث عن PS4: " + (e.message ?: "تحقق من اتصال Wi-Fi."), false)
             } finally {
                 executor?.shutdownNow()
             }
@@ -472,11 +575,7 @@ class MainActivity : Activity() {
             val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
             val greeting = reader.readLine() ?: return false
             if (!greeting.startsWith("220")) return false
-            val writer = socket.getOutputStream()
-            writer.write("USER anonymous\\r\\n".toByteArray())
-            writer.flush()
-            val response = reader.readLine() ?: return false
-            response.startsWith("230") || response.startsWith("331") || response.startsWith("332")
+            true
         } catch (_: Exception) {
             false
         } finally {
@@ -485,19 +584,17 @@ class MainActivity : Activity() {
     }
     private fun testConnection() {
         saveAll()
-        setStatus("جارٍ اختبار الاتصال...")
+        setConnectionStatus("جارٍ اختبار الاتصال...")
         Thread {
             try {
                 ftp { f ->
-                    val r = f.send("PWD")
-                    runOnUiThread {
-                        connText.text = "🟢 متصل بـ PS4\n" + ps4Ip() + ":" + ftpPort()
-                    }
-                    setStatus("الاتصال ناجح: " + r)
+                    val reply = f.send("PWD")
+                    if (!reply.startsWith("2")) throw Exception(reply.ifBlank { "لم يستجب خادم FTP للأمر PWD" })
+                    setConnectionStatus("✓ الاتصال ناجح • " + ps4Ip() + ":" + ftpPort(), true)
                 }
             } catch (e: Exception) {
-                runOnUiThread { connText.text = "🔴 غير متصل" }
-                setStatus("فشل الاتصال: " + e.message)
+                val reason = e.message?.takeIf { it.isNotBlank() } ?: "تعذر الوصول إلى خادم FTP"
+                setConnectionStatus("✕ فشل الاتصال: " + reason, false)
             }
         }.start()
     }
@@ -528,11 +625,6 @@ class MainActivity : Activity() {
                 pickedBox.addView(fileCard("📦", fileName(uri), fmt(fileSize(uri))))
             }
             setStatus("تم اختيار " + list.size + " ملف. اختر «رفع إلى PS4» لبدء النقل.")
-        } else if (requestCode == 103 && resultCode == RESULT_OK && data?.data != null) {
-            val targetUri = data.data!!
-            try { contentResolver.takePersistableUriPermission(targetUri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) {}
-            val sourceUrl = pendingDirectDownloadUrl
-            Thread { downloadUrlToUri(sourceUrl, targetUri) }.start()
         } else if (requestCode == 101 && resultCode == RESULT_OK && data?.data != null) {
             val targetUri = data.data!!
             val remoteName = pendingDownloadName
@@ -745,82 +837,10 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun startDirectDownload() {
-        val source = downloadUrlInput.text.toString().trim()
-        if (!(source.startsWith("http://", true) || source.startsWith("https://", true))) {
-            setStatus("أدخل رابط HTTP أو HTTPS صحيحاً")
-            return
-        }
-        val suggestedName = try {
-            val pathName = URL(source).path.substringAfterLast('/').ifBlank { "download.bin" }
-            pathName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "download.bin" }
-        } catch (_: Exception) { "download.bin" }
-        pendingDirectDownloadUrl = source
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
-        intent.addCategory(Intent.CATEGORY_OPENABLE)
-        intent.type = "application/octet-stream"
-        intent.putExtra(Intent.EXTRA_TITLE, suggestedName)
-        startActivityForResult(intent, 103)
-    }
-
-    private fun downloadUrlToUri(source: String, target: Uri) {
-        var connection: HttpURLConnection? = null
-        try {
-            setStatus("جارٍ الاتصال برابط التحميل...")
-            connection = (URL(source).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 20000
-                readTimeout = 30000
-                instanceFollowRedirects = true
-                requestMethod = "GET"
-                setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.1")
-            }
-            val code = connection.responseCode
-            if (code !in 200..299) throw Exception("خادم التحميل رد HTTP $code")
-            val total = connection.contentLengthLong
-            var received = 0L
-            val started = System.currentTimeMillis()
-            val input = connection.inputStream
-            val output = contentResolver.openOutputStream(target, "w")
-                ?: throw Exception("تعذر إنشاء الملف في الهاتف")
-            input.use { sourceStream ->
-                output.use { targetStream ->
-                    val buffer = ByteArray(256 * 1024)
-                    while (true) {
-                        val count = sourceStream.read(buffer)
-                        if (count < 0) break
-                        targetStream.write(buffer, 0, count)
-                        received += count
-                        val elapsed = (System.currentTimeMillis() - started).coerceAtLeast(1L) / 1000.0
-                        val bytesPerSecond = received / elapsed
-                        val percent = if (total > 0L) (received * 100L / total).toInt().coerceIn(0, 100) else -1
-                        val remainingSeconds = if (total > received && bytesPerSecond > 0.0) ((total - received) / bytesPerSecond).toLong() else 0L
-                        runOnUiThread {
-                            if (percent >= 0) progress.progress = percent
-                            speedText.text = (if (percent >= 0) "$percent% • " else "") +
-                                fmt(received) + (if (total > 0L) " / " + fmt(total) else "") +
-                                " • " + String.format(Locale.US, "%.2f MB/s", bytesPerSecond / 1048576.0) +
-                                (if (total > received) " • متبقٍ ${remainingSeconds / 60} د ${remainingSeconds % 60} ث" else "")
-                        }
-                    }
-                    targetStream.flush()
-                }
-            }
-            if (total > 0L && received != total) throw Exception("انقطع التحميل قبل اكتمال الملف: $received من $total بايت")
-            recordTransfer("تنزيل رابط", source.substringBefore('?').substringAfterLast('/').ifBlank { "download.bin" })
-            runOnUiThread { progress.progress = 100 }
-            setStatus("اكتمل تنزيل الرابط بنجاح • " + fmt(received))
-        } catch (e: Exception) {
-            setStatus("فشل تنزيل الرابط: " + (e.message ?: "خطأ غير معروف"))
-        } finally {
-            connection?.disconnect()
-        }
-    }
-
     private fun goUp() {
         val p = currentPath.trimEnd('/')
         val idx = p.lastIndexOf('/')
         currentPath = if (idx <= 0) "/" else p.substring(0, idx)
-        destInput.setText(currentPath)
         pathText.text = "📂 " + currentPath
         showFiles()
     }
@@ -860,7 +880,7 @@ class MainActivity : Activity() {
                         for (e in visibleEntries) {
                             val icon = when {
                                 e.second -> "📁"
-                                e.first.lowercase().endsWith(".pkg") -> "📦"
+                                e.first.lowercase().endsWith(".pkg") -> "🎮"
                                 e.first.lowercase().endsWith(".png") ||
                                     e.first.lowercase().endsWith(".jpg") -> "🖼"
                                 else -> "📄"
@@ -873,7 +893,6 @@ class MainActivity : Activity() {
                             c.setOnClickListener {
                                 if (entryDir) {
                                     currentPath = currentPath.trimEnd('/') + "/" + entryName
-                                    destInput.setText(currentPath)
                                     pathText.text = "📂 " + currentPath
                                     showFiles()
                                 } else {
