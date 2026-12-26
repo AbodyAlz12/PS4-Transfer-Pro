@@ -98,7 +98,7 @@ class MainActivity : Activity() {
         b.setTextColor(Color.WHITE)
         b.background = rounded(blue, 16f)
         b.setPadding(12, 14, 12, 14)
-        b.minHeight = 48
+        b.minimumHeight = 48
         b.elevation = 2f
         val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         lp.setMargins(5, 5, 5, 5)
