@@ -28,6 +28,10 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.ServerSocket
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
 import java.util.Locale
 
 class MainActivity : Activity() {
@@ -54,6 +58,11 @@ class MainActivity : Activity() {
     private var pendingDownloadName = ""
     private var sortBySize = false
     private var searchTerm = ""
+    private lateinit var installUrlInput: EditText
+    private var installPkgUri: Uri? = null
+    private var installPkgName: String = ""
+    @Volatile private var pkgServer: ServerSocket? = null
+    @Volatile private var pkgServerToken: String = ""
 
     private fun rounded(color: Int, radius: Float): GradientDrawable {
         val d = GradientDrawable()
@@ -192,6 +201,25 @@ class MainActivity : Activity() {
         pickedBox.orientation = LinearLayout.VERTICAL
         pickedBox.addView(text("ما اخترت شيء بعد، اضغط نقل جديد", 13f, gray, false))
         home.addView(pickedBox)
+
+        home.addView(text("تثبيت PKG على PS4", 19f, Color.WHITE, true))
+        val installCard = card()
+        installCard.addView(text("اختر ملف PKG من الهاتف أو أدخل رابط تحميل مباشر. يجب تشغيل Remote Package Installer على PS4.", 13f, gray, false))
+        val installPickRow = row()
+        installPickRow.addView(smallBtn("📦 اختيار ملف PKG") { pickInstallPkg() })
+        installCard.addView(installPickRow)
+        val selectedPkgLabel = text("لم يتم اختيار ملف PKG", 12f, gray, false)
+        selectedPkgLabel.tag = "install_pkg_label"
+        installCard.addView(selectedPkgLabel)
+        installCard.addView(text("أو رابط مباشر يبدأ بـ http:// أو https://", 13f, gray, false))
+        installUrlInput = input("")
+        installUrlInput.hint = "https://example.com/game.pkg"
+        installCard.addView(installUrlInput)
+        val installActions = row()
+        installActions.addView(smallBtn("🚀 بدء التثبيت") { installPkg() })
+        installActions.addView(smallBtn("⏹ إيقاف خادم الملف") { stopPkgServer() })
+        installCard.addView(installActions)
+        home.addView(installCard)
 
         // ===== الاتصال =====
         val conn = page()
@@ -416,6 +444,13 @@ class MainActivity : Activity() {
                 pickedBox.addView(fileCard("📦", fileName(uri), fmt(fileSize(uri))))
             }
             setStatus("تم اختيار " + list.size + " ملف، اضغط بدء الرفع")
+        } else if (requestCode == 102 && resultCode == RESULT_OK && data?.data != null) {
+            installPkgUri = data.data!!
+            try { contentResolver.takePersistableUriPermission(installPkgUri!!, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            installPkgName = fileName(installPkgUri!!)
+            val label = pages.firstOrNull()?.findViewWithTag<TextView>("install_pkg_label")
+            label?.text = "الملف المختار: " + installPkgName + " • " + fmt(fileSize(installPkgUri!!))
+            setStatus("تم اختيار ملف PKG للتثبيت")
         } else if (requestCode == 101 && resultCode == RESULT_OK && data?.data != null) {
             val targetUri = data.data!!
             val remoteName = pendingDownloadName
@@ -617,6 +652,97 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun pickInstallPkg() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        intent.type = "*/*"
+        startActivityForResult(intent, 102)
+    }
+
+    private fun stopPkgServer() {
+        try { pkgServer?.close() } catch (_: Exception) {}
+        pkgServer = null
+        pkgServerToken = ""
+        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        setStatus("تم إيقاف خادم ملف PKG")
+    }
+
+    private fun installPkg() {
+        saveAll()
+        val directUrl = installUrlInput.text.toString().trim()
+        val localUri = installPkgUri
+        if (directUrl.isBlank() && localUri == null) { setStatus("اختر ملف PKG أو أدخل رابطاً مباشراً"); return }
+        if (directUrl.isNotBlank() && !(directUrl.startsWith("http://", true) || directUrl.startsWith("https://", true))) { setStatus("الرابط يجب أن يبدأ بـ http:// أو https://"); return }
+        if (directUrl.isBlank() && !installPkgName.lowercase(Locale.ROOT).endsWith(".pkg")) { setStatus("اختر ملفاً ينتهي اسمه بـ .pkg"); return }
+        Thread {
+            try {
+                val packageUrl = if (directUrl.isNotBlank()) directUrl else {
+                    val uri = localUri!!
+                    if (fileSize(uri) <= 0L) throw Exception("تعذر معرفة حجم ملف PKG")
+                    val server = ensurePkgServer()
+                    val token = UUID.randomUUID().toString().replace("-", "")
+                    pkgServerToken = token
+                    val probe = Socket()
+                    val phoneIp = try { probe.connect(InetSocketAddress(ps4Ip(), 12800), 5000); probe.localAddress.hostAddress } finally { probe.close() }
+                    "http://$phoneIp:${server.localPort}/pkg/$token"
+                }
+                val body = "{\"type\":\"direct\",\"packages\":[\"${jsonEscape(packageUrl)}\"]}"
+                val conn = URL("http://${ps4Ip()}:12800/api/install").openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"; conn.connectTimeout = 10000; conn.readTimeout = 15000; conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                val response = try { (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "" } finally { conn.disconnect() }
+                if (code !in 200..299) throw Exception("رفض PS4 أمر التثبيت (HTTP $code): $response")
+                runOnUiThread { AlertDialog.Builder(this).setTitle("تم إرسال الطلب").setMessage("استقبل PS4 أمر التثبيت. اترك التطبيق مفتوحاً أثناء قراءة ملف الهاتف، وتأكد أن Remote Package Installer يعمل على الجهاز.\n\n$response").setPositiveButton("حسناً", null).show(); setStatus("تم إرسال أمر التثبيت إلى PS4") }
+            } catch (e: Exception) { setStatus("تعذر بدء التثبيت: " + (e.message ?: "خطأ غير معروف")) }
+        }.start()
+    }
+
+    private fun jsonEscape(value: String): String = value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r")
+
+    @Synchronized private fun ensurePkgServer(): ServerSocket {
+        pkgServer?.let { if (!it.isClosed) return it }
+        val server = ServerSocket(0, 8, InetAddress.getByName("0.0.0.0"))
+        pkgServer = server
+        Thread { while (!server.isClosed) { try { val client = server.accept(); Thread { servePkgRequest(client) }.start() } catch (_: Exception) { break } } }.start()
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        return server
+    }
+
+    private fun servePkgRequest(client: Socket) {
+        client.use { socket -> try {
+            socket.soTimeout = 15000
+            val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
+            val request = reader.readLine() ?: return
+            var range: String? = null
+            while (true) { val line = reader.readLine() ?: break; if (line.isEmpty()) break; if (line.startsWith("Range:", true)) range = line.substringAfter(":").trim() }
+            val method = request.substringBefore(" ").uppercase(Locale.ROOT)
+            val reqPath = request.split(" ").getOrNull(1) ?: ""
+            if ((method != "GET" && method != "HEAD") || reqPath != "/pkg/$pkgServerToken") {
+                val msg = "Not Found"; socket.getOutputStream().write("HTTP/1.1 404 Not Found\r\nContent-Length: ${msg.length}\r\nConnection: close\r\n\r\n$msg".toByteArray()); return
+            }
+            val uri = installPkgUri ?: return
+            val total = fileSize(uri); var start = 0L; var end = total - 1
+            if (range != null && range.startsWith("bytes=")) {
+                val parts = range.removePrefix("bytes=").split("-", limit = 2); start = parts[0].toLongOrNull() ?: 0L; end = parts.getOrNull(1)?.toLongOrNull() ?: total - 1
+                if (start < 0 || start >= total || end < start) { socket.getOutputStream().write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$total\r\nConnection: close\r\n\r\n".toByteArray()); return }
+                end = minOf(end, total - 1)
+            }
+            val length = end - start + 1; val status = if (range == null) "200 OK" else "206 Partial Content"
+            val headers = StringBuilder().append("HTTP/1.1 $status\r\nContent-Type: application/octet-stream\r\nAccept-Ranges: bytes\r\nContent-Length: $length\r\n")
+            if (range != null) headers.append("Content-Range: bytes $start-$end/$total\r\n")
+            headers.append("Connection: close\r\n\r\n"); val out = socket.getOutputStream(); out.write(headers.toString().toByteArray(Charsets.US_ASCII)); out.flush()
+            if (method == "HEAD") return
+            contentResolver.openInputStream(uri)?.use { input ->
+                var skipped = 0L; while (skipped < start) { val n = input.skip(start - skipped); if (n <= 0) break; skipped += n }
+                if (skipped != start) throw Exception("تعذر الوصول إلى موضع الملف")
+                val buffer = ByteArray(512 * 1024); var remaining = length
+                while (remaining > 0) { val n = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt()); if (n < 0) break; out.write(buffer, 0, n); remaining -= n }
+                out.flush()
+            }
+        } catch (_: Exception) {} }
+    }
     private fun goUp() {
         val p = currentPath.trimEnd('/')
         val idx = p.lastIndexOf('/')
