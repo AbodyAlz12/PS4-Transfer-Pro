@@ -207,7 +207,7 @@ class MainActivity : Activity() {
         portInput = input(prefs.getString("port", "2121") ?: "2121")
         connForm.addView(portInput)
         connForm.addView(text("مسار الوجهة على PS4", 14f, gray, false))
-        destInput = input(currentPath)
+        destInput = input(prefs.getString("dest", "/data/pkg") ?: "/data/pkg")
         connForm.addView(destInput)
         conn.addView(connForm)
         val resultCard = card()
@@ -367,6 +367,18 @@ class MainActivity : Activity() {
 
     private fun tr(value: String): String {
         if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") != "en") return value
+        val connectionPrefixes = listOf(
+            "✓ الاتصال ناجح" to "✓ Connection successful",
+            "✕ فشل الاتصال:" to "✕ Connection failed:",
+            "تم العثور على خادم FTP في الجهاز:" to "FTP server found at:",
+            "لم يتم العثور على PS4." to "PS4 not found.",
+            "تعذر البحث عن PS4:" to "Could not find PS4:",
+            "جارٍ اختبار الاتصال..." to "Testing connection...",
+            "جارٍ تحديد شبكة Wi-Fi والبحث عن جهاز PS4..." to "Searching the Wi-Fi network for PS4...",
+            "أدخل رقم منفذ صالحاً قبل البحث." to "Enter a valid FTP port before searching."
+        )
+        val connectionMatch = connectionPrefixes.firstOrNull { value.startsWith(it.first) }
+        if (connectionMatch != null) return connectionMatch.second + value.removePrefix(connectionMatch.first)
         val translations = mapOf(
             "الرئيسية" to "Home", "الاتصال" to "Connection", "الملفات" to "Files", "الإعدادات" to "Settings",
             "🏠\nالرئيسية" to "🏠\nHome", "🔌\nالاتصال" to "🔌\nConnection", "📁\nالملفات" to "📁\nFiles", "⚙\nالإعدادات" to "⚙\nSettings",
