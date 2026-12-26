@@ -64,7 +64,6 @@ class MainActivity : Activity() {
     private lateinit var filesBox: LinearLayout
     private lateinit var pathText: TextView
     private lateinit var progress: ProgressBar
-    private var picked: List<Uri> = emptyList()
     private var currentPath = "/"
     private var pendingDownloadName = ""
     private var sortBySize = false
@@ -81,7 +80,6 @@ class MainActivity : Activity() {
     @Volatile private var activeTaskId: String? = null
     @Volatile private var activeDataSocket: Socket? = null
     private val cancelledTaskIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    private var queueFilter = "all"
     private lateinit var queueBox: LinearLayout
     private lateinit var queueSummary: TextView
     private lateinit var statsBytesText: TextView
@@ -1109,6 +1107,7 @@ class MainActivity : Activity() {
         val snapshot = synchronized(queueLock) { transferQueue.map { it.copy() } }
         runOnUiThread {
             queueBox.removeAllViews()
+            activeProgressBar = null
             val done = snapshot.count { it.state == "done" }
             val failed = snapshot.count { it.state == "failed" }
             val waiting = snapshot.count { it.state == "queued" || it.state == "running" || it.state == "paused" }
@@ -1154,18 +1153,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun moveTask(index: Int, delta: Int) {
-        synchronized(queueLock) {
-            val target = index + delta
-            if (index !in transferQueue.indices || target !in transferQueue.indices) return
-            if (transferQueue[index].state == "running" || transferQueue[target].state == "running") return
-            val item = transferQueue.removeAt(index)
-            transferQueue.add(target, item)
-            persistQueueLocked()
-        }
-        renderQueue()
-    }
-
     private fun cancelTask(id: String) {
         synchronized(queueLock) {
             cancelledTaskIds.add(id)
@@ -1178,6 +1165,10 @@ class MainActivity : Activity() {
     }
 
     private fun pauseQueue() {
+        if (!queueRunning) {
+            setStatus("لا يوجد نقل جارٍ لإيقافه.")
+            return
+        }
         queuePaused = !queuePaused
         if (::pauseButton.isInitialized) pauseButton.text = tr(if (queuePaused) "استئناف النقل" else "إيقاف مؤقت")
         setStatus(if (queuePaused) "تم إيقاف قائمة النقل مؤقتاً." else "تمت متابعة قائمة النقل.")
@@ -1244,6 +1235,7 @@ class MainActivity : Activity() {
         synchronized(queueLock) {
             if (queueRunning) {
                 queuePaused = false
+                if (::pauseButton.isInitialized) runOnUiThread { pauseButton.text = tr("إيقاف مؤقت") }
                 queueLock.notifyAll()
                 renderQueue()
                 return
@@ -1255,6 +1247,7 @@ class MainActivity : Activity() {
             }
             queueRunning = true
             queuePaused = false
+            if (::pauseButton.isInitialized) runOnUiThread { pauseButton.text = tr("إيقاف مؤقت") }
         }
         if (!startTransferKeepAlive()) {
             synchronized(queueLock) {
@@ -1277,6 +1270,10 @@ class MainActivity : Activity() {
                         persistQueueLocked()
                     }
                     renderQueue()
+                    runOnUiThread {
+                        progress.progress = 0
+                        speedText.text = task.name + "\n" + (if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Preparing transfer..." else "جارٍ تجهيز النقل...")
+                    }
                     var success = false
                     var lastError = ""
                     while (!success && task.attempts <= 3) {
@@ -1611,11 +1608,6 @@ class MainActivity : Activity() {
                             .setNegativeButton("إلغاء", null).show()
                     }.show()
             }.setNegativeButton("إغلاق", null).show()
-    }
-
-    private fun setQueueFilter(filter: String) {
-        queueFilter = filter
-        renderQueue()
     }
 
     private fun clearCompletedTasks() {
