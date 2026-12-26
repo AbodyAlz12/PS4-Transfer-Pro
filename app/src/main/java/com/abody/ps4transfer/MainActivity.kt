@@ -8,6 +8,11 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.BatteryManager
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.util.UUID
 import android.provider.OpenableColumns
 import android.view.Gravity
 import android.view.View
@@ -58,6 +63,20 @@ class MainActivity : Activity() {
     private var pendingDownloadName = ""
     private var sortBySize = false
     private var searchTerm = ""
+    private data class TransferTask(
+        val id: String, val uri: Uri, val name: String, val size: Long,
+        var state: String = "queued", var sent: Long = 0L,
+        var error: String = "", var attempts: Int = 0, var sha256: String = ""
+    )
+    private val transferQueue = mutableListOf<TransferTask>()
+    private val queueLock = java.lang.Object()
+    @Volatile private var queueRunning = false
+    @Volatile private var queuePaused = false
+    @Volatile private var activeTaskId: String? = null
+    @Volatile private var activeDataSocket: Socket? = null
+    private val cancelledTaskIds = mutableSetOf<String>()
+    private lateinit var queueBox: LinearLayout
+    private lateinit var queueSummary: TextView
 
     private fun rounded(color: Int, radius: Float): GradientDrawable {
         val d = GradientDrawable()
@@ -133,6 +152,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
         currentPath = "/"
+        restoreQueue()
         applyTheme(prefs.getString("theme", "night") ?: "night")
 
         val root = LinearLayout(this)
@@ -195,6 +215,22 @@ class MainActivity : Activity() {
         pickedBox.orientation = LinearLayout.VERTICAL
         pickedBox.addView(text("لم تختر ملفات بعد. اضغط «اختيار ملفات» للبدء.", 13f, gray, false))
         home.addView(pickedBox)
+        val queueCard = card()
+        queueCard.addView(text("قائمة انتظار النقل", 17f, Color.WHITE, true))
+        queueSummary = text("لا توجد مهام في قائمة الانتظار", 13f, gray, false)
+        queueCard.addView(queueSummary)
+        val queueActions = row()
+        queueActions.addView(smallBtn("بدء / متابعة النقل") { upload() })
+        queueActions.addView(smallBtn("إيقاف مؤقت") { pauseQueue() })
+        queueCard.addView(queueActions)
+        val queueRetry = row()
+        queueRetry.addView(smallBtn("إعادة محاولة الفاشل") { retryFailedTasks() })
+        queueCard.addView(queueRetry)
+        queueBox = LinearLayout(this)
+        queueBox.orientation = LinearLayout.VERTICAL
+        queueCard.addView(queueBox)
+        home.addView(queueCard)
+        renderQueue()
 
         // ===== الاتصال =====
         val conn = page()
@@ -290,6 +326,12 @@ class MainActivity : Activity() {
         val historyRow = row()
         historyRow.addView(smallBtn("📜 سجل النقل") { showHistory() })
         settings.addView(historyRow)
+        val stats = card()
+        stats.addView(text("إحصائيات النقل", 16f, Color.WHITE, true))
+        val statsPrefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        stats.addView(text("البيانات المنقولة: " + fmt(statsPrefs.getLong("stats_bytes", 0L)), 13f, gray, false))
+        stats.addView(text("عمليات ناجحة: " + statsPrefs.getInt("stats_success", 0) + " • فاشلة: " + statsPrefs.getInt("stats_failed", 0), 13f, gray, false))
+        settings.addView(stats)
 
         // ===== شريط القوائم تحت =====
         val nav = LinearLayout(this)
@@ -659,10 +701,9 @@ class MainActivity : Activity() {
             }
             picked = list
             pickedBox.removeAllViews()
-            for (uri in list) {
-                pickedBox.addView(fileCard("📦", fileName(uri), fmt(fileSize(uri))))
-            }
-            setStatus("تم اختيار " + list.size + " ملف. اختر «رفع إلى PS4» لبدء النقل.")
+            for (uri in list) pickedBox.addView(fileCard("📦", fileName(uri), fmt(fileSize(uri))))
+            enqueueFiles(list)
+            setStatus("تمت إضافة " + list.size + " ملف إلى قائمة الانتظار.")
         } else if (requestCode == 101 && resultCode == RESULT_OK && data?.data != null) {
             val targetUri = data.data!!
             val remoteName = pendingDownloadName
@@ -819,60 +860,298 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun upload() {
-        if (picked.isEmpty()) {
-            setStatus("يرجى اختيار ملف واحد على الأقل قبل بدء الرفع.")
-            return
+    private fun enqueueFiles(uris: List<Uri>) {
+        synchronized(queueLock) {
+            for (uri in uris) {
+                val name = fileName(uri)
+                val size = fileSize(uri)
+                if (size <= 0L) {
+                    setStatus("تم تجاهل ملف فارغ أو تعذر معرفة حجمه: " + name)
+                    continue
+                }
+                if (transferQueue.any { it.uri.toString() == uri.toString() && it.state != "done" }) continue
+                transferQueue.add(TransferTask(UUID.randomUUID().toString(), uri, name, size))
+            }
+            persistQueueLocked()
         }
+        renderQueue()
+    }
+
+    private fun persistQueueLocked() {
+        val array = JSONArray()
+        for (task in transferQueue) {
+            val item = JSONObject()
+            item.put("id", task.id)
+            item.put("uri", task.uri.toString())
+            item.put("name", task.name)
+            item.put("size", task.size)
+            item.put("state", if (task.state == "running") "queued" else task.state)
+            item.put("sent", task.sent)
+            item.put("error", task.error)
+            item.put("attempts", task.attempts)
+            item.put("sha256", task.sha256)
+            array.put(item)
+        }
+        getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("transfer_queue", array.toString()).apply()
+    }
+
+    private fun restoreQueue() {
+        val raw = getSharedPreferences("ps4", MODE_PRIVATE).getString("transfer_queue", "[]") ?: "[]"
+        try {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                val uri = Uri.parse(item.getString("uri"))
+                val state = item.optString("state", "queued")
+                transferQueue.add(TransferTask(
+                    item.optString("id", UUID.randomUUID().toString()), uri,
+                    item.optString("name", "file.pkg"), item.optLong("size", 0L),
+                    if (state == "running") "queued" else state,
+                    item.optLong("sent", 0L), item.optString("error", ""),
+                    item.optInt("attempts", 0), item.optString("sha256", "")
+                ))
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {
+            transferQueue.clear()
+        }
+    }
+
+    private fun renderQueue() {
+        if (!::queueBox.isInitialized) return
+        runOnUiThread {
+            queueBox.removeAllViews()
+            val done = transferQueue.count { it.state == "done" }
+            val failed = transferQueue.count { it.state == "failed" }
+            val waiting = transferQueue.count { it.state == "queued" || it.state == "running" || it.state == "paused" }
+            queueSummary.text = "الإجمالي: " + transferQueue.size + " • قيد الانتظار: " + waiting + " • مكتمل: " + done + " • فاشل: " + failed
+            for ((index, task) in transferQueue.withIndex()) {
+                val c = card()
+                c.addView(text(task.name, 14f, Color.WHITE, true))
+                val detail = task.state + " • " + fmt(task.sent) + " / " + fmt(task.size) +
+                    if (task.error.isNotBlank()) "\n" + task.error else ""
+                c.addView(text(detail, 12f, gray, false))
+                if (task.sha256.isNotBlank()) c.addView(text("SHA-256: " + task.sha256, 10f, gray, false))
+                val controls = row()
+                controls.addView(smallBtn("↑") { moveTask(index, -1) })
+                controls.addView(smallBtn("↓") { moveTask(index, 1) })
+                controls.addView(smallBtn("إلغاء") { cancelTask(task.id) })
+                c.addView(controls)
+                queueBox.addView(c)
+            }
+        }
+    }
+
+    private fun moveTask(index: Int, delta: Int) {
+        synchronized(queueLock) {
+            val target = index + delta
+            if (index !in transferQueue.indices || target !in transferQueue.indices) return
+            if (transferQueue[index].state == "running" || transferQueue[target].state == "running") return
+            val item = transferQueue.removeAt(index)
+            transferQueue.add(target, item)
+            persistQueueLocked()
+        }
+        renderQueue()
+    }
+
+    private fun cancelTask(id: String) {
+        synchronized(queueLock) {
+            cancelledTaskIds.add(id)
+            val task = transferQueue.firstOrNull { it.id == id } ?: return
+            if (task.state != "running") task.state = "cancelled"
+            if (activeTaskId == id) try { activeDataSocket?.close() } catch (_: Exception) {}
+            persistQueueLocked()
+        }
+        renderQueue()
+    }
+
+    private fun pauseQueue() {
+        queuePaused = !queuePaused
+        setStatus(if (queuePaused) "تم إيقاف قائمة النقل مؤقتاً." else "تمت متابعة قائمة النقل.")
+        synchronized(queueLock) { queueLock.notifyAll() }
+    }
+
+    private fun retryFailedTasks() {
+        synchronized(queueLock) {
+            transferQueue.filter { it.state == "failed" || it.state == "cancelled" }.forEach {
+                it.state = "queued"; it.sent = 0L; it.error = ""; it.attempts = 0
+                cancelledTaskIds.remove(it.id)
+            }
+            persistQueueLocked()
+        }
+        renderQueue()
+        upload()
+    }
+
+    private fun awaitQueueResume(task: TransferTask) {
+        synchronized(queueLock) {
+            while (queuePaused && !cancelledTaskIds.contains(task.id)) queueLock.wait(1000L)
+        }
+        if (cancelledTaskIds.contains(task.id)) throw InterruptedException("ألغيت المهمة")
+    }
+
+    private fun upload() {
         saveAll()
+        synchronized(queueLock) {
+            if (queueRunning) {
+                queuePaused = false
+                queueLock.notifyAll()
+                renderQueue()
+                return
+            }
+            if (transferQueue.none { it.state == "queued" || it.state == "failed" }) {
+                setStatus("لا توجد ملفات جاهزة للنقل.")
+                return
+            }
+            queueRunning = true
+            queuePaused = false
+        }
         Thread {
             try {
-                ftp { f ->
-                    for (uri in picked) {
-                        val name = fileName(uri)
-                        val total = fileSize(uri)
-                        val dest = destPath().trimEnd('/') + "/" + name
-                        setStatus("جارٍ رفع: " + name)
-                        val ds = f.data()
-                        val r = f.send("STOR " + dest)
-                        if (!r.startsWith("1")) throw Exception("STOR failed: " + r)
-                        val input: InputStream = contentResolver.openInputStream(uri)
-                            ?: throw Exception("لا يمكن فتح الملف")
-                        val out = ds.getOutputStream()
-                        val buffer = ByteArray(262144)
-                        var sent = 0L
-                        val startTime = System.currentTimeMillis()
-                        while (true) {
-                            val n = input.read(buffer)
-                            if (n <= 0) break
-                            out.write(buffer, 0, n)
-                            sent += n
-                            if (total > 0) {
-                                val pct = (sent * 100 / total).toInt()
-                                val secs = (System.currentTimeMillis() - startTime) / 1000.0
-                                val speed = if (secs > 0) sent / secs else 0.0
-                                val remain = if (speed > 0) ((total - sent) / speed).toLong() else 0L
-                                runOnUiThread {
-                                    progress.progress = pct
-                                    speedText.text = pct.toString() + "%  •  " +
-                                        fmt(sent) + " / " + fmt(total) + "\n" +
-                                        String.format(Locale.US, "%.1f MB/s", speed / 1048576.0) +
-                                        "  •  المتبقي " + (remain / 60) + " د " + (remain % 60) + " ث"
+                while (true) {
+                    val task = synchronized(queueLock) {
+                        transferQueue.firstOrNull { it.state == "queued" }
+                    } ?: break
+                    synchronized(queueLock) {
+                        task.state = "running"
+                        task.attempts++
+                        activeTaskId = task.id
+                        persistQueueLocked()
+                    }
+                    renderQueue()
+                    var success = false
+                    var lastError = ""
+                    while (!success && task.attempts <= 3) {
+                        try {
+                            awaitQueueResume(task)
+                            val digest = MessageDigest.getInstance("SHA-256")
+                            ftp { f ->
+                                val dest = destPath().trimEnd('/') + "/" + task.name
+                                val ds = f.data()
+                                activeDataSocket = ds
+                                val response = f.send("STOR " + dest)
+                                if (!response.startsWith("1")) {
+                                    ds.close()
+                                    throw Exception("رفض PS4 استقبال الملف: " + response)
+                                }
+                                val input = contentResolver.openInputStream(task.uri)
+                                    ?: throw Exception("تعذر قراءة الملف من الهاتف")
+                                val out = ds.getOutputStream()
+                                val buffer = ByteArray(128 * 1024)
+                                var sent = 0L
+                                val startTime = System.currentTimeMillis()
+                                var lowBatteryWarned = false
+                                try {
+                                    while (true) {
+                                        awaitQueueResume(task)
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        if (count == 0) continue
+                                        out.write(buffer, 0, count)
+                                        digest.update(buffer, 0, count)
+                                        sent += count
+                                        task.sent = sent
+                                        val battery = getSystemService(BATTERY_SERVICE) as BatteryManager
+                                        val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                                        if (level in 1..15 && !lowBatteryWarned) {
+                                            lowBatteryWarned = true
+                                            setStatus("تنبيه: بطارية الهاتف منخفضة (" + level + "%).")
+                                        }
+                                        val elapsed = ((System.currentTimeMillis() - startTime).coerceAtLeast(1L)) / 1000.0
+                                        val speed = sent / elapsed
+                                        val percent = (sent * 100 / task.size).toInt().coerceIn(0, 100)
+                                        runOnUiThread {
+                                            progress.progress = percent
+                                            speedText.text = task.name + " • " + percent + "% • " +
+                                                String.format(Locale.US, "%.2f MB/s", speed / 1048576.0)
+                                        }
+                                        renderQueue()
+                                    }
+                                    out.flush()
+                                } finally {
+                                    try { input.close() } catch (_: Exception) {}
+                                    try { out.close() } catch (_: Exception) {}
+                                    try { ds.close() } catch (_: Exception) {}
+                                    activeDataSocket = null
+                                }
+                                val done = f.readReply()
+                                if (!done.startsWith("2")) throw Exception("فشل إنهاء النقل: " + done)
+                                val localHash = digest.digest().joinToString("") { "%02x".format(it) }
+                                task.sha256 = localHash
+                                val sizeReply = f.send("SIZE " + dest)
+                                if (sizeReply.startsWith("213")) {
+                                    val remoteSize = sizeReply.substringAfter("213").trim().toLongOrNull()
+                                    if (remoteSize != null && remoteSize != task.size) {
+                                        throw Exception("حجم الملف على PS4 لا يطابق الحجم الأصلي.")
+                                    }
                                 }
                             }
+                            success = true
+                        } catch (e: InterruptedException) {
+                            lastError = e.message ?: "ألغيت المهمة"
+                            break
+                        } catch (e: Exception) {
+                            lastError = explainFtpError(e.message ?: "خطأ غير معروف")
+                            if (task.attempts < 3 && !cancelledTaskIds.contains(task.id)) {
+                                setStatus("تعذرت المهمة، ستتم إعادة المحاولة: " + task.name)
+                                Thread.sleep(1200L)
+                                task.sent = 0L
+                                synchronized(queueLock) { task.state = "queued"; persistQueueLocked() }
+                                break
+                            }
                         }
-                        out.flush(); out.close(); input.close(); ds.close()
-                        val done = f.readReply()
-                        if (!done.startsWith("2")) throw Exception("الرفع فشل: " + done)
                     }
-                    runOnUiThread { progress.progress = 100 }
-                    for (uri in picked) recordTransfer("رفع", fileName(uri))
-                    setStatus("اكتمل الرفع بنجاح ✅")
+                    synchronized(queueLock) {
+                        task.state = when {
+                            cancelledTaskIds.contains(task.id) -> "cancelled"
+                            success -> "done"
+                            else -> "failed"
+                        }
+                        task.error = if (success) "" else lastError
+                        activeTaskId = null
+                        persistQueueLocked()
+                    }
+                    if (success) {
+                        recordTransfer("رفع", task.name)
+                        incrementTransferStats(task.size, true)
+                    } else if (task.state == "failed") incrementTransferStats(0L, false)
+                    renderQueue()
+                    if (!success && task.state == "failed") setStatus("فشل نقل " + task.name + ": " + lastError)
                 }
+                val failed = synchronized(queueLock) { transferQueue.count { it.state == "failed" } }
+                setStatus(if (failed == 0) "اكتمل نقل الملفات الموجودة في القائمة." else "انتهى النقل مع " + failed + " ملفات فاشلة.")
             } catch (e: Exception) {
-                setStatus("فشل الرفع: " + e.message)
+                setStatus("توقف مركز النقل: " + explainFtpError(e.message ?: "خطأ غير معروف"))
+            } finally {
+                synchronized(queueLock) {
+                    queueRunning = false
+                    queuePaused = false
+                    activeTaskId = null
+                    persistQueueLocked()
+                }
+                renderQueue()
             }
         }.start()
+    }
+
+    private fun explainFtpError(message: String): String {
+        val lower = message.lowercase(Locale.US)
+        return when {
+            lower.contains("timed out") -> "انتهت مهلة الاتصال. تحقق من الشبكة وخادم FTP."
+            lower.contains("refused") -> "رفض PS4 الاتصال. تأكد من تشغيل خادم FTP والمنفذ."
+            lower.contains("no route") || lower.contains("unreachable") -> "الهاتف لا يستطيع الوصول إلى PS4 عبر الشبكة."
+            lower.contains("permission") -> "لا توجد صلاحية لقراءة الملف أو الكتابة في الوجهة."
+            lower.contains("stor") -> "رفض خادم PS4 حفظ الملف في المسار المحدد."
+            else -> message.take(180)
+        }
+    }
+
+    private fun incrementTransferStats(bytes: Long, success: Boolean) {
+        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        val total = prefs.getLong("stats_bytes", 0L) + if (success) bytes else 0L
+        val count = prefs.getInt(if (success) "stats_success" else "stats_failed", 0) + 1
+        prefs.edit().putLong("stats_bytes", total)
+            .putInt(if (success) "stats_success" else "stats_failed", count).apply()
     }
 
     private fun goUp() {
