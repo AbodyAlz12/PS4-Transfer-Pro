@@ -294,11 +294,8 @@ class MainActivity : Activity() {
         settings.addView(text("الإعدادات والميزات", 19f, Color.WHITE, true))
         val perf = card()
         perf.addView(text("إعدادات الأداء", 16f, Color.WHITE, true))
-        perf.addView(switchRow("وضع السرعة القصوى", "fast"))
-        perf.addView(switchRow("وضع الاستقرار", "stable"))
         perf.addView(switchRow("منع إطفاء الشاشة أثناء النقل", "awake"))
-        perf.addView(switchRow("فحص سلامة الملف قبل النقل", "check"))
-        perf.addView(switchRow("إعادة المحاولة تلقائياً عند الفشل", "retry"))
+        perf.addView(text("أزلت الخيارات الوهمية التي لم تكن تغيّر أداء النقل فعلياً. ستظهر هنا فقط الإعدادات التي تم ربطها بوظائف حقيقية.", 12f, gray, false))
         settings.addView(perf)
         val info = card()
         info.addView(text("ℹ عن التطبيق", 16f, Color.WHITE, true))
@@ -566,10 +563,17 @@ class MainActivity : Activity() {
             socket.soTimeout = 30000
             reader = BufferedReader(InputStreamReader(socket.getInputStream()))
             writer = socket.getOutputStream()
-            readReply()
-            send("USER anonymous")
-            send("PASS anonymous@")
-            send("TYPE I")
+            val greeting = readReply()
+            if (!greeting.startsWith("2")) throw Exception("رفض خادم FTP الاتصال: $greeting")
+            val userReply = send("USER anonymous")
+            if (userReply.startsWith("3")) {
+                val passReply = send("PASS anonymous@")
+                if (!passReply.startsWith("2")) throw Exception("فشل تسجيل الدخول إلى FTP: $passReply")
+            } else if (!userReply.startsWith("2")) {
+                throw Exception("رفض اسم المستخدم في FTP: $userReply")
+            }
+            val typeReply = send("TYPE I")
+            if (!typeReply.startsWith("2")) throw Exception("تعذر تفعيل النقل الثنائي: $typeReply")
         }
 
         fun readReply(): String {
