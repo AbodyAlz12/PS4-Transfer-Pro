@@ -248,9 +248,8 @@ class MainActivity : Activity() {
         files.addView(r5)
         val r6 = row()
         r6.addView(smallBtn("ترتيب: " + if (sortBySize) "الحجم" else "الاسم") { sortBySize = !sortBySize; showFiles() })
-        r6.addView(smallBtn("المجلد الرئيسي") {
-            currentPath = "/"
-            pathText.text = "📂 " + currentPath
+        r6.addView(smallBtn("إلغاء البحث") {
+            searchTerm = ""
             showFiles()
         })
         files.addView(r6)
@@ -402,7 +401,7 @@ class MainActivity : Activity() {
             "يُحفظ عنوان IP والمنفذ ومسار الوجهة تلقائياً بعد كل عملية." to "IP address, port and destination are saved automatically.",
             "مدير الملفات" to "File manager", "🔄 عرض الملفات" to "🔄 Refresh files",
             "⬆ المجلد الأعلى" to "⬆ Parent folder", "↑ الرجوع إلى المجلد السابق" to "↑ Go to parent folder",
-            "＋ مجلد جديد" to "＋ New folder", "⌕ بحث" to "⌕ Search", "المجلد الرئيسي" to "Root folder",
+            "＋ مجلد جديد" to "＋ New folder", "⌕ بحث" to "⌕ Search", "المجلد الرئيسي" to "Root folder", "إلغاء البحث" to "Clear search",
             "اضغط «عرض الملفات» لعرض محتويات المجلد هنا." to "Tap Refresh files to view this folder.",
             "الإعدادات والميزات" to "Settings and features", "إعدادات الشاشة" to "Screen settings",
             "إبقاء الشاشة مضاءة أثناء استخدام التطبيق" to "Keep screen on while using the app",
