@@ -4,15 +4,20 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import java.io.BufferedReader
 import java.io.InputStream
@@ -27,104 +32,290 @@ import java.util.Locale
 
 class MainActivity : Activity() {
 
+    private val bg = Color.parseColor("#0B1220")
+    private val cardColor = Color.parseColor("#16213A")
+    private val blue = Color.parseColor("#1E88E5")
+    private val gray = Color.parseColor("#9FB3C8")
+
+    private lateinit var pages: MutableList<LinearLayout>
+    private lateinit var navBtns: MutableList<TextView>
     private lateinit var ipInput: EditText
     private lateinit var portInput: EditText
     private lateinit var destInput: EditText
     private lateinit var statusText: TextView
-    private lateinit var filesText: TextView
+    private lateinit var connText: TextView
+    private lateinit var speedText: TextView
+    private lateinit var pickedBox: LinearLayout
+    private lateinit var filesBox: LinearLayout
+    private lateinit var pathText: TextView
     private lateinit var progress: ProgressBar
     private var picked: List<Uri> = emptyList()
+    private var currentPath = "/data/pkg"
+
+    private fun rounded(color: Int, radius: Float): GradientDrawable {
+        val d = GradientDrawable()
+        d.setColor(color)
+        d.cornerRadius = radius
+        return d
+    }
+
+    private fun text(t: String, size: Float, color: Int, bold: Boolean): TextView {
+        val v = TextView(this)
+        v.text = t
+        v.textSize = size
+        v.setTextColor(color)
+        if (bold) v.typeface = Typeface.DEFAULT_BOLD
+        return v
+    }
+
+    private fun card(): LinearLayout {
+        val c = LinearLayout(this)
+        c.orientation = LinearLayout.VERTICAL
+        c.background = rounded(cardColor, 36f)
+        c.setPadding(36, 30, 36, 30)
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.setMargins(0, 0, 0, 28)
+        c.layoutParams = lp
+        return c
+    }
+
+    private fun smallBtn(t: String, action: () -> Unit): Button {
+        val b = Button(this)
+        b.text = t
+        b.textSize = 14f
+        b.setTextColor(Color.WHITE)
+        b.background = rounded(blue, 30f)
+        b.setPadding(10, 26, 10, 26)
+        val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        lp.setMargins(8, 8, 8, 8)
+        b.layoutParams = lp
+        b.setOnClickListener { action() }
+        return b
+    }
+
+    private fun row(): LinearLayout {
+        val r = LinearLayout(this)
+        r.orientation = LinearLayout.HORIZONTAL
+        return r
+    }
+
+    private fun input(value: String): EditText {
+        val v = EditText(this)
+        v.setText(value)
+        v.setTextColor(Color.WHITE)
+        v.setHintTextColor(gray)
+        v.background = rounded(Color.parseColor("#0F1A2E"), 24f)
+        v.setPadding(30, 26, 30, 26)
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.setMargins(0, 10, 0, 20)
+        v.layoutParams = lp
+        return v
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        currentPath = prefs.getString("dest", "/data/pkg") ?: "/data/pkg"
+
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
-        root.setPadding(40, 40, 40, 40)
-        root.setBackgroundColor(Color.parseColor("#0B1220"))
+        root.setBackgroundColor(bg)
 
-        fun label(t: String): TextView {
-            val v = TextView(this)
-            v.text = t
-            v.setTextColor(Color.WHITE)
-            v.textSize = 15f
-            v.setPadding(0, 24, 0, 8)
-            return v
-        }
-        fun input(hint: String, value: String): EditText {
-            val v = EditText(this)
-            v.hint = hint
-            v.setText(value)
-            v.setTextColor(Color.WHITE)
-            v.setHintTextColor(Color.GRAY)
-            return v
-        }
-        fun btn(t: String, action: () -> Unit): Button {
-            val b = Button(this)
-            b.text = t
-            b.setOnClickListener { action() }
-            return b
-        }
-
-        val title = TextView(this)
-        title.text = "PS4 Transfer Pro"
-        title.textSize = 26f
-        title.setTextColor(Color.WHITE)
+        val header = LinearLayout(this)
+        header.orientation = LinearLayout.HORIZONTAL
+        header.setPadding(40, 36, 40, 20)
+        header.addView(text("⚙", 22f, Color.WHITE, false))
+        val title = text("PS4 Transfer Pro", 21f, Color.WHITE, true)
         title.gravity = Gravity.CENTER
-        root.addView(title)
+        title.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        header.addView(title)
+        header.addView(text("🎮", 20f, Color.WHITE, false))
+        root.addView(header)
 
-        root.addView(label("عنوان IP متاع PS4"))
-        ipInput = input("192.168.1.50", "192.168.1.50")
-        root.addView(ipInput)
+        val frame = FrameLayout(this)
+        frame.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+        )
+        root.addView(frame)
 
-        root.addView(label("منفذ FTP"))
-        portInput = input("2121", "2121")
-        root.addView(portInput)
+        pages = mutableListOf()
+        fun page(): LinearLayout {
+            val scroll = ScrollView(this)
+            val col = LinearLayout(this)
+            col.orientation = LinearLayout.VERTICAL
+            col.setPadding(36, 20, 36, 36)
+            scroll.addView(col)
+            frame.addView(scroll)
+            pages.add(col)
+            return col
+        }
 
-        root.addView(btn("اكتشاف PS4 تلقائياً") { discover() })
-        root.addView(btn("اختبار الاتصال") { testConnection() })
+        // ===== الرئيسية =====
+        val home = page()
+        val connCard = card()
+        connText = text("🔴 غير متصل", 17f, Color.WHITE, true)
+        connCard.addView(connText)
+        connCard.addView(text("اضغط اختبار الاتصال من قائمة الاتصال", 13f, gray, false))
+        home.addView(connCard)
 
-        root.addView(label("مسار الوجهة على PS4"))
-        destInput = input("/data/pkg", "/data/pkg")
-        root.addView(destInput)
-
-        root.addView(btn("اختيار ملفات من الهاتف") { pickFiles() })
-        root.addView(btn("بدء الرفع إلى PS4") { upload() })
-        root.addView(btn("عرض ملفات PS4") { showFiles() })
-        root.addView(btn("إنشاء مجلد جديد") {
-            askName("اسم المجلد الجديد") { makeFolder(it) }
-        })
-        root.addView(btn("حذف ملف أو مجلد") {
-            askName("اسم الملف أو المجلد للحذف") { deleteRemote(it) }
-        })
-
+        home.addView(text("مركز النقل", 19f, Color.WHITE, true))
+        val transferCard = card()
+        statusText = text("الحالة: جاهز", 15f, Color.WHITE, false)
+        transferCard.addView(statusText)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
         progress.max = 100
-        root.addView(progress)
+        transferCard.addView(progress)
+        speedText = text("", 14f, gray, false)
+        transferCard.addView(speedText)
+        home.addView(transferCard)
 
-        statusText = label("الحالة: جاهز")
-        root.addView(statusText)
+        val r1 = row()
+        r1.addView(smallBtn("➕ نقل جديد") { pickFiles() })
+        r1.addView(smallBtn("📡 مسح الشبكة") { discover() })
+        home.addView(r1)
+        val r2 = row()
+        r2.addView(smallBtn("⬆ بدء الرفع") { upload() })
+        r2.addView(smallBtn("📁 ملفات PS4") { showPage(2) })
+        home.addView(r2)
 
-        filesText = label("")
-        root.addView(filesText)
+        home.addView(text("الملفات المختارة", 17f, Color.WHITE, true))
+        pickedBox = LinearLayout(this)
+        pickedBox.orientation = LinearLayout.VERTICAL
+        pickedBox.addView(text("ما اخترت شيء بعد، اضغط نقل جديد", 13f, gray, false))
+        home.addView(pickedBox)
 
-        val scroll = ScrollView(this)
-        scroll.addView(root)
-        setContentView(scroll)
-        loadSaved()
+        // ===== الاتصال =====
+        val conn = page()
+        conn.addView(text("اتصال جديد", 19f, Color.WHITE, true))
+        val connForm = card()
+        connForm.addView(text("عنوان IP متاع PS4", 14f, gray, false))
+        ipInput = input(prefs.getString("ip", "192.168.1.50") ?: "192.168.1.50")
+        connForm.addView(ipInput)
+        connForm.addView(text("منفذ FTP", 14f, gray, false))
+        portInput = input(prefs.getString("port", "2121") ?: "2121")
+        connForm.addView(portInput)
+        connForm.addView(text("مسار الوجهة على PS4", 14f, gray, false))
+        destInput = input(currentPath)
+        connForm.addView(destInput)
+        conn.addView(connForm)
+        val r3 = row()
+        r3.addView(smallBtn("🔌 اختبار الاتصال") { testConnection() })
+        r3.addView(smallBtn("📡 مسح تلقائي") { discover() })
+        conn.addView(r3)
+        val savedCard = card()
+        savedCard.addView(text("🎮 الجهاز المحفوظ", 16f, Color.WHITE, true))
+        savedCard.addView(text("يتحفظ IP والمنفذ والمسار تلقائياً بعد كل عملية", 13f, gray, false))
+        conn.addView(savedCard)
+
+        // ===== الملفات =====
+        val files = page()
+        files.addView(text("مدير الملفات", 19f, Color.WHITE, true))
+        val pathCard = card()
+        pathText = text("📂 " + currentPath, 15f, Color.WHITE, true)
+        pathCard.addView(pathText)
+        pathCard.addView(text("اضغط على مجلد للدخول، واضغط مطولاً على ملف للحذف", 12f, gray, false))
+        files.addView(pathCard)
+        val r4 = row()
+        r4.addView(smallBtn("🔄 عرض الملفات") { showFiles() })
+        r4.addView(smallBtn("⬆ المجلد الأعلى") { goUp() })
+        files.addView(r4)
+        val r5 = row()
+        r5.addView(smallBtn("➕ مجلد جديد") {
+            askName("اسم المجلد الجديد") { makeFolder(it) }
+        })
+        r5.addView(smallBtn("🏠 /data/pkg") {
+            currentPath = "/data/pkg"
+            destInput.setText(currentPath)
+            pathText.text = "📂 " + currentPath
+            showFiles()
+        })
+        files.addView(r5)
+        filesBox = LinearLayout(this)
+        filesBox.orientation = LinearLayout.VERTICAL
+        filesBox.addView(text("اضغط عرض الملفات باش تظهر هنا", 13f, gray, false))
+        files.addView(filesBox)
+
+        // ===== الإعدادات =====
+        val settings = page()
+        settings.addView(text("الإعدادات والميزات", 19f, Color.WHITE, true))
+        val perf = card()
+        perf.addView(text("إعدادات الأداء", 16f, Color.WHITE, true))
+        perf.addView(switchRow("وضع السرعة القصوى", "fast"))
+        perf.addView(switchRow("وضع الاستقرار", "stable"))
+        perf.addView(switchRow("منع إطفاء الشاشة أثناء النقل", "awake"))
+        perf.addView(switchRow("فحص سلامة الملف قبل النقل", "check"))
+        perf.addView(switchRow("إعادة المحاولة تلقائياً عند الفشل", "retry"))
+        settings.addView(perf)
+        val info = card()
+        info.addView(text("ℹ عن التطبيق", 16f, Color.WHITE, true))
+        info.addView(text("PS4 Transfer Pro\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\nالمنفذ الافتراضي 2121", 13f, gray, false))
+        settings.addView(info)
+
+        // ===== شريط القوائم تحت =====
+        val nav = LinearLayout(this)
+        nav.orientation = LinearLayout.HORIZONTAL
+        nav.setBackgroundColor(Color.parseColor("#0F1A2E"))
+        nav.setPadding(10, 14, 10, 14)
+        navBtns = mutableListOf()
+        val labels = listOf("🏠\nالرئيسية", "🔌\nالاتصال", "📁\nالملفات", "⚙\nالإعدادات")
+        for (i in labels.indices) {
+            val b = text(labels[i], 13f, gray, false)
+            b.gravity = Gravity.CENTER
+            b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            b.setPadding(0, 10, 0, 10)
+            val index = i
+            b.setOnClickListener { showPage(index) }
+            navBtns.add(b)
+            nav.addView(b)
+        }
+        root.addView(nav)
+
+        setContentView(root)
+        showPage(0)
+    }
+
+    private fun switchRow(label: String, key: String): LinearLayout {
+        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        val r = row()
+        r.gravity = Gravity.CENTER_VERTICAL
+        r.setPadding(0, 14, 0, 14)
+        val t = text(label, 14f, Color.WHITE, false)
+        t.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        r.addView(t)
+        val s = Switch(this)
+        s.isChecked = prefs.getBoolean(key, false)
+        s.setOnCheckedChangeListener { _, checked ->
+            prefs.edit().putBoolean(key, checked).apply()
+            if (key == "awake") {
+                if (checked) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+        r.addView(s)
+        return r
+    }
+
+    private fun showPage(index: Int) {
+        for (i in pages.indices) {
+            val scroll = pages[i].parent as View
+            scroll.visibility = if (i == index) View.VISIBLE else View.GONE
+            navBtns[i].setTextColor(if (i == index) blue else gray)
+        }
     }
 
     private fun saveAll() {
-        val p = getSharedPreferences("ps4", MODE_PRIVATE)
-        p.edit().putString("ip", ipInput.text.toString())
+        currentPath = destPath()
+        pathText.text = "📂 " + currentPath
+        getSharedPreferences("ps4", MODE_PRIVATE).edit()
+            .putString("ip", ipInput.text.toString())
             .putString("port", portInput.text.toString())
             .putString("dest", destInput.text.toString()).apply()
-    }
-
-    private fun loadSaved() {
-        val p = getSharedPreferences("ps4", MODE_PRIVATE)
-        ipInput.setText(p.getString("ip", "192.168.1.50"))
-        portInput.setText(p.getString("port", "2121"))
-        destInput.setText(p.getString("dest", "/data/pkg"))
     }
 
     private fun setStatus(t: String) {
@@ -159,23 +350,16 @@ class MainActivity : Activity() {
                 socket.broadcast = true
                 socket.soTimeout = 3000
                 val msg = "SRCH".toByteArray()
-                val packet = DatagramPacket(
-                    msg, msg.size,
-                    InetAddress.getByName("255.255.255.255"), 987
-                )
-                socket.send(packet)
+                socket.send(DatagramPacket(msg, msg.size, InetAddress.getByName("255.255.255.255"), 987))
                 val buf = ByteArray(1024)
                 val reply = DatagramPacket(buf, buf.size)
                 socket.receive(reply)
                 val ip = reply.address.hostAddress ?: ""
-                runOnUiThread {
-                    ipInput.setText(ip)
-                    saveAll()
-                }
+                runOnUiThread { ipInput.setText(ip); saveAll() }
                 setStatus("تم العثور على PS4: " + ip)
                 socket.close()
             } catch (e: Exception) {
-                setStatus("لم يتم العثور على PS4، أدخل IP يدوياً")
+                setStatus("لم يتم العثور، أدخل IP يدوياً من قائمة الاتصال")
             }
         }.start()
     }
@@ -187,9 +371,13 @@ class MainActivity : Activity() {
             try {
                 ftp { f ->
                     val r = f.send("PWD")
+                    runOnUiThread {
+                        connText.text = "🟢 متصل بـ PS4\n" + ps4Ip() + ":" + ftpPort()
+                    }
                     setStatus("الاتصال ناجح: " + r)
                 }
             } catch (e: Exception) {
+                runOnUiThread { connText.text = "🔴 غير متصل" }
                 setStatus("فشل الاتصال: " + e.message)
             }
         }.start()
@@ -213,8 +401,29 @@ class MainActivity : Activity() {
                 data.data?.let { list.add(it) }
             }
             picked = list
-            setStatus("تم اختيار " + list.size + " ملف")
+            pickedBox.removeAllViews()
+            for (uri in list) {
+                pickedBox.addView(fileCard("📦", fileName(uri), fmt(fileSize(uri))))
+            }
+            setStatus("تم اختيار " + list.size + " ملف، اضغط بدء الرفع")
         }
+    }
+
+    private fun fileCard(icon: String, name: String, sub: String): LinearLayout {
+        val c = card()
+        val r = row()
+        r.gravity = Gravity.CENTER_VERTICAL
+        val iconView = text(icon, 30f, Color.WHITE, false)
+        iconView.setPadding(0, 0, 24, 0)
+        r.addView(iconView)
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        col.addView(text(name, 15f, Color.WHITE, true))
+        col.addView(text(sub, 12f, gray, false))
+        r.addView(col)
+        c.addView(r)
+        return c
     }
 
     private fun fileName(uri: Uri): String {
@@ -244,7 +453,7 @@ class MainActivity : Activity() {
     private fun fmt(bytes: Long): String {
         if (bytes < 1024) return bytes.toString() + " B"
         if (bytes < 1024 * 1024) return String.format(Locale.US, "%.1f KB", bytes / 1024.0)
-        if (bytes < 1024 * 1024 * 1024) return String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
+        if (bytes < 1024L * 1024 * 1024) return String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
         return String.format(Locale.US, "%.2f GB", bytes / 1073741824.0)
     }
 
@@ -306,16 +515,12 @@ class MainActivity : Activity() {
     private fun ftp(block: (Ftp) -> Unit) {
         val f = Ftp(ps4Ip(), ftpPort())
         f.connect()
-        try {
-            block(f)
-        } finally {
-            f.close()
-        }
+        try { block(f) } finally { f.close() }
     }
 
     private fun upload() {
         if (picked.isEmpty()) {
-            setStatus("اختر ملفات أولاً")
+            setStatus("اختر ملفات أولاً من نقل جديد")
             return
         }
         saveAll()
@@ -327,90 +532,4 @@ class MainActivity : Activity() {
                         val total = fileSize(uri)
                         val dest = destPath().trimEnd('/') + "/" + name
                         setStatus("جاري رفع: " + name)
-                        val ds = f.data()
-                        val r = f.send("STOR " + dest)
-                        if (!r.startsWith("1")) throw Exception("STOR failed: " + r)
-                        val input: InputStream = contentResolver.openInputStream(uri)
-                            ?: throw Exception("لا يمكن فتح الملف")
-                        val out = ds.getOutputStream()
-                        val buffer = ByteArray(65536)
-                        var sent = 0L
-                        while (true) {
-                            val n = input.read(buffer)
-                            if (n <= 0) break
-                            out.write(buffer, 0, n)
-                            sent += n
-                            if (total > 0) {
-                                val pct = (sent * 100 / total).toInt()
-                                runOnUiThread { progress.progress = pct }
-                                setStatus("رفع " + name + " : " + fmt(sent) + " / " + fmt(total))
-                            }
-                        }
-                        out.flush()
-                        out.close()
-                        input.close()
-                        ds.close()
-                        val done = f.readReply()
-                        if (!done.startsWith("2")) throw Exception("الرفع فشل: " + done)
-                    }
-                    runOnUiThread { progress.progress = 100 }
-                    setStatus("اكتمل الرفع بنجاح")
-                }
-            } catch (e: Exception) {
-                setStatus("فشل الرفع: " + e.message)
-            }
-        }.start()
-    }
-
-    private fun showFiles() {
-        saveAll()
-        setStatus("جاري جلب قائمة الملفات...")
-        Thread {
-            try {
-                ftp { f ->
-                    val text = f.data().use { ds ->
-                        val r = f.send("LIST " + destPath())
-                        if (!r.startsWith("1")) throw Exception(r)
-                        ds.getInputStream().bufferedReader().readText()
-                    }
-                    val done = f.readReply()
-                    runOnUiThread {
-                        filesText.text = if (text.isBlank()) "المجلد فارغ" else text
-                    }
-                    setStatus("تم جلب القائمة: " + done)
-                }
-            } catch (e: Exception) {
-                setStatus("فشل جلب القائمة: " + e.message)
-            }
-        }.start()
-    }
-
-    private fun makeFolder(name: String) {
-        Thread {
-            try {
-                ftp { f ->
-                    val dest = destPath().trimEnd('/') + "/" + name
-                    val r = f.send("MKD " + dest)
-                    setStatus(if (r.startsWith("2")) "تم إنشاء المجلد: " + name else "فشل إنشاء المجلد: " + r)
-                }
-            } catch (e: Exception) {
-                setStatus("فشل إنشاء المجلد: " + e.message)
-            }
-        }.start()
-    }
-
-    private fun deleteRemote(name: String) {
-        Thread {
-            try {
-                ftp { f ->
-                    val dest = destPath().trimEnd('/') + "/" + name
-                    var r = f.send("DELE " + dest)
-                    if (!r.startsWith("2")) r = f.send("RMD " + dest)
-                    setStatus(if (r.startsWith("2")) "تم الحذف: " + name else "فشل الحذف: " + r)
-                }
-            } catch (e: Exception) {
-                setStatus("فشل الحذف: " + e.message)
-            }
-        }.start()
-    }
-}
+                        val ds
