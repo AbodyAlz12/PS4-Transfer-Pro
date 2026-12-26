@@ -9,6 +9,7 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.os.BatteryManager
+import android.os.Build
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
@@ -1031,6 +1032,24 @@ class MainActivity : Activity() {
         if (cancelledTaskIds.contains(task.id)) throw InterruptedException("ألغيت المهمة")
     }
 
+
+    private fun startTransferKeepAlive() {
+        try {
+            val intent = Intent(this, TransferKeepAliveService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
+            else startService(intent)
+        } catch (e: Exception) {
+            setStatus("تعذر تشغيل خدمة النقل في الخلفية: " + (e.message ?: "سبب غير معروف"))
+        }
+    }
+
+    private fun stopTransferKeepAlive() {
+        try {
+            stopService(Intent(this, TransferKeepAliveService::class.java))
+        } catch (_: Exception) {
+        }
+    }
+
     private fun upload() {
         saveAll()
         synchronized(queueLock) {
@@ -1047,6 +1066,7 @@ class MainActivity : Activity() {
             queueRunning = true
             queuePaused = false
         }
+        startTransferKeepAlive()
         Thread {
             try {
                 while (true) {
@@ -1176,6 +1196,7 @@ class MainActivity : Activity() {
                     persistQueueLocked()
                 }
                 renderQueue()
+                stopTransferKeepAlive()
             }
         }.start()
     }
