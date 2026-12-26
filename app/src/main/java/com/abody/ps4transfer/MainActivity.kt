@@ -76,6 +76,7 @@ class MainActivity : Activity() {
     @Volatile private var activeTaskId: String? = null
     @Volatile private var activeDataSocket: Socket? = null
     private val cancelledTaskIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private var queueFilter = "all"
     private lateinit var queueBox: LinearLayout
     private lateinit var queueSummary: TextView
     private lateinit var statsBytesText: TextView
@@ -226,6 +227,16 @@ class MainActivity : Activity() {
         queueActions.addView(smallBtn("بدء / متابعة النقل") { upload() })
         queueActions.addView(smallBtn("إيقاف مؤقت") { pauseQueue() })
         queueCard.addView(queueActions)
+        val queueManage = row()
+        queueManage.addView(smallBtn("حذف المكتمل") { clearCompletedTasks() })
+        queueManage.addView(smallBtn("مسح القائمة") { confirmClearQueue() })
+        queueCard.addView(queueManage)
+        val queueFilters = row()
+        queueFilters.addView(smallBtn("الكل") { setQueueFilter("all") })
+        queueFilters.addView(smallBtn("قيد الانتظار") { setQueueFilter("queued") })
+        queueFilters.addView(smallBtn("مكتمل") { setQueueFilter("done") })
+        queueFilters.addView(smallBtn("فاشل") { setQueueFilter("failed") })
+        queueCard.addView(queueFilters)
         val queueRetry = row()
         queueRetry.addView(smallBtn("إعادة محاولة الفاشل") { retryFailedTasks() })
         queueCard.addView(queueRetry)
@@ -258,6 +269,14 @@ class MainActivity : Activity() {
         r3.addView(smallBtn("اختبار الاتصال") { testConnection() })
         r3.addView(smallBtn("البحث عن PS4") { discover() })
         conn.addView(r3)
+        val diagnostics = card()
+        diagnostics.addView(text("أدوات فحص الاتصال", 16f, Color.WHITE, true))
+        diagnostics.addView(text("ابحث عن منفذ FTP المفتوح على عنوان الجهاز، أو قِس زمن استجابة خادم FTP.", 12f, gray, false))
+        val diagRow = row()
+        diagRow.addView(smallBtn("اكتشاف منفذ FTP") { autoDetectFtpPort() })
+        diagRow.addView(smallBtn("قياس الاستجابة") { measureFtpResponse() })
+        diagnostics.addView(diagRow)
+        conn.addView(diagnostics)
         val savedCard = card()
         savedCard.addView(text("🎮 الجهاز المحفوظ", 16f, Color.WHITE, true))
         savedCard.addView(text("يُحفظ عنوان IP والمنفذ ومسار الوجهة تلقائياً بعد كل عملية.", 13f, gray, false))
@@ -337,6 +356,14 @@ class MainActivity : Activity() {
         stats.addView(statsBytesText)
         stats.addView(statsCountText)
         settings.addView(stats)
+        val featureCard = card()
+        featureCard.addView(text("مركز الأدوات والميزات", 16f, Color.WHITE, true))
+        featureCard.addView(text("• إدارة قائمة النقل: إضافة ملفات أثناء العمل، ترتيب المهام، إيقاف ومتابعة، إلغاء وإعادة المحاولة.\n• مراقبة النقل: تقدم وسرعة كل ملف، حجم البيانات، وعدّاد النجاح والفشل.\n• التحقق: رفض الملفات الفارغة، حساب SHA-256 محلياً، ومقارنة الحجم البعيد عند دعم FTP لأمر SIZE.\n• مدير PS4: تصفح الملفات، تنزيل، إعادة تسمية، حذف، إنشاء مجلد، وبحث وترتيب.\n• الاتصال: اكتشاف الجهاز، فحص منفذ FTP، وقياس زمن الاستجابة.\n• السجل والإعدادات: سجل العمليات، السمات، اللغة، وحفظ إعدادات الجهاز.", 12f, gray, false))
+        val featureActions = row()
+        featureActions.addView(smallBtn("فتح قائمة النقل") { showPage(0) })
+        featureActions.addView(smallBtn("فتح مدير الملفات") { showPage(2) })
+        featureCard.addView(featureActions)
+        settings.addView(featureCard)
 
         // ===== شريط القوائم تحت =====
         val nav = LinearLayout(this)
@@ -911,6 +938,13 @@ class MainActivity : Activity() {
                     setStatus("تم تجاهل ملف فارغ أو تعذر معرفة حجمه: " + name)
                     continue
                 }
+                val readable = try {
+                    contentResolver.openInputStream(uri)?.use { it.read() >= 0 } ?: false
+                } catch (_: Exception) { false }
+                if (!readable) {
+                    setStatus("تم تجاهل ملف لا يمكن قراءته حالياً: " + name)
+                    continue
+                }
                 if (transferQueue.any { it.uri.toString() == uri.toString() && it.state != "done" }) continue
                 transferQueue.add(TransferTask(UUID.randomUUID().toString(), uri, name, size))
             }
@@ -968,7 +1002,17 @@ class MainActivity : Activity() {
             val failed = snapshot.count { it.state == "failed" }
             val waiting = snapshot.count { it.state == "queued" || it.state == "running" || it.state == "paused" }
             queueSummary.text = "الإجمالي: " + snapshot.size + " • قيد الانتظار: " + waiting + " • مكتمل: " + done + " • فاشل: " + failed
-            for ((index, task) in snapshot.withIndex()) {
+            val visibleTasks = when (queueFilter) {
+                "queued" -> snapshot.filter { it.state == "queued" || it.state == "running" || it.state == "paused" }
+                "done" -> snapshot.filter { it.state == "done" }
+                "failed" -> snapshot.filter { it.state == "failed" || it.state == "cancelled" }
+                else -> snapshot
+            }
+            if (visibleTasks.isEmpty()) {
+                queueBox.addView(text("لا توجد مهام ضمن هذا التصنيف.", 13f, gray, false))
+            }
+            for (task in visibleTasks) {
+                val index = snapshot.indexOfFirst { it.id == task.id }
                 val c = card()
                 c.addView(text(task.name, 14f, Color.WHITE, true))
                 val detail = task.state + " • " + fmt(task.sent) + " / " + fmt(task.size) +
@@ -1378,11 +1422,89 @@ class MainActivity : Activity() {
 
     private fun showHistory() {
         val history = getSharedPreferences("ps4", MODE_PRIVATE).getStringSet("transfer_history", emptySet())?.toList()?.sortedDescending() ?: emptyList()
+        val labels = arrayOf("الكل", "رفع", "تنزيل", "إعادة تسمية")
         AlertDialog.Builder(this).setTitle("سجل عمليات النقل")
-            .setMessage(if (history.isEmpty()) "لا توجد عمليات مسجلة بعد" else history.joinToString("\n"))
-            .setPositiveButton("إغلاق", null)
-            .setNeutralButton("مسح السجل") { _, _ -> getSharedPreferences("ps4", MODE_PRIVATE).edit().remove("transfer_history").apply(); setStatus("تم مسح سجل النقل") }
-            .show()
+            .setItems(labels) { _, which ->
+                val filtered = when (which) {
+                    1 -> history.filter { it.contains("| رفع |") }
+                    2 -> history.filter { it.contains("| تنزيل |") }
+                    3 -> history.filter { it.contains("| إعادة تسمية |") }
+                    else -> history
+                }
+                AlertDialog.Builder(this).setTitle(labels[which])
+                    .setMessage(if (filtered.isEmpty()) "لا توجد عمليات ضمن هذا التصنيف" else filtered.joinToString("\n"))
+                    .setPositiveButton("إغلاق", null)
+                    .setNeutralButton("مسح السجل") { _, _ ->
+                        AlertDialog.Builder(this).setMessage("هل تريد مسح سجل العمليات بالكامل؟")
+                            .setPositiveButton("مسح") { _, _ -> getSharedPreferences("ps4", MODE_PRIVATE).edit().remove("transfer_history").apply(); setStatus("تم مسح سجل النقل") }
+                            .setNegativeButton("إلغاء", null).show()
+                    }.show()
+            }.setNegativeButton("إغلاق", null).show()
+    }
+
+    private fun setQueueFilter(filter: String) {
+        queueFilter = filter
+        renderQueue()
+    }
+
+    private fun clearCompletedTasks() {
+        synchronized(queueLock) {
+            transferQueue.removeAll { it.state == "done" }
+            persistQueueLocked()
+        }
+        renderQueue()
+        setStatus("تم حذف المهام المكتملة من القائمة.")
+    }
+
+    private fun confirmClearQueue() {
+        AlertDialog.Builder(this).setTitle("مسح قائمة النقل")
+            .setMessage("سيتم حذف المهام غير النشطة من القائمة. المهمة الجاري نقلها لن تُحذف.")
+            .setPositiveButton("متابعة") { _, _ ->
+                synchronized(queueLock) {
+                    transferQueue.removeAll { it.state != "running" }
+                    persistQueueLocked()
+                }
+                renderQueue()
+                setStatus("تم تنظيف قائمة النقل.")
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun autoDetectFtpPort() {
+        val host = try { ps4Ip() } catch (e: Exception) { setConnectionStatus(e.message ?: "عنوان IP غير صالح", false); return }
+        saveAll()
+        setConnectionStatus("جارٍ فحص منافذ FTP الشائعة على " + host + "...")
+        Thread {
+            val candidates = listOf(2121, 21, 2122, 2123, 5000, 1337)
+            val found = candidates.firstOrNull { hasFtpService(host, it) }
+            if (found != null) {
+                runOnUiThread {
+                    portInput.setText(found.toString())
+                    saveAll()
+                    setConnectionStatus("تم العثور على خدمة FTP على المنفذ " + found, true)
+                }
+            } else {
+                setConnectionStatus("لم يُعثر على FTP في المنافذ الشائعة. أدخل المنفذ يدوياً وتأكد من تشغيل الخادم.", false)
+            }
+        }.start()
+    }
+
+    private fun measureFtpResponse() {
+        saveAll()
+        setConnectionStatus("جارٍ قياس زمن استجابة خادم FTP...")
+        Thread {
+            try {
+                val started = System.nanoTime()
+                ftp { f ->
+                    val reply = f.send("PWD")
+                    if (!reply.startsWith("2")) throw Exception(reply)
+                }
+                val elapsedMs = (System.nanoTime() - started) / 1_000_000.0
+                setConnectionStatus("الخادم يستجيب • زمن الاتصال وأمر PWD: " +
+                    String.format(Locale.US, "%.0f ms", elapsedMs), true)
+            } catch (e: Exception) {
+                setConnectionStatus("فشل قياس الاستجابة: " + (e.message ?: "خطأ اتصال"), false)
+            }
+        }.start()
     }
 
     private fun makeFolder(name: String) {
