@@ -77,6 +77,8 @@ class MainActivity : Activity() {
     private val cancelledTaskIds = mutableSetOf<String>()
     private lateinit var queueBox: LinearLayout
     private lateinit var queueSummary: TextView
+    private lateinit var statsBytesText: TextView
+    private lateinit var statsCountText: TextView
 
     private fun rounded(color: Int, radius: Float): GradientDrawable {
         val d = GradientDrawable()
@@ -329,8 +331,10 @@ class MainActivity : Activity() {
         val stats = card()
         stats.addView(text("إحصائيات النقل", 16f, Color.WHITE, true))
         val statsPrefs = getSharedPreferences("ps4", MODE_PRIVATE)
-        stats.addView(text("البيانات المنقولة: " + fmt(statsPrefs.getLong("stats_bytes", 0L)), 13f, gray, false))
-        stats.addView(text("عمليات ناجحة: " + statsPrefs.getInt("stats_success", 0) + " • فاشلة: " + statsPrefs.getInt("stats_failed", 0), 13f, gray, false))
+        statsBytesText = text("البيانات المنقولة: " + fmt(statsPrefs.getLong("stats_bytes", 0L)), 13f, gray, false)
+        statsCountText = text("عمليات ناجحة: " + statsPrefs.getInt("stats_success", 0) + " • فاشلة: " + statsPrefs.getInt("stats_failed", 0), 13f, gray, false)
+        stats.addView(statsBytesText)
+        stats.addView(statsCountText)
         settings.addView(stats)
 
         // ===== شريط القوائم تحت =====
@@ -547,8 +551,23 @@ class MainActivity : Activity() {
     private fun ps4Ip(): String = ipInput.text.toString().trim()
     private fun ftpPort(): Int = portInput.text.toString().trim().toIntOrNull() ?: 2121
     private fun destPath(): String {
-        val d = destInput.text.toString().trim()
-        return if (d.isEmpty()) "/" else d
+        val raw = destInput.text.toString().trim().ifEmpty { "/" }
+        if (!raw.startsWith("/") || raw.contains("\r") || raw.contains("\n") || raw.contains("\u0000")) {
+            throw IllegalArgumentException("مسار الوجهة غير صالح. استخدم مساراً يبدأ بـ /.")
+        }
+        if (raw.split("/").any { it == "." || it == ".." }) {
+            throw IllegalArgumentException("مسار الوجهة لا يمكن أن يحتوي على . أو ..")
+        }
+        return raw.trimEnd('/').ifEmpty { "/" }
+    }
+
+    private fun safeRemoteName(name: String): String {
+        val value = name.trim()
+        if (value.isEmpty() || value == "." || value == ".." || value.contains("/") ||
+            value.contains("\\") || value.contains("\r") || value.contains("\n") || value.contains("\u0000")) {
+            throw IllegalArgumentException("اسم الملف غير صالح.")
+        }
+        return value
     }
 
     private fun askName(title: String, action: (String) -> Unit) {
@@ -919,13 +938,14 @@ class MainActivity : Activity() {
 
     private fun renderQueue() {
         if (!::queueBox.isInitialized) return
+        val snapshot = synchronized(queueLock) { transferQueue.map { it.copy() } }
         runOnUiThread {
             queueBox.removeAllViews()
-            val done = transferQueue.count { it.state == "done" }
-            val failed = transferQueue.count { it.state == "failed" }
-            val waiting = transferQueue.count { it.state == "queued" || it.state == "running" || it.state == "paused" }
-            queueSummary.text = "الإجمالي: " + transferQueue.size + " • قيد الانتظار: " + waiting + " • مكتمل: " + done + " • فاشل: " + failed
-            for ((index, task) in transferQueue.withIndex()) {
+            val done = snapshot.count { it.state == "done" }
+            val failed = snapshot.count { it.state == "failed" }
+            val waiting = snapshot.count { it.state == "queued" || it.state == "running" || it.state == "paused" }
+            queueSummary.text = "الإجمالي: " + snapshot.size + " • قيد الانتظار: " + waiting + " • مكتمل: " + done + " • فاشل: " + failed
+            for ((index, task) in snapshot.withIndex()) {
                 val c = card()
                 c.addView(text(task.name, 14f, Color.WHITE, true))
                 val detail = task.state + " • " + fmt(task.sent) + " / " + fmt(task.size) +
@@ -1026,7 +1046,9 @@ class MainActivity : Activity() {
                             awaitQueueResume(task)
                             val digest = MessageDigest.getInstance("SHA-256")
                             ftp { f ->
-                                val dest = destPath().trimEnd('/') + "/" + task.name
+                                val base = destPath()
+                                val remoteName = safeRemoteName(task.name)
+                                val dest = (if (base == "/") "" else base) + "/" + remoteName
                                 val ds = f.data()
                                 activeDataSocket = ds
                                 val response = f.send("STOR " + dest)
@@ -1155,6 +1177,13 @@ class MainActivity : Activity() {
         val count = prefs.getInt(if (success) "stats_success" else "stats_failed", 0) + 1
         prefs.edit().putLong("stats_bytes", total)
             .putInt(if (success) "stats_success" else "stats_failed", count).apply()
+        runOnUiThread {
+            if (::statsBytesText.isInitialized) statsBytesText.text = "البيانات المنقولة: " + fmt(total)
+            if (::statsCountText.isInitialized) {
+                statsCountText.text = "عمليات ناجحة: " + prefs.getInt("stats_success", 0) +
+                    " • فاشلة: " + prefs.getInt("stats_failed", 0)
+            }
+        }
     }
 
     private fun goUp() {
@@ -1254,14 +1283,12 @@ class MainActivity : Activity() {
     }
 
     private fun renameRemote(oldName: String, newName: String) {
-        val safeName = newName.trim()
-        if (safeName.isEmpty() || safeName.contains("/") || safeName.contains("\\") || safeName.contains("\r") || safeName.contains("\n")) {
-            setStatus("اسم الملف غير صالح"); return
-        }
+        val safeName = try { safeRemoteName(newName) } catch (e: Exception) { setStatus(e.message ?: "اسم غير صالح"); return }
+        val safeOldName = try { safeRemoteName(oldName) } catch (e: Exception) { setStatus(e.message ?: "اسم غير صالح"); return }
         Thread {
             try {
                 ftp { f ->
-                    val oldPath = currentPath.trimEnd('/') + "/" + oldName
+                    val oldPath = currentPath.trimEnd('/') + "/" + safeOldName
                     val newPath = currentPath.trimEnd('/') + "/" + safeName
                     val from = f.send("RNFR " + oldPath)
                     if (!from.startsWith("3")) throw Exception("تعذر تحديد الملف: " + from)
@@ -1292,10 +1319,11 @@ class MainActivity : Activity() {
     }
 
     private fun makeFolder(name: String) {
+        val safeName = try { safeRemoteName(name) } catch (e: Exception) { setStatus(e.message ?: "اسم غير صالح"); return }
         Thread {
             try {
                 ftp { f ->
-                    val dest = currentPath.trimEnd('/') + "/" + name
+                    val dest = currentPath.trimEnd('/') + "/" + safeName
                     val r = f.send("MKD " + dest)
                     setStatus(if (r.startsWith("2")) "تم إنشاء المجلد: " + name else "فشل: " + r)
                 }
@@ -1307,10 +1335,11 @@ class MainActivity : Activity() {
     }
 
     private fun deleteRemote(name: String) {
+        val safeName = try { safeRemoteName(name) } catch (e: Exception) { setStatus(e.message ?: "اسم غير صالح"); return }
         Thread {
             try {
                 ftp { f ->
-                    val dest = currentPath.trimEnd('/') + "/" + name
+                    val dest = currentPath.trimEnd('/') + "/" + safeName
                     var r = f.send("DELE " + dest)
                     if (!r.startsWith("2")) r = f.send("RMD " + dest)
                     setStatus(if (r.startsWith("2")) "تم الحذف: " + name else "فشل الحذف: " + r)
