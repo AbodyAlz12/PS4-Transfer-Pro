@@ -59,6 +59,8 @@ class MainActivity : Activity() {
     private var sortBySize = false
     private var searchTerm = ""
     private lateinit var installUrlInput: EditText
+    private lateinit var downloadUrlInput: EditText
+    private var pendingDirectDownloadUrl: String = ""
     private var installPkgUri: Uri? = null
     private var installPkgName: String = ""
     @Volatile private var pkgServer: ServerSocket? = null
@@ -201,6 +203,17 @@ class MainActivity : Activity() {
         pickedBox.orientation = LinearLayout.VERTICAL
         pickedBox.addView(text("ما اخترت شيء بعد، اضغط نقل جديد", 13f, gray, false))
         home.addView(pickedBox)
+
+        home.addView(text("تنزيل مباشر من رابط", 19f, Color.WHITE, true))
+        val directDownloadCard = card()
+        directDownloadCard.addView(text("الصق رابط الملف لتحميله إلى ذاكرة الهاتف. يدعم روابط HTTP وHTTPS.", 13f, gray, false))
+        downloadUrlInput = input("")
+        downloadUrlInput.hint = "https://example.com/file.pkg"
+        directDownloadCard.addView(downloadUrlInput)
+        val directDownloadRow = row()
+        directDownloadRow.addView(smallBtn("⬇ تنزيل إلى الهاتف") { startDirectDownload() })
+        directDownloadCard.addView(directDownloadRow)
+        home.addView(directDownloadCard)
 
         home.addView(text("تثبيت PKG على PS4", 19f, Color.WHITE, true))
         val installCard = card()
@@ -438,6 +451,9 @@ class MainActivity : Activity() {
             } else {
                 data.data?.let { list.add(it) }
             }
+            for (uri in list) {
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            }
             picked = list
             pickedBox.removeAllViews()
             for (uri in list) {
@@ -451,6 +467,11 @@ class MainActivity : Activity() {
             val label = pages.firstOrNull()?.findViewWithTag<TextView>("install_pkg_label")
             label?.text = "الملف المختار: " + installPkgName + " • " + fmt(fileSize(installPkgUri!!))
             setStatus("تم اختيار ملف PKG للتثبيت")
+        } else if (requestCode == 103 && resultCode == RESULT_OK && data?.data != null) {
+            val targetUri = data.data!!
+            try { contentResolver.takePersistableUriPermission(targetUri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Exception) {}
+            val sourceUrl = pendingDirectDownloadUrl
+            Thread { downloadUrlToUri(sourceUrl, targetUri) }.start()
         } else if (requestCode == 101 && resultCode == RESULT_OK && data?.data != null) {
             val targetUri = data.data!!
             val remoteName = pendingDownloadName
@@ -650,6 +671,77 @@ class MainActivity : Activity() {
                 setStatus("فشل الرفع: " + e.message)
             }
         }.start()
+    }
+
+    private fun startDirectDownload() {
+        val source = downloadUrlInput.text.toString().trim()
+        if (!(source.startsWith("http://", true) || source.startsWith("https://", true))) {
+            setStatus("أدخل رابط HTTP أو HTTPS صحيحاً")
+            return
+        }
+        val suggestedName = try {
+            val pathName = URL(source).path.substringAfterLast('/').ifBlank { "download.bin" }
+            pathName.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "download.bin" }
+        } catch (_: Exception) { "download.bin" }
+        pendingDirectDownloadUrl = source
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        intent.type = "application/octet-stream"
+        intent.putExtra(Intent.EXTRA_TITLE, suggestedName)
+        startActivityForResult(intent, 103)
+    }
+
+    private fun downloadUrlToUri(source: String, target: Uri) {
+        var connection: HttpURLConnection? = null
+        try {
+            setStatus("جاري الاتصال برابط التحميل...")
+            connection = (URL(source).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 20000
+                readTimeout = 30000
+                instanceFollowRedirects = true
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.1")
+            }
+            val code = connection.responseCode
+            if (code !in 200..299) throw Exception("خادم التحميل رد HTTP $code")
+            val total = connection.contentLengthLong
+            var received = 0L
+            val started = System.currentTimeMillis()
+            val input = connection.inputStream
+            val output = contentResolver.openOutputStream(target, "w")
+                ?: throw Exception("تعذر إنشاء الملف في الهاتف")
+            input.use { sourceStream ->
+                output.use { targetStream ->
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        val count = sourceStream.read(buffer)
+                        if (count < 0) break
+                        targetStream.write(buffer, 0, count)
+                        received += count
+                        val elapsed = (System.currentTimeMillis() - started).coerceAtLeast(1L) / 1000.0
+                        val bytesPerSecond = received / elapsed
+                        val percent = if (total > 0L) (received * 100L / total).toInt().coerceIn(0, 100) else -1
+                        val remainingSeconds = if (total > received && bytesPerSecond > 0.0) ((total - received) / bytesPerSecond).toLong() else 0L
+                        runOnUiThread {
+                            if (percent >= 0) progress.progress = percent
+                            speedText.text = (if (percent >= 0) "$percent% • " else "") +
+                                fmt(received) + (if (total > 0L) " / " + fmt(total) else "") +
+                                " • " + String.format(Locale.US, "%.2f MB/s", bytesPerSecond / 1048576.0) +
+                                (if (total > received) " • متبقٍ ${remainingSeconds / 60} د ${remainingSeconds % 60} ث" else "")
+                        }
+                    }
+                    targetStream.flush()
+                }
+            }
+            if (total > 0L && received != total) throw Exception("انقطع التحميل قبل اكتمال الملف: $received من $total بايت")
+            recordTransfer("تنزيل رابط", source.substringBefore('?').substringAfterLast('/').ifBlank { "download.bin" })
+            runOnUiThread { progress.progress = 100 }
+            setStatus("اكتمل تنزيل الرابط بنجاح • " + fmt(received))
+        } catch (e: Exception) {
+            setStatus("فشل تنزيل الرابط: " + (e.message ?: "خطأ غير معروف"))
+        } finally {
+            connection?.disconnect()
+        }
     }
 
     private fun pickInstallPkg() {
