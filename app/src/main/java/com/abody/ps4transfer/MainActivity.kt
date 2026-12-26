@@ -43,8 +43,12 @@ class MainActivity : Activity() {
 
     private var bg = Color.parseColor("#0B1220")
     private var cardColor = Color.parseColor("#16213A")
-    private var blue = Color.parseColor("#1E88E5")
-    private var gray = Color.parseColor("#9FB3C8")
+    private var blue = Color.parseColor("#2F80ED")
+    private var gray = Color.parseColor("#A8B6C8")
+    private var green = Color.parseColor("#16A085")
+    private var amber = Color.parseColor("#D99A32")
+    private var danger = Color.parseColor("#C6535B")
+    private var surfaceAlt = Color.parseColor("#202D43")
 
     private lateinit var pages: MutableList<LinearLayout>
     private lateinit var navBtns: MutableList<TextView>
@@ -55,7 +59,8 @@ class MainActivity : Activity() {
     private lateinit var connStatusText: TextView
     private lateinit var filesBackButton: Button
     private lateinit var speedText: TextView
-    private lateinit var pickedBox: LinearLayout
+    private lateinit var pauseButton: Button
+    private var activeProgressBar: ProgressBar? = null
     private lateinit var filesBox: LinearLayout
     private lateinit var pathText: TextView
     private lateinit var progress: ProgressBar
@@ -101,13 +106,13 @@ class MainActivity : Activity() {
     private fun card(): LinearLayout {
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
-        c.background = rounded(cardColor, 24f)
+        c.background = rounded(cardColor, 22f)
         c.setPadding(22, 20, 22, 20)
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        lp.setMargins(0, 0, 0, 16)
+        lp.setMargins(0, 0, 0, 18)
         c.layoutParams = lp
         return c
     }
@@ -119,12 +124,20 @@ class MainActivity : Activity() {
         b.isAllCaps = false
         b.typeface = Typeface.DEFAULT_BOLD
         b.setTextColor(Color.WHITE)
-        b.background = rounded(blue, 16f)
-        b.setPadding(12, 14, 12, 14)
-        b.minimumHeight = 48
-        b.elevation = 2f
+        val key = t.lowercase(Locale.ROOT)
+        val fill = when {
+            key.contains("حذف") || key.contains("مسح") || key.contains("إلغاء") -> danger
+            key.contains("مؤقت") || key.contains("pause") -> amber
+            key.contains("رفع") || key.contains("بدء") || key.contains("استئناف") || key.contains("resume") -> green
+            key.contains("اختيار") || key.contains("select") -> blue
+            else -> surfaceAlt
+        }
+        b.background = rounded(fill, 14f)
+        b.setPadding(10, 12, 10, 12)
+        b.minimumHeight = 46
+        b.elevation = if (fill == surfaceAlt) 0f else 1f
         val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        lp.setMargins(5, 5, 5, 5)
+        lp.setMargins(7, 7, 7, 7)
         b.layoutParams = lp
         b.setOnClickListener { action() }
         return b
@@ -207,39 +220,17 @@ class MainActivity : Activity() {
 
         val r1 = row()
         r1.addView(smallBtn("＋ اختيار ملفات") { pickFiles() })
-        r1.addView(smallBtn("↑ رفع إلى PS4") { upload() })
+        r1.addView(smallBtn("↑ بدء النقل") { upload() })
         home.addView(r1)
-        val r2 = row()
-        r2.addView(smallBtn("▦ مدير الملفات") { showPage(2) })
-        r2.addView(smallBtn("⌁ الاتصال") { showPage(1) })
-        home.addView(r2)
 
-        home.addView(text("الملفات المختارة", 17f, Color.WHITE, true))
-        pickedBox = LinearLayout(this)
-        pickedBox.orientation = LinearLayout.VERTICAL
-        pickedBox.addView(text("لم تختر ملفات بعد. اضغط «اختيار ملفات» للبدء.", 13f, gray, false))
-        home.addView(pickedBox)
         val queueCard = card()
-        queueCard.addView(text("قائمة انتظار النقل", 17f, Color.WHITE, true))
-        queueSummary = text("لا توجد مهام في قائمة الانتظار", 13f, gray, false)
+        queueCard.addView(text("قائمة النقل", 17f, Color.WHITE, true))
+        queueSummary = text("لا توجد ملفات في قائمة النقل", 13f, gray, false)
         queueCard.addView(queueSummary)
         val queueActions = row()
-        queueActions.addView(smallBtn("بدء / متابعة النقل") { upload() })
-        queueActions.addView(smallBtn("إيقاف مؤقت") { pauseQueue() })
+        queueActions.addView(smallBtn("إيقاف مؤقت") { pauseQueue() }.also { pauseButton = it })
+        queueActions.addView(smallBtn("إدارة القائمة") { showQueueTools() })
         queueCard.addView(queueActions)
-        val queueManage = row()
-        queueManage.addView(smallBtn("حذف المكتمل") { clearCompletedTasks() })
-        queueManage.addView(smallBtn("مسح القائمة") { confirmClearQueue() })
-        queueCard.addView(queueManage)
-        val queueFilters = row()
-        queueFilters.addView(smallBtn("الكل") { setQueueFilter("all") })
-        queueFilters.addView(smallBtn("قيد الانتظار") { setQueueFilter("queued") })
-        queueFilters.addView(smallBtn("مكتمل") { setQueueFilter("done") })
-        queueFilters.addView(smallBtn("فاشل") { setQueueFilter("failed") })
-        queueCard.addView(queueFilters)
-        val queueRetry = row()
-        queueRetry.addView(smallBtn("إعادة محاولة الفاشل") { retryFailedTasks() })
-        queueCard.addView(queueRetry)
         queueBox = LinearLayout(this)
         queueBox.orientation = LinearLayout.VERTICAL
         queueCard.addView(queueBox)
@@ -402,20 +393,32 @@ class MainActivity : Activity() {
             "black" -> {
                 bg = Color.parseColor("#080808")
                 cardColor = Color.parseColor("#191919")
-                blue = Color.parseColor("#00A6A6")
+                blue = Color.parseColor("#2F80ED")
+                green = Color.parseColor("#159D82")
+                amber = Color.parseColor("#C58B2A")
+                danger = Color.parseColor("#C6535B")
+                surfaceAlt = Color.parseColor("#242424")
                 gray = Color.parseColor("#B0B0B0")
             }
             "purple" -> {
                 bg = Color.parseColor("#140D22")
                 cardColor = Color.parseColor("#26183A")
                 blue = Color.parseColor("#A56BDE")
+                green = Color.parseColor("#2CA58D")
+                amber = Color.parseColor("#D49B43")
+                danger = Color.parseColor("#C65B78")
+                surfaceAlt = Color.parseColor("#342448")
                 gray = Color.parseColor("#C6B5D8")
             }
             else -> {
                 bg = Color.parseColor("#0B1220")
                 cardColor = Color.parseColor("#16213A")
-                blue = Color.parseColor("#1E88E5")
-                gray = Color.parseColor("#9FB3C8")
+                blue = Color.parseColor("#2F80ED")
+                green = Color.parseColor("#16A085")
+                amber = Color.parseColor("#D99A32")
+                danger = Color.parseColor("#C6535B")
+                surfaceAlt = Color.parseColor("#202D43")
+                gray = Color.parseColor("#A8B6C8")
             }
         }
     }
@@ -501,7 +504,30 @@ class MainActivity : Activity() {
             "تعذر بدء التنزيل:" to "Could not start download:",
             "المجلد الرئيسي" to "Root folder"
         )
-        return translations[value] ?: value
+        val extraTranslations = mapOf(
+            "قائمة النقل" to "Transfer queue",
+            "لا توجد ملفات في قائمة النقل" to "No files in the transfer queue",
+            "＋ اختيار ملفات" to "＋ Add files",
+            "↑ بدء النقل" to "↑ Start transfer",
+            "إيقاف مؤقت" to "Pause",
+            "استئناف النقل" to "Resume transfer",
+            "إدارة القائمة" to "Manage queue",
+            "إعادة محاولة الملفات الفاشلة" to "Retry failed files",
+            "حذف الملفات المكتملة" to "Remove completed files",
+            "مسح المهام غير النشطة" to "Clear inactive tasks",
+            "إغلاق" to "Close",
+            "جارٍ النقل" to "Transferring",
+            "في الانتظار" to "Queued",
+            "فشل" to "Failed",
+            "لا توجد مهام نشطة. أضف ملفات PKG للبدء." to "No active tasks. Add PKG files to begin.",
+            "متوسط " to "Avg. ",
+            "تم إيقاف قائمة النقل مؤقتاً." to "Transfer queue paused.",
+            "تمت متابعة قائمة النقل." to "Transfer resumed.",
+            "البيانات المنقولة:" to "Data transferred:",
+            "عمليات ناجحة:" to "Successful:" ,
+            "فاشلة:" to "Failed:"
+        )
+        return translations[value] ?: extraTranslations[value] ?: value
     }
 
     private fun switchRow(label: String, key: String): LinearLayout {
@@ -763,9 +789,6 @@ class MainActivity : Activity() {
             for (uri in list) {
                 try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             }
-            picked = list
-            pickedBox.removeAllViews()
-            for (uri in list) pickedBox.addView(fileCard("📦", fileName(uri), fmt(fileSize(uri))))
             enqueueFiles(list)
             setStatus("تمت إضافة " + list.size + " ملف إلى قائمة الانتظار.")
         } else if (requestCode == 101 && resultCode == RESULT_OK && data?.data != null) {
@@ -1002,28 +1025,41 @@ class MainActivity : Activity() {
             val failed = snapshot.count { it.state == "failed" }
             val waiting = snapshot.count { it.state == "queued" || it.state == "running" || it.state == "paused" }
             queueSummary.text = "الإجمالي: " + snapshot.size + " • قيد الانتظار: " + waiting + " • مكتمل: " + done + " • فاشل: " + failed
-            val visibleTasks = when (queueFilter) {
-                "queued" -> snapshot.filter { it.state == "queued" || it.state == "running" || it.state == "paused" }
-                "done" -> snapshot.filter { it.state == "done" }
-                "failed" -> snapshot.filter { it.state == "failed" || it.state == "cancelled" }
-                else -> snapshot
-            }
-            if (visibleTasks.isEmpty()) {
-                queueBox.addView(text("لا توجد مهام ضمن هذا التصنيف.", 13f, gray, false))
+            val currentTask = snapshot.firstOrNull { it.state == "running" }
+            val visibleTasks = snapshot.filter { it.state == "running" || it.state == "queued" || it.state == "failed" }
+                .take(5)
+            if (currentTask == null && visibleTasks.isEmpty()) {
+                queueBox.addView(text("لا توجد مهام نشطة. أضف ملفات PKG للبدء.", 13f, gray, false))
             }
             for (task in visibleTasks) {
-                val index = snapshot.indexOfFirst { it.id == task.id }
-                val c = card()
-                c.addView(text(task.name, 14f, Color.WHITE, true))
-                val detail = task.state + " • " + fmt(task.sent) + " / " + fmt(task.size) +
-                    if (task.error.isNotBlank()) "\n" + task.error else ""
-                c.addView(text(detail, 12f, gray, false))
-                if (task.sha256.isNotBlank()) c.addView(text("SHA-256: " + task.sha256, 10f, gray, false))
-                val controls = row()
-                controls.addView(smallBtn("↑") { moveTask(index, -1) })
-                controls.addView(smallBtn("↓") { moveTask(index, 1) })
-                controls.addView(smallBtn("إلغاء") { cancelTask(task.id) })
-                c.addView(controls)
+                val c = LinearLayout(this)
+                c.orientation = LinearLayout.VERTICAL
+                c.background = rounded(surfaceAlt, 16f)
+                c.setPadding(16, 14, 16, 14)
+                val titleRow = row()
+                val titleView = text(task.name, 13f, Color.WHITE, true)
+                titleView.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                titleRow.addView(titleView)
+                titleRow.addView(text(when (task.state) {
+                    "running" -> "جارٍ النقل"
+                    "queued" -> "في الانتظار"
+                    "failed" -> "فشل"
+                    else -> task.state
+                }, 11f, if (task.state == "failed") danger else if (task.state == "running") green else gray, true))
+                c.addView(titleRow)
+                val percent = if (task.size > 0) (task.sent * 100 / task.size).toInt().coerceIn(0, 100) else 0
+                val detail = text(fmt(task.sent) + " / " + fmt(task.size) + "  •  " + percent + "%", 12f, gray, false)
+                detail.setPadding(0, 8, 0, 4)
+                c.addView(detail)
+                val taskProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+                taskProgress.max = 100
+                taskProgress.progress = percent
+                c.addView(taskProgress)
+                if (task.error.isNotBlank()) c.addView(text(task.error, 11f, danger, false))
+                val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                lp.setMargins(0, 0, 0, 10)
+                c.layoutParams = lp
+                if (task.state == "running") activeProgressBar = taskProgress
                 queueBox.addView(c)
             }
         }
@@ -1054,6 +1090,7 @@ class MainActivity : Activity() {
 
     private fun pauseQueue() {
         queuePaused = !queuePaused
+        if (::pauseButton.isInitialized) pauseButton.text = tr(if (queuePaused) "استئناف النقل" else "إيقاف مؤقت")
         setStatus(if (queuePaused) "تم إيقاف قائمة النقل مؤقتاً." else "تمت متابعة قائمة النقل.")
         synchronized(queueLock) { queueLock.notifyAll() }
     }
@@ -1068,6 +1105,18 @@ class MainActivity : Activity() {
         }
         renderQueue()
         upload()
+    }
+
+    private fun showQueueTools() {
+        val actions = arrayOf("إعادة محاولة الملفات الفاشلة", "حذف الملفات المكتملة", "مسح المهام غير النشطة")
+        AlertDialog.Builder(this).setTitle("إدارة قائمة النقل")
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> retryFailedTasks()
+                    1 -> clearCompletedTasks()
+                    2 -> confirmClearQueue()
+                }
+            }.setNegativeButton("إغلاق", null).show()
     }
 
     private fun awaitQueueResume(task: TransferTask) {
@@ -1159,9 +1208,13 @@ class MainActivity : Activity() {
                                     val input = contentResolver.openInputStream(task.uri)
                                         ?: throw Exception("تعذر قراءة الملف من الهاتف")
                                     val out = ds.getOutputStream()
-                                    val buffer = ByteArray(128 * 1024)
+                                    val buffer = ByteArray(256 * 1024)
                                     var sent = 0L
                                     val startTime = System.currentTimeMillis()
+                                    var lastUiUpdate = 0L
+                                    var lastSpeedSampleTime = startTime
+                                    var lastSpeedSampleBytes = 0L
+                                    var displayedSpeed = 0.0
                                     var lowBatteryWarned = false
                                     try {
                                         while (true) {
@@ -1179,15 +1232,40 @@ class MainActivity : Activity() {
                                                 lowBatteryWarned = true
                                                 setStatus("تنبيه: بطارية الهاتف منخفضة (" + level + "%).")
                                             }
-                                            val elapsed = ((System.currentTimeMillis() - startTime).coerceAtLeast(1L)) / 1000.0
-                                            val speed = sent / elapsed
-                                            val percent = (sent * 100 / task.size).toInt().coerceIn(0, 100)
-                                            runOnUiThread {
-                                                progress.progress = percent
-                                                speedText.text = task.name + " • " + percent + "% • " +
-                                                    String.format(Locale.US, "%.2f MB/s", speed / 1048576.0)
+                                            val now = System.currentTimeMillis()
+                                            if (now - lastSpeedSampleTime >= 600L) {
+                                                val intervalSeconds = (now - lastSpeedSampleTime) / 1000.0
+                                                val intervalBytes = sent - lastSpeedSampleBytes
+                                                val measured = intervalBytes / intervalSeconds
+                                                displayedSpeed = if (displayedSpeed == 0.0) measured else
+                                                    (displayedSpeed * 0.65) + (measured * 0.35)
+                                                lastSpeedSampleTime = now
+                                                lastSpeedSampleBytes = sent
                                             }
-                                            renderQueue()
+                                            val averageSpeed = sent / ((now - startTime).coerceAtLeast(1L) / 1000.0)
+                                            val percent = (sent * 100 / task.size).toInt().coerceIn(0, 100)
+                                            if (now - lastUiUpdate >= 250L || sent == task.size) {
+                                                lastUiUpdate = now
+                                                runOnUiThread {
+                                                    progress.progress = percent
+                                                    activeProgressBar?.progress = percent
+                                                    speedText.text = task.name + "\n" +
+                                                        fmt(sent) + " / " + fmt(task.size) + "  •  " + percent + "%\n" +
+                                                        String.format(Locale.US, "%.2f MB/s", displayedSpeed / 1048576.0) +
+                                                        "  •  متوسط " + String.format(Locale.US, "%.2f MB/s", averageSpeed / 1048576.0)
+                                                    val currentDetail = queueBox
+                                                    for (i in 0 until currentDetail.childCount) {
+                                                        val cardView = currentDetail.getChildAt(i) as? LinearLayout ?: continue
+                                                        val nameView = cardView.getChildAt(0) as? LinearLayout ?: continue
+                                                        val label = nameView.getChildAt(0) as? TextView
+                                                        if (label?.text?.toString() == task.name) {
+                                                            (cardView.getChildAt(1) as? TextView)?.text =
+                                                                fmt(sent) + " / " + fmt(task.size) + "  •  " + percent + "%"
+                                                            break
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                         out.flush()
                                     } finally {
@@ -1242,6 +1320,9 @@ class MainActivity : Activity() {
                         recordTransfer("رفع", task.name)
                         incrementTransferStats(task.size, true)
                     } else if (task.state == "failed") incrementTransferStats(0L, false)
+                    if (success) {
+                        runOnUiThread { if (activeTaskId == null) { progress.progress = 100; speedText.text = task.name + " • اكتمل النقل" } }
+                    }
                     renderQueue()
                     if (!success && task.state == "failed") setStatus("فشل نقل " + task.name + ": " + lastError)
                 }
@@ -1253,6 +1334,7 @@ class MainActivity : Activity() {
                 synchronized(queueLock) {
                     queueRunning = false
                     queuePaused = false
+                    if (::pauseButton.isInitialized) runOnUiThread { pauseButton.text = tr("إيقاف مؤقت") }
                     activeTaskId = null
                     persistQueueLocked()
                 }
