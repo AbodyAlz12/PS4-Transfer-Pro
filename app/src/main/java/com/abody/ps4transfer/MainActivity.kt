@@ -694,7 +694,27 @@ class MainActivity : Activity() {
                 val code = conn.responseCode
                 val response = try { (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() } ?: "" } finally { conn.disconnect() }
                 if (code !in 200..299) throw Exception("رفض PS4 أمر التثبيت (HTTP $code): $response")
-                runOnUiThread { AlertDialog.Builder(this).setTitle("تم إرسال الطلب").setMessage("استقبل PS4 أمر التثبيت. اترك التطبيق مفتوحاً أثناء قراءة ملف الهاتف، وتأكد أن Remote Package Installer يعمل على الجهاز.\n\n$response").setPositiveButton("حسناً", null).show(); setStatus("تم إرسال أمر التثبيت إلى PS4") }
+                val result = try { org.json.JSONObject(response) } catch (_: Exception) {
+                    throw Exception("وصل رد HTTP ناجح لكن صيغة رد RPI غير مفهومة؛ لم أعتبر التثبيت ناجحاً: $response")
+                }
+                val installStatus = result.optString("status", "").lowercase(Locale.ROOT)
+                if (installStatus == "fail" || installStatus == "failed" || installStatus == "error") {
+                    val message = result.optString("message", "فشل تسجيل الحزمة")
+                    val error = if (result.has("error")) " • رمز الخطأ: " + result.opt("error").toString() else ""
+                    throw Exception("رفض RPI تسجيل الحزمة: $message$error")
+                }
+                if (installStatus != "success") {
+                    throw Exception("رد RPI غير مؤكد (status=$installStatus). لم أعتبره تثبيتاً ناجحاً: $response")
+                }
+                val taskId = if (result.has("task_id")) result.optString("task_id") else "غير متاح"
+                val title = result.optString("title", installPkgName.ifBlank { "الحزمة" })
+                runOnUiThread {
+                    AlertDialog.Builder(this)
+                        .setTitle("تم قبول طلب التثبيت")
+                        .setMessage("قبل Remote Package Installer الطلب وأنشأ المهمة رقم $taskId للحزمة $title. هذا لا يعني أن التثبيت اكتمل بعد. تابع النتيجة على شاشة PS4.\n\n$response")
+                        .setPositiveButton("حسناً", null).show()
+                    setStatus("قبل RPI الطلب • المهمة $taskId • بانتظار نتيجة التثبيت على PS4")
+                }
             } catch (e: Exception) { setStatus("تعذر بدء التثبيت: " + (e.message ?: "خطأ غير معروف")) }
         }.start()
     }
@@ -725,8 +745,25 @@ class MainActivity : Activity() {
             val uri = installPkgUri ?: return
             val total = fileSize(uri); var start = 0L; var end = total - 1
             if (range != null && range.startsWith("bytes=")) {
-                val parts = range.removePrefix("bytes=").split("-", limit = 2); start = parts[0].toLongOrNull() ?: 0L; end = parts.getOrNull(1)?.toLongOrNull() ?: total - 1
-                if (start < 0 || start >= total || end < start) { socket.getOutputStream().write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$total\r\nConnection: close\r\n\r\n".toByteArray()); return }
+                val spec = range.removePrefix("bytes=").substringBefore(",").trim()
+                val parts = spec.split("-", limit = 2)
+                if (parts.size != 2 || total <= 0L) {
+                    socket.getOutputStream().write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$total\r\nConnection: close\r\n\r\n".toByteArray())
+                    return
+                }
+                val first = parts[0].toLongOrNull()
+                val last = parts[1].toLongOrNull()
+                if (first == null && last != null && last > 0L) {
+                    start = (total - last).coerceAtLeast(0L)
+                    end = total - 1
+                } else {
+                    start = first ?: 0L
+                    end = last ?: (total - 1)
+                }
+                if (start < 0L || start >= total || end < start) {
+                    socket.getOutputStream().write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */$total\r\nConnection: close\r\n\r\n".toByteArray())
+                    return
+                }
                 end = minOf(end, total - 1)
             }
             val length = end - start + 1; val status = if (range == null) "200 OK" else "206 Partial Content"
