@@ -532,4 +532,161 @@ class MainActivity : Activity() {
                         val total = fileSize(uri)
                         val dest = destPath().trimEnd('/') + "/" + name
                         setStatus("جاري رفع: " + name)
-                        val ds
+                        val ds = f.data()
+                        val r = f.send("STOR " + dest)
+                        if (!r.startsWith("1")) throw Exception("STOR failed: " + r)
+                        val input: InputStream = contentResolver.openInputStream(uri)
+                            ?: throw Exception("لا يمكن فتح الملف")
+                        val out = ds.getOutputStream()
+                        val buffer = ByteArray(262144)
+                        var sent = 0L
+                        val startTime = System.currentTimeMillis()
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n <= 0) break
+                            out.write(buffer, 0, n)
+                            sent += n
+                            if (total > 0) {
+                                val pct = (sent * 100 / total).toInt()
+                                val secs = (System.currentTimeMillis() - startTime) / 1000.0
+                                val speed = if (secs > 0) sent / secs else 0.0
+                                val remain = if (speed > 0) ((total - sent) / speed).toLong() else 0L
+                                runOnUiThread {
+                                    progress.progress = pct
+                                    speedText.text = pct.toString() + "%  •  " +
+                                        fmt(sent) + " / " + fmt(total) + "\n" +
+                                        String.format(Locale.US, "%.1f MB/s", speed / 1048576.0) +
+                                        "  •  المتبقي " + (remain / 60) + " د " + (remain % 60) + " ث"
+                                }
+                            }
+                        }
+                        out.flush(); out.close(); input.close(); ds.close()
+                        val done = f.readReply()
+                        if (!done.startsWith("2")) throw Exception("الرفع فشل: " + done)
+                    }
+                    runOnUiThread { progress.progress = 100 }
+                    setStatus("اكتمل الرفع بنجاح ✅")
+                }
+            } catch (e: Exception) {
+                setStatus("فشل الرفع: " + e.message)
+            }
+        }.start()
+    }
+
+    private fun goUp() {
+        val p = currentPath.trimEnd('/')
+        val idx = p.lastIndexOf('/')
+        currentPath = if (idx <= 0) "/" else p.substring(0, idx)
+        destInput.setText(currentPath)
+        pathText.text = "📂 " + currentPath
+        showFiles()
+    }
+
+    private fun showFiles() {
+        saveAll()
+        setStatus("جاري جلب قائمة الملفات...")
+        Thread {
+            try {
+                ftp { f ->
+                    val text = f.data().use { ds ->
+                        val r = f.send("LIST " + currentPath)
+                        if (!r.startsWith("1")) throw Exception(r)
+                        ds.getInputStream().bufferedReader().readText()
+                    }
+                    f.readReply()
+                    val entries = mutableListOf<Triple<String, Boolean, Long>>()
+                    for (line in text.lines()) {
+                        if (line.isBlank()) continue
+                        val parts = line.trim().split(Regex("\\s+"), 9)
+                        if (parts.size < 9) continue
+                        val name = parts[8]
+                        if (name == "." || name == "..") continue
+                        val isDir = line.startsWith("d")
+                        val size = parts[4].toLongOrNull() ?: 0L
+                        entries.add(Triple(name, isDir, size))
+                    }
+                    entries.sortWith(compareByDescending<Triple<String, Boolean, Long>> { it.second }
+                        .thenBy { it.first.lowercase() })
+                    runOnUiThread {
+                        filesBox.removeAllViews()
+                        if (entries.isEmpty()) {
+                            filesBox.addView(text("المجلد فارغ", 14f, gray, false))
+                        }
+                        for (e in entries) {
+                            val icon = when {
+                                e.second -> "📁"
+                                e.first.lowercase().endsWith(".pkg") -> "📦"
+                                e.first.lowercase().endsWith(".png") ||
+                                    e.first.lowercase().endsWith(".jpg") -> "🖼"
+                                else -> "📄"
+                            }
+                            val sub = if (e.second) "مجلد، اضغط للدخول" else fmt(e.third)
+                            val c = fileCard(icon, e.first, sub)
+                            val entryName = e.first
+                            val entryDir = e.second
+                            val entrySize = e.third
+                            c.setOnClickListener {
+                                if (entryDir) {
+                                    currentPath = currentPath.trimEnd('/') + "/" + entryName
+                                    destInput.setText(currentPath)
+                                    pathText.text = "📂 " + currentPath
+                                    showFiles()
+                                } else {
+                                    AlertDialog.Builder(this@MainActivity)
+                                        .setTitle(entryName)
+                                        .setMessage("الحجم: " + fmt(entrySize) + "\nالمسار: " + currentPath)
+                                        .setPositiveButton("إغلاق", null)
+                                        .setNegativeButton("حذف") { _, _ -> deleteRemote(entryName) }
+                                        .show()
+                                }
+                            }
+                            c.setOnLongClickListener {
+                                AlertDialog.Builder(this@MainActivity)
+                                    .setTitle("حذف " + entryName + "؟")
+                                    .setPositiveButton("حذف") { _, _ -> deleteRemote(entryName) }
+                                    .setNegativeButton("إلغاء", null)
+                                    .show()
+                                true
+                            }
+                            filesBox.addView(c)
+                        }
+                    }
+                    setStatus("تم جلب " + entries.size + " عنصر")
+                }
+            } catch (e: Exception) {
+                setStatus("فشل جلب القائمة: " + e.message)
+            }
+        }.start()
+    }
+
+    private fun makeFolder(name: String) {
+        Thread {
+            try {
+                ftp { f ->
+                    val dest = currentPath.trimEnd('/') + "/" + name
+                    val r = f.send("MKD " + dest)
+                    setStatus(if (r.startsWith("2")) "تم إنشاء المجلد: " + name else "فشل: " + r)
+                }
+                showFiles()
+            } catch (e: Exception) {
+                setStatus("فشل إنشاء المجلد: " + e.message)
+            }
+        }.start()
+    }
+
+    private fun deleteRemote(name: String) {
+        Thread {
+            try {
+                ftp { f ->
+                    val dest = currentPath.trimEnd('/') + "/" + name
+                    var r = f.send("DELE " + dest)
+                    if (!r.startsWith("2")) r = f.send("RMD " + dest)
+                    setStatus(if (r.startsWith("2")) "تم الحذف: " + name else "فشل الحذف: " + r)
+                }
+                showFiles()
+            } catch (e: Exception) {
+                setStatus("فشل الحذف: " + e.message)
+            }
+        }.start()
+    }
+}
