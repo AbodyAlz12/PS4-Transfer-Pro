@@ -316,6 +316,9 @@ class MainActivity : Activity() {
         r.addView(t)
         val s = Switch(this)
         s.isChecked = prefs.getBoolean(key, false)
+        if (key == "awake" && s.isChecked) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         s.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(key, checked).apply()
             if (key == "awake") {
@@ -588,8 +591,12 @@ class MainActivity : Activity() {
 
     private fun ftp(block: (Ftp) -> Unit) {
         val f = Ftp(ps4Ip(), ftpPort())
-        f.connect()
-        try { block(f) } finally { f.close() }
+        try {
+            f.connect()
+            block(f)
+        } finally {
+            f.close()
+        }
     }
 
     private fun upload() {
