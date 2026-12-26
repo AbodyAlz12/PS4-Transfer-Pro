@@ -1099,6 +1099,8 @@ class MainActivity : Activity() {
                                 task.sent = 0L
                                 task.attempts++
                                 continue
+                            } else {
+                                break
                             }
                         }
                     }
