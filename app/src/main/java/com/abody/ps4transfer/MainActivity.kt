@@ -2,12 +2,8 @@ package com.abody.ps4transfer
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.Context
 import android.content.Intent
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.net.wifi.WifiManager
@@ -23,45 +19,6 @@ import java.net.Socket
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-class SpeedGraph(context: Context) : View(context) {
-    val points = mutableListOf<Float>()
-    private val line = Paint().apply {
-        color = Color.parseColor("#38bdf8"); strokeWidth = 5f
-        style = Paint.Style.STROKE; isAntiAlias = true
-    }
-    private val fill = Paint().apply {
-        color = Color.parseColor("#2238bdf8"); style = Paint.Style.FILL
-    }
-    private val grid = Paint().apply {
-        color = Color.parseColor("#1e3a5f"); strokeWidth = 2f
-    }
-    fun addPoint(v: Float) {
-        points.add(v)
-        if (points.size > 60) points.removeAt(0)
-        postInvalidate()
-    }
-    override fun onDraw(c: Canvas) {
-        super.onDraw(c)
-        val w = width.toFloat(); val h = height.toFloat()
-        for (i in 1..3) c.drawLine(0f, h * i / 4, w, h * i / 4, grid)
-        if (points.size < 2) return
-        var max = 1f
-        for (p in points) if (p > max) max = p
-        val step = w / 59f
-        val path = Path()
-        for (i in points.indices) {
-            val x = i * step
-            val y = h - (points[i] / max) * (h - 20f) - 10f
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        val area = Path(path)
-        area.lineTo((points.size - 1) * step, h)
-        area.lineTo(0f, h); area.close()
-        c.drawPath(area, fill)
-        c.drawPath(path, line)
-    }
-}
-
 class MainActivity : Activity() {
     private lateinit var ipInput: EditText
     private lateinit var portInput: EditText
@@ -72,7 +29,6 @@ class MainActivity : Activity() {
     private lateinit var speedView: TextView
     private lateinit var connView: TextView
     private lateinit var queueView: TextView
-    private lateinit var graph: SpeedGraph
     private lateinit var home: LinearLayout
     private lateinit var connect: LinearLayout
     private lateinit var files: LinearLayout
@@ -133,12 +89,7 @@ class MainActivity : Activity() {
 
         val tc = card()
         tc.addView(label("مركز النقل", 21f, "#38bdf8"))
-        graph = SpeedGraph(this).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, 360)
-            background = bg("#071426", 32f)
-        }
-        tc.addView(graph)
-        speedView = label("السرعة: 0.0 MB/s", 17f, "#38bdf8")
+        speedView = label("السرعة: 0.0 MB/s", 18f, "#38bdf8")
         tc.addView(speedView)
         progress = ProgressBar(this, null,
             android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
@@ -201,8 +152,8 @@ class MainActivity : Activity() {
         val fc = card()
         fc.addView(label("مدير الملفات", 21f, "#38bdf8"))
         fc.addView(label("يعرض ملفات المسار المكتوب في الرئيسية", 14f, "#94a3b8"))
-        fc.addView(btn("عرض ملفات PS4", "#7c3aed") { listFiles() })
-        fc.addView(btn("مجلد جديد", "#0891b2") { askName("اسم المجلد") { mkdir(it) } })
+        fc.addView(btn("عرض ملفات PS4", "#7c3aed") { showFiles() })
+        fc.addView(btn("مجلد جديد", "#0891b2") { askName("اسم المجلد") { makeFolder(it) } })
         fc.addView(btn("حذف ملف بالاسم", "#dc2626") {
             askName("اسم الملف للحذف") { deleteFile(it) }
         })
@@ -252,7 +203,7 @@ class MainActivity : Activity() {
     }
     private fun setStatus(t: String) = runOnUiThread {
         status.text = t
-        if (::logView.isInitialized) logView.text = t + "\n" + logView.text
+        if (::logView.isInitialized) logView.text = t
     }
     private fun setConnected(ok: Boolean, t: String) = runOnUiThread {
         connView.text = t
@@ -279,7 +230,9 @@ class MainActivity : Activity() {
                 val wifi = applicationContext
                     .getSystemService(WIFI_SERVICE) as WifiManager
                 val v = wifi.connectionInfo.ipAddress
-                val prefix = "${v and 0xff}.${v shr 8 and 0xff}.${v shr 16 and 0xff}."
+                val prefix = (v and 0xff).toString() + "." +
+                    (v shr 8 and 0xff).toString() + "." +
+                    (v shr 16 and 0xff).toString() + "."
                 val found = AtomicBoolean(false)
                 val pool = Executors.newFixedThreadPool(50)
                 for (i in 1..254) pool.execute {
@@ -289,8 +242,8 @@ class MainActivity : Activity() {
                             s.connect(InetSocketAddress(prefix + i, ftpPort()), 350)
                             if (found.compareAndSet(false, true)) {
                                 runOnUiThread { ipInput.setText(prefix + i) }
-                                setConnected(true, "متصل: PS4 ${prefix + i}")
-                                setStatus("تم العثور على PS4: ${prefix + i}")
+                                setConnected(true, "متصل: PS4 " + prefix + i)
+                                setStatus("تم العثور على PS4: " + prefix + i)
                             }
                         }
                     } catch (_: Exception) {}
@@ -298,24 +251,24 @@ class MainActivity : Activity() {
                 pool.shutdown()
                 pool.awaitTermination(20, java.util.concurrent.TimeUnit.SECONDS)
                 if (!found.get()) setStatus("لم يتم العثور على PS4")
-            } catch (e: Exception) { setStatus("خطأ في المسح: ${e.message}") }
+            } catch (e: Exception) { setStatus("خطأ في المسح: " + e.message) }
         }.start()
     }
 
     private fun testConnection() {
-        setStatus("جارٍ الاتصال بـ ${ps4Ip()}")
+        setStatus("جارٍ الاتصال بـ " + ps4Ip())
         Thread {
             try {
                 Socket().use { s ->
                     s.connect(InetSocketAddress(ps4Ip(), ftpPort()), 5000)
                     val g = BufferedReader(
                         InputStreamReader(s.getInputStream())).readLine() ?: ""
-                    setConnected(true, "متصل: PS4 ${ps4Ip()}")
-                    setStatus("نجح الاتصال. رد PS4: $g")
+                    setConnected(true, "متصل: PS4 " + ps4Ip())
+                    setStatus("نجح الاتصال. رد PS4: " + g)
                 }
             } catch (e: Exception) {
                 setConnected(false, "غير متصل")
-                setStatus("فشل الاتصال: ${e.message}")
+                setStatus("فشل الاتصال: " + e.message)
             }
         }.start()
     }
@@ -340,9 +293,7 @@ class MainActivity : Activity() {
         if (uris.isEmpty()) return
         paused = false; cancelled = false
         runOnUiThread {
-            queueView.text = "قائمة الانتظار:\n" +
-                uris.joinToString("\n") { fileName(it) }
-            graph.points.clear(); graph.invalidate()
+            queueView.text = "في الانتظار: " + uris.size + " ملف"
         }
         Thread {
             for (u in uris) {
@@ -364,10 +315,10 @@ class MainActivity : Activity() {
     private fun fileSize(uri: Uri): Long = try {
         contentResolver.openAssetFileDescriptor(uri, "r")?.length ?: -1L
     } catch (_: Exception) { -1L }
-    private fun fmt(bytes: Long): String = when {
-        bytes >= 1073741824 -> "%.2f GB".format(bytes / 1073741824.0)
-        bytes >= 1048576 -> "%.1f MB".format(bytes / 1048576.0)
-        else -> "$bytes B"
+    private fun fmt(bytes: Long): String {
+        if (bytes >= 1073741824) return String.format("%.2f GB", bytes / 1073741824.0)
+        if (bytes >= 1048576) return String.format("%.1f MB", bytes / 1048576.0)
+        return bytes.toString() + " B"
     }
 
     private class Ftp(val reader: BufferedReader, val writer: BufferedWriter) {
@@ -379,14 +330,20 @@ class MainActivity : Activity() {
             return line
         }
         fun send(cmd: String): String {
-            writer.write(cmd + "\r\n"); writer.flush(); return reply()
+            writer.write(cmd)
+            writer.write(13)
+            writer.write(10)
+            writer.flush()
+            return reply()
         }
         fun data(): Socket {
             val pasv = send("PASV")
-            val n = Regex("\\((\\d+),(\\d+),(\\d+),(\\d+),(\\d+),(\\d+)\\)")
-                .find(pasv)?.groupValues ?: throw Exception("رفض PASV: $pasv")
-            val ip = "${n[1]}.${n[2]}.${n[3]}.${n[4]}"
-            val port = n[5].toInt() * 256 + n[6].toInt()
+            val start = pasv.indexOf('(')
+            val end = pasv.indexOf(')')
+            if (start < 0 || end < 0) throw Exception("رفض PASV: " + pasv)
+            val parts = pasv.substring(start + 1, end).split(",")
+            val ip = parts[0] + "." + parts[1] + "." + parts[2] + "." + parts[3]
+            val port = parts[4].trim().toInt() * 256 + parts[5].trim().toInt()
             return Socket().apply {
                 sendBufferSize = 4194304; receiveBufferSize = 4194304
                 tcpNoDelay = true
@@ -414,15 +371,15 @@ class MainActivity : Activity() {
 
     private fun upload(uri: Uri) {
         val name = fileName(uri); val dest = destPath()
-        setStatus("جارٍ إرسال $name إلى $dest")
+        setStatus("جارٍ إرسال " + name + " إلى " + dest)
         try {
             ftp { f ->
-                f.send("MKD $dest")
-                val cwd = f.send("CWD $dest")
-                if (!cwd.startsWith("2")) throw Exception("المسار غير متاح: $cwd")
+                f.send("MKD " + dest)
+                val cwd = f.send("CWD " + dest)
+                if (!cwd.startsWith("2")) throw Exception("المسار غير متاح: " + cwd)
                 f.data().use { ds ->
-                    val stor = f.send("STOR $name")
-                    if (!stor.startsWith("1")) throw Exception("رفض الإرسال: $stor")
+                    val stor = f.send("STOR " + name)
+                    if (!stor.startsWith("1")) throw Exception("رفض الإرسال: " + stor)
                     val total = fileSize(uri)
                     var active = 0L
                     var last = System.currentTimeMillis()
@@ -446,18 +403,52 @@ class MainActivity : Activity() {
                                 active += now - last; last = now
                                 if (total > 0 && now - lastUi >= 500) {
                                     val dt = (now - lastUi) / 1000.0
-                                    val instant = if (lastUi > 0 && dt > 0)
-                                        (sent - lastSent) / 1048576.0 / dt else 0.0
+                                    var instant = 0.0
+                                    if (lastUi > 0 && dt > 0) {
+                                        instant = (sent - lastSent) / 1048576.0 / dt
+                                    }
                                     lastUi = now; lastSent = sent
-                                    val avg = if (active > 0)
-                                        sent / 1048576.0 / (active / 1000.0) else 0.0
+                                    var avg = 0.0
+                                    if (active > 0) {
+                                        avg = sent / 1048576.0 / (active / 1000.0)
+                                    }
                                     val pct = (sent * 100 / total).toInt()
-                                    val remain = if (avg > 0)
-                                        ((total - sent) / 1048576.0 / avg).toInt() else 0
+                                    var remain = 0
+                                    if (avg > 0) {
+                                        remain = ((total - sent) / 1048576.0 / avg).toInt()
+                                    }
+                                    val speedText = "السرعة " +
+                                        String.format("%.1f", instant) +
+                                        " MB/s | المتوسط " +
+                                        String.format("%.1f", avg) + " MB/s"
+                                    val sizeText = fmt(sent) + " / " + fmt(total) +
+                                        " | المتبقي " + remain + " ثانية"
                                     runOnUiThread {
                                         progress.progress = pct
-                                        graph.addPoint(instant.toFloat())
-                                        speedView.text =
-                                            "السرعة ${"%.1f".format(instant)} MB/s | " +
-                                            "المتوسط ${"%.1f".format(avg)} MB/s\n" +
-    
+                                        speedView.text = speedText + "  " + sizeText
+                                        status.text = "إرسال " + name + ": " + pct + "%"
+                                    }
+                                }
+                            }
+                            out.flush()
+                        }
+                    }
+                }
+                val done = f.reply()
+                runOnUiThread { progress.progress = 100 }
+                setStatus("اكتمل إرسال " + name + " إلى " + dest + ". رد PS4: " + done)
+            }
+        } catch (e: Exception) { setStatus("توقف إرسال " + name + ": " + e.message) }
+    }
+
+    private fun showFiles() {
+        val dest = destPath(); show(home)
+        setStatus("جارٍ قراءة ملفات " + dest)
+        Thread {
+            try {
+                ftp { f ->
+                    val cwd = f.send("CWD " + dest)
+                    if (!cwd.startsWith("2")) throw Exception("المسار غير متاح: " + cwd)
+                    val text = f.data().use { ds ->
+                        val r = f.send("LIST")
+                 
