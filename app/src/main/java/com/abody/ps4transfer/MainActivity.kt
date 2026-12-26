@@ -553,7 +553,7 @@ class MainActivity : Activity() {
                                     if (count < 0) break
                                     out.write(buffer, 0, count)
                                     received += count
-                                    if (received % (4L * 1024 * 1024) < count) setStatus("جاري تنزيل " + remoteName + " • " + fmt(received))
+                                    if (received % (4L * 1024 * 1024) < count) setStatus("جارٍ تنزيل " + remoteName + " • " + fmt(received))
                                 }
                                 out.flush()
                             }
@@ -702,7 +702,7 @@ class MainActivity : Activity() {
                         val name = fileName(uri)
                         val total = fileSize(uri)
                         val dest = destPath().trimEnd('/') + "/" + name
-                        setStatus("جاري رفع: " + name)
+                        setStatus("جارٍ رفع: " + name)
                         val ds = f.data()
                         val r = f.send("STOR " + dest)
                         if (!r.startsWith("1")) throw Exception("STOR failed: " + r)
