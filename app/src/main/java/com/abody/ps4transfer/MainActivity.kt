@@ -719,6 +719,7 @@ class MainActivity : Activity() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
         intent.type = "*/*"
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         startActivityForResult(intent, 100)
     }
 
@@ -1033,13 +1034,19 @@ class MainActivity : Activity() {
     }
 
 
-    private fun startTransferKeepAlive() {
-        try {
+    private fun startTransferKeepAlive(): Boolean {
+        return try {
             val intent = Intent(this, TransferKeepAliveService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
-            else startService(intent)
+            val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+            if (started == null) throw IllegalStateException("لم يتمكن Android من تشغيل خدمة النقل")
+            true
         } catch (e: Exception) {
             setStatus("تعذر تشغيل خدمة النقل في الخلفية: " + (e.message ?: "سبب غير معروف"))
+            false
         }
     }
 
@@ -1059,14 +1066,22 @@ class MainActivity : Activity() {
                 renderQueue()
                 return
             }
-            if (transferQueue.none { it.state == "queued" || it.state == "failed" }) {
-                setStatus("لا توجد ملفات جاهزة للنقل.")
+            if (transferQueue.none { it.state == "queued" }) {
+                val hasFailed = transferQueue.any { it.state == "failed" || it.state == "cancelled" }
+                setStatus(if (hasFailed) "توجد ملفات فاشلة. استخدم «إعادة محاولة الفاشل» لبدء نقلها مجدداً." else "لا توجد ملفات جاهزة للنقل.")
                 return
             }
             queueRunning = true
             queuePaused = false
         }
-        startTransferKeepAlive()
+        if (!startTransferKeepAlive()) {
+            synchronized(queueLock) {
+                queueRunning = false
+                persistQueueLocked()
+            }
+            renderQueue()
+            return
+        }
         Thread {
             try {
                 while (true) {
