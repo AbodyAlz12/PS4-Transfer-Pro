@@ -59,6 +59,9 @@ class LocalPkgHttpServer(
             while (running && !TransferRuntime.cancelRequested) {
                 try {
                     val socket = server.accept()
+                    socket.tcpNoDelay = true
+                    try { socket.sendBufferSize = 8 * 1024 * 1024 } catch (_: Exception) {}
+                    try { socket.receiveBufferSize = 8 * 1024 * 1024 } catch (_: Exception) {}
                     lastActivity = System.currentTimeMillis()
                     activeSockets.add(socket)
                     try {
