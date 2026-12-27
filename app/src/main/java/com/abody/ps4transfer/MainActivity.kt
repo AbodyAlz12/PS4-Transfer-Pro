@@ -4211,7 +4211,7 @@ runOnUiThread {
             persistQueueLocked()
         }
         renderQueue()
-        upload()
+        setStatus("تمت إعادة الملفات الفاشلة إلى قائمة الانتظار. اضغط «بدء النقل» عندما تكون جاهزاً.")
     }
 
     private fun showQueueTools() {
@@ -4951,7 +4951,7 @@ runOnUiThread {
                         try { contentResolver.takePersistableUriPermission(entry.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
                         enqueueFiles(listOf(entry.uri))
                         showPage(0)
-                        upload()
+                        setStatus("تمت إضافة الملف إلى قائمة النقل. اضغط «بدء النقل» لبدء إرساله إلى PS4.")
                     }
                     1 -> {
                         pendingPhoneCopyUri = entry.uri
