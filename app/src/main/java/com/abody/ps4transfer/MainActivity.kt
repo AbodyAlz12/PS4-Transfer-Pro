@@ -2778,6 +2778,8 @@ class MainActivity : Activity() {
             try {
                 sourceFtp.connect()
                 targetFtp.connect()
+                val sourceSizeReply = sourceFtp.send("SIZE " + sourcePath)
+                val totalSize = if (sourceSizeReply.startsWith("213")) sourceSizeReply.substringAfter("213").trim().toLongOrNull() ?: -1L else -1L
                 val exists = targetFtp.send("SIZE " + targetPath)
                 if (exists.startsWith("213")) throw Exception("يوجد ملف بالاسم نفسه في المجلد الهدف. غيّر اسم النسخة.")
                 sourceData = sourceFtp.data()
@@ -2786,9 +2788,9 @@ class MainActivity : Activity() {
                 if (!readReply.startsWith("1")) throw Exception(readReply)
                 val writeReply = targetFtp.send("STOR " + targetPath)
                 if (!writeReply.startsWith("1")) throw Exception(writeReply)
-                val input = sourceData.getInputStream()
-                val output = targetData.getOutputStream()
-                val buffer = ByteArray(256 * 1024)
+                val input = BufferedInputStream(sourceData.getInputStream(), 1024 * 1024)
+                val output = BufferedOutputStream(targetData.getOutputStream(), 1024 * 1024)
+                val buffer = ByteArray(1024 * 1024)
                 var copied = 0L
                 val started = System.currentTimeMillis()
                 var lastUpdate = started
@@ -2800,14 +2802,20 @@ class MainActivity : Activity() {
                     val now = System.currentTimeMillis()
                     if (now - lastUpdate >= 600L) {
                         val speed = if (now > started) copied / 1048576.0 / ((now - started) / 1000.0) else 0.0
+                        val eta = if (totalSize > copied && speed > 0.000001) formatEta(kotlin.math.ceil((totalSize - copied) / (speed * 1048576.0)).toLong()) else tr("جارٍ حساب الوقت...")
                         runOnUiThread {
-                            speedText.text = "نسخ داخل PS4: " + targetName + "\\n" + fmt(copied) + " • " +
-                                String.format(Locale.US, "%.2f MB/s", speed)
+                            progress.max = 1000
+                            progress.progress = if (totalSize > 0L) ((copied.toDouble() / totalSize) * 1000.0).toInt().coerceIn(0, 1000) else 0
+                            speedText.text = "نسخ داخل PS4: " + targetName + "\\n" + fmt(copied) +
+                                (if (totalSize > 0L) " / " + fmt(totalSize) else "") + " • " +
+                                String.format(Locale.US, "%.2f MB/s", speed) + "\\n" + tr("الوقت المتبقي: ") + eta
                         }
                         lastUpdate = now
                     }
                 }
                 output.flush()
+                output.close()
+                input.close()
                 targetData.close(); targetData = null
                 sourceData.close(); sourceData = null
                 val sourceDone = sourceFtp.readReply()

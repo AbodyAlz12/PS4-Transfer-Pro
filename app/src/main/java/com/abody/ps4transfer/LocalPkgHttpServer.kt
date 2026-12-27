@@ -68,7 +68,7 @@ class LocalPkgHttpServer(
                     }
                 } catch (_: SocketTimeoutException) {
                     val now = System.currentTimeMillis()
-                    if ((completedAt > 0L && now - completedAt >= 120000L) ||
+                    if ((completedAt > 0L && now - completedAt >= 10000L) ||
                         now - lastActivity >= TimeUnit.MINUTES.toMillis(10)) break
                 } catch (_: Exception) {
                     if (running) break
