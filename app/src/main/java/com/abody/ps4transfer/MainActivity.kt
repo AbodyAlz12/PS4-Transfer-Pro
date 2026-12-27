@@ -2468,7 +2468,7 @@ class MainActivity : Activity() {
                                     if (now - lastUi >= 400L) {
                                         lastUi = now
                                         val eta = if (total > offset && speedBytes > 1.0) formatEta(kotlin.math.ceil((total - offset) / speedBytes).toLong()) else if (total > 0L && offset >= total) "0 ثانية" else "جارٍ حساب الوقت..."
-                                                                                val percent = if (total > 0L) (offset * 100L / total).toInt().coerceIn(0, 99)
+                                                                                val percent = if (total > 0L) (offset * 100L / total).toInt().coerceIn(0, 99) else 0
                                         updateTransferNotification(name, percent, fmt(offset) + (if (total > 0L) " / " + fmt(total) else ""))
 runOnUiThread {
                                             progress.max = 1000
