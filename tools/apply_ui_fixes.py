@@ -6,7 +6,7 @@ path = Path("app/src/main/java/com/abody/ps4transfer/MainActivity.kt")
 src = path.read_text(encoding="utf-8")
 MARKER = "PS4_TRANSFER_PRO_UI_FIXES_2026_12_27"
 if MARKER in src:
-    bad_marker = "class MainActivity : Activity() {\\n    // " + MARKER
+    bad_marker = "class MainActivity : Activity() {\\\\n    // " + MARKER
     good_marker = "class MainActivity : Activity() {\n    // " + MARKER
     if bad_marker in src:
         src = src.replace(bad_marker, good_marker, 1)
