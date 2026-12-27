@@ -2693,8 +2693,8 @@ class MainActivity : Activity() {
         val task = cancelled
         if (task != null) {
             val percent = if (task.size > 0L) (task.sent * 100L / task.size).toInt().coerceIn(0, 100) else 0
-            if (::progress.isInitialized) { progress.max = 100; progress.progress = percent }
-            if (::speedText.isInitialized) speedText.text = "آخر ملف ملغى: " + task.name + "\\n" + fmt(task.sent) + " / " + fmt(task.size) + " • " + percent + "%"
+            if (::progress.isInitialized) { progress.max = 1000; progress.progress = 0 }
+            if (::speedText.isInitialized) speedText.text = ""
             lastCancelledSummary = "تم إلغاء " + task.name + " • آخر تقدم " + percent + "% • أُزيل من قائمة النقل فقط."
             setStatus(lastCancelledSummary!!)
         } else {
