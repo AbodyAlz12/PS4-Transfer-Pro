@@ -1176,6 +1176,39 @@ class MainActivity : Activity() {
                         connection?.disconnect()
                     }
                 }
+                // OrbisFox is published as a pre-release, so GitHub's /releases/latest endpoint skips it.
+                var preConnection: HttpURLConnection? = null
+                try {
+                    preConnection = (URL("https://api.github.com/repos/Wkrotik/OrbisFox/releases?per_page=10").openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 8000
+                        readTimeout = 10000
+                        setRequestProperty("Accept", "application/vnd.github+json")
+                        setRequestProperty("User-Agent", "PS4-Transfer-Pro")
+                    }
+                    if (preConnection.responseCode in 200..299) {
+                        val releases = preConnection.inputStream.bufferedReader(Charsets.UTF_8).use { JSONArray(it.readText()) }
+                        for (i in 0 until releases.length()) {
+                            val release = releases.optJSONObject(i) ?: continue
+                            val assets = release.optJSONArray("assets") ?: continue
+                            var pkg: JSONObject? = null
+                            for (j in 0 until assets.length()) {
+                                val candidate = assets.optJSONObject(j) ?: continue
+                                if (candidate.optString("name").endsWith(".pkg", true)) { pkg = candidate; break }
+                            }
+                            val asset = pkg ?: continue
+                            val index = current.indexOfFirst { it.id == "orbisfox" }
+                            if (index >= 0) current[index] = current[index].copy(
+                                version = release.optString("tag_name", current[index].version),
+                                size = asset.optLong("size", current[index].size),
+                                url = asset.optString("browser_download_url", current[index].url)
+                            )
+                            break
+                        }
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    preConnection?.disconnect()
+                }
                 savePs4Apps(current)
                 lastCatalogRefreshAt = System.currentTimeMillis()
                 runOnUiThread { if (::ps4AppsBox.isInitialized) renderPs4Apps() }
@@ -1553,7 +1586,6 @@ class MainActivity : Activity() {
             val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 android.app.Notification.Builder(this, channelId)
             } else {
-                @Suppress("DEPRECATION")
                 android.app.Notification.Builder(this)
             }
             builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
