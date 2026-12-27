@@ -1187,7 +1187,7 @@ class MainActivity : Activity() {
             val cover = ImageView(this)
             cover.scaleType = ImageView.ScaleType.CENTER_CROP
             cover.background = rounded(cardColor, 10f)
-            cover.setImageDrawable(android.graphics.drawable.ColorDrawable(cardColor))
+            cover.setImageResource(android.R.drawable.ic_menu_gallery)
             val coverParams = LinearLayout.LayoutParams(64, 64)
             coverParams.setMargins(0, 0, 16, 0)
             cover.layoutParams = coverParams
@@ -1457,6 +1457,7 @@ class MainActivity : Activity() {
         if (!gameCoverLoading.add(titleId)) return
         Thread {
             var bitmap: Bitmap? = null
+            // First try the installed game's own icon on the PS4.
             try {
                 ftp { f ->
                     val data = f.data()
@@ -1471,7 +1472,7 @@ class MainActivity : Activity() {
                                 val count = input.read(buffer)
                                 if (count < 0) break
                                 total += count
-                                if (total > 2 * 1024 * 1024) throw Exception("Cover too large")
+                                if (total > 3 * 1024 * 1024) throw Exception("Cover too large")
                                 output.write(buffer, 0, count)
                             }
                             output.toByteArray()
@@ -1480,14 +1481,99 @@ class MainActivity : Activity() {
                     } finally { try { data.close() } catch (_: Exception) {} }
                     f.readReply()
                 }
-            } catch (_: Exception) {
-            } finally { gameCoverLoading.remove(titleId) }
+            } catch (_: Exception) { }
+
+            // PKG files are often not installed yet, so their appmeta icon may not exist.
+            // Fall back to the public PlayStation Store catalog using the package Title ID.
+            if (bitmap == null) bitmap = downloadPlayStationStoreCover(titleId)
+
+            gameCoverLoading.remove(titleId)
             val result = bitmap
-            if (result != null) {
-                gameCoverCache[titleId] = result
-                runOnUiThread { if (!isFinishing) target.setImageBitmap(result) }
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    if (result != null) {
+                        gameCoverCache[titleId] = result
+                        target.setImageBitmap(result)
+                    } else {
+                        target.setImageResource(android.R.drawable.ic_menu_gallery)
+                    }
+                }
             }
         }.start()
+    }
+
+    private fun downloadPlayStationStoreCover(titleId: String): Bitmap? {
+        val normalizedId = titleId.uppercase(Locale.US).removeSuffix("_00") + "_00"
+        val regions = listOf("US/en", "GB/en", "DE/de", "AU/en")
+        for (region in regions) {
+            var jsonConnection: HttpURLConnection? = null
+            try {
+                val endpoint = "https://store.playstation.com/store/api/chihiro/00_09_000/titlecontainer/" +
+                    region + "/999/" + normalizedId
+                jsonConnection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 10000
+                    setRequestProperty("User-Agent", "Mozilla/5.0")
+                    setRequestProperty("Accept", "application/json")
+                }
+                if (jsonConnection.responseCode !in 200..299) continue
+                val jsonText = jsonConnection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val images = JSONObject(jsonText).optJSONArray("images") ?: continue
+                val candidates = mutableListOf<Pair<Int, String>>()
+                for (i in 0 until images.length()) {
+                    val item = images.optJSONObject(i) ?: continue
+                    val imageUrl = item.optString("url")
+                    if (imageUrl.startsWith("https://") &&
+                        (imageUrl.endsWith(".png", true) || imageUrl.endsWith(".jpg", true) || imageUrl.endsWith(".jpeg", true))) {
+                        candidates.add(item.optInt("type", 99) to imageUrl)
+                    }
+                }
+                val ordered = candidates.sortedBy {
+                    when (it.first) {
+                        1 -> 0
+                        10 -> 1
+                        12 -> 2
+                        2 -> 3
+                        13 -> 4
+                        else -> 5
+                    }
+                }
+                for ((_, imageUrl) in ordered) {
+                    var imageConnection: HttpURLConnection? = null
+                    try {
+                        imageConnection = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 8000
+                            readTimeout = 10000
+                            setRequestProperty("User-Agent", "Mozilla/5.0")
+                        }
+                        if (imageConnection.responseCode !in 200..299) continue
+                        val bytes = imageConnection.inputStream.use { input ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(16 * 1024)
+                            var total = 0
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                if (total > 4 * 1024 * 1024) throw Exception("Cover too large")
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        }
+                        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        if (decoded != null) return decoded
+                    } catch (_: Exception) {
+                    } finally {
+                        imageConnection?.disconnect()
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                jsonConnection?.disconnect()
+            }
+        }
+        return null
     }
 
 
