@@ -1768,7 +1768,7 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun postDownloadCompleteNotification(appName: String) {
+    private fun postDownloadCompleteNotification(appName: String, title: String = "اكتمل التنزيل", detail: String = appName + " • Download/PS4 Transfer Pro") {
         try {
             val channelId = "ps4_transfer_completed"
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
@@ -1789,8 +1789,8 @@ class MainActivity : Activity() {
                 android.app.Notification.Builder(this)
             }
             builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentTitle("اكتمل تنزيل التطبيق")
-                .setContentText(appName + " • Download/PS4 Transfer Pro")
+                .setContentTitle(title)
+                .setContentText(detail)
                 .setAutoCancel(true)
                 .setContentIntent(pending)
             manager.notify(4202, builder.build())
@@ -2363,6 +2363,8 @@ class MainActivity : Activity() {
             setStatus("أنه عملية النقل أو التثبيت الحالية أولاً ثم حاول تنزيل الرابط.")
             return
         }
+        TransferRuntime.cancelRequested = false
+        TransferRuntime.paused = false
         if (!startTransferKeepAlive()) {
             if (saveToDownloads) try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) {}
             return
@@ -2602,7 +2604,7 @@ runOnUiThread {
                         runOnUiThread {
                             progress.progress = 1000
                             updateTransferNotification(name, 100, "Package sent to PS4 • verify installation on console")
-                            postDownloadCompleteNotification("تم إرسال " + name + " إلى PS4")
+                            postDownloadCompleteNotification(name, "تم إرسال PKG إلى PS4", name + " • تحقق من شاشة التنزيلات على PS4")
                             setStatus("أرسل PS4 جميع بيانات الملف. تحقق من شاشة التنزيلات على الجهاز لاكتمال التثبيت.")
                         }
                     },
