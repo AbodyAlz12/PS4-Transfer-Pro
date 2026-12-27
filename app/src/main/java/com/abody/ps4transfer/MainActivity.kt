@@ -85,6 +85,13 @@ class MainActivity : Activity() {
     private var fileGridMode = true
     private var pasteButton: Button? = null
     private var fileViewModeButton: Button? = null
+    private var phoneFolderSelectButton: Button? = null
+    @Volatile private var phoneTreeUri: Uri? = null
+    @Volatile private var phoneCurrentDocId: String? = null
+    private val phoneFolderStack = mutableListOf<Pair<String, String>>()
+    @Volatile private var pendingPhoneCopyUri: Uri? = null
+    @Volatile private var pendingPhoneCopyName: String? = null
+    @Volatile private var showingPhoneFiles = false
     private var urlDownloadControls: LinearLayout? = null
     private var urlPauseButton: Button? = null
     @Volatile private var urlDownloadConnection: HttpURLConnection? = null
@@ -100,6 +107,10 @@ class MainActivity : Activity() {
         val id: String, val uri: Uri, val name: String, val size: Long,
         var state: String = "queued", var sent: Long = 0L,
         var error: String = "", var attempts: Int = 0, var sha256: String = ""
+    )
+    private data class PhoneFileEntry(
+        val name: String, val documentId: String, val uri: Uri,
+        val isDirectory: Boolean, val size: Long, val modified: Long, val mimeType: String
     )
     private val transferQueue = mutableListOf<TransferTask>()
     private val queueLock = java.lang.Object()
@@ -221,6 +232,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
         fileGridMode = prefs.getBoolean("file_grid_mode", true)
+        phoneTreeUri = prefs.getString("phone_tree_uri", null)?.let { try { Uri.parse(it) } catch (_: Exception) { null } }
+        phoneCurrentDocId = phoneTreeUri?.let { try { DocumentsContract.getTreeDocumentId(it) } catch (_: Exception) { null } }
         currentPath = if (prefs.getBoolean("remember_path", false)) prefs.getString("last_path", "/") ?: "/" else "/"
         restoreQueue()
         applyTheme(prefs.getString("theme", "night") ?: "night")
@@ -338,44 +351,67 @@ class MainActivity : Activity() {
         // ===== الملفات =====
         val files = page()
         files.addView(text("مدير الملفات", 19f, Color.WHITE, true))
+        val sourceTabs = row()
+        sourceTabs.addView(smallBtn("📱 الهاتف") {
+            showingPhoneFiles = true
+            showPhoneFiles()
+        })
+        sourceTabs.addView(smallBtn("🎮 PS4") {
+            showingPhoneFiles = false
+            showFiles()
+        })
+        files.addView(sourceTabs)
         val pathCard = card()
         pathText = text("📂 " + currentPath, 15f, Color.WHITE, true)
         pathCard.addView(pathText)
         pathCard.addView(text("اضغط على المجلد لفتحه، أو اضغط مطولاً على الملف لعرض خياراته.", 12f, gray, false))
         files.addView(pathCard)
         val r4 = row()
-        r4.addView(smallBtn("🔄 تحديث") { showFiles() })
+        r4.addView(smallBtn("🔄 تحديث") { if (showingPhoneFiles) showPhoneFiles() else showFiles() })
         fileViewModeButton = smallBtn(if (fileGridMode) "☰ قائمة" else "▦ مربعات") {
             fileGridMode = !fileGridMode
             getSharedPreferences("ps4", MODE_PRIVATE).edit().putBoolean("file_grid_mode", fileGridMode).apply()
             fileViewModeButton?.text = tr(if (fileGridMode) "☰ قائمة" else "▦ مربعات")
-            showFiles()
+            if (showingPhoneFiles) showPhoneFiles() else showFiles()
         }
         r4.addView(fileViewModeButton)
         files.addView(r4)
         val r5 = row()
         r5.addView(smallBtn("المجلد الرئيسي") {
-            currentPath = "/"
-            pathText.text = "📂 " + currentPath
-            showFiles()
+            if (showingPhoneFiles) {
+                val tree = phoneTreeUri
+                if (tree != null) {
+                    phoneCurrentDocId = DocumentsContract.getTreeDocumentId(tree)
+                    phoneFolderStack.clear()
+                    showPhoneFiles()
+                } else pickPhoneFolder()
+            } else {
+                currentPath = "/"
+                pathText.text = "📂 " + currentPath
+                showFiles()
+            }
         })
         r5.addView(smallBtn("＋ مجلد جديد") {
-            askName("اسم المجلد الجديد") { makeFolder(it) }
+            askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) }
         })
+        phoneFolderSelectButton = smallBtn("اختيار مجلد الهاتف") { pickPhoneFolder() }.apply {
+            visibility = View.GONE
+        }
+        r5.addView(phoneFolderSelectButton)
         files.addView(r5)
         val r6 = row()
         r6.addView(smallBtn("⌕ بحث") { showFileSearchDialog() })
         r6.addView(smallBtn("↕ ترتيب") { chooseFileSort() })
         files.addView(r6)
         val pasteRow = row()
-        pasteButton = smallBtn("📋 لصق الملف المنسوخ") { pasteRemoteCopy() }.apply {
-            visibility = View.GONE
-        }
+        pasteButton = smallBtn("📋 لصق الملف المنسوخ") {
+            if (showingPhoneFiles) pastePhoneCopy() else pasteRemoteCopy()
+        }.apply { visibility = View.GONE }
         pasteRow.addView(pasteButton)
         files.addView(pasteRow)
         filesBox = LinearLayout(this)
         filesBox.orientation = LinearLayout.VERTICAL
-        filesBox.addView(text("اضغط «تحديث» لعرض محتويات المجلد هنا.", 13f, gray, false))
+        filesBox.addView(text("اختر تبويب الهاتف أو PS4 لعرض الملفات.", 13f, gray, false))
         files.addView(filesBox)
         files.setPadding(20, 14, 20, 88)
         filesBackButton = smallBtn("↑ الرجوع إلى المجلد السابق") { goUp() }
@@ -1269,6 +1305,16 @@ class MainActivity : Activity() {
             val targetUri = data.data!!
             try { contentResolver.takePersistableUriPermission(targetUri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             startUrlDownload(pendingUrlDownload, targetUri, pendingUrlDownloadName)
+        } else if (requestCode == 105 && resultCode == RESULT_OK && data?.data != null) {
+            val treeUri = data.data!!
+            val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            try { contentResolver.takePersistableUriPermission(treeUri, if (flags == 0) Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION else flags) } catch (_: Exception) {}
+            phoneTreeUri = treeUri
+            phoneCurrentDocId = try { DocumentsContract.getTreeDocumentId(treeUri) } catch (_: Exception) { null }
+            phoneFolderStack.clear()
+            getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("phone_tree_uri", treeUri.toString()).apply()
+            showingPhoneFiles = true
+            showPhoneFiles()
         }
     }
 
@@ -1598,7 +1644,7 @@ class MainActivity : Activity() {
             ?: throw Exception("اتصل بشبكة Wi-Fi نفسها المتصل بها جهاز PS4 ثم أعد المحاولة")
     }
 
-    private fun fileCard(icon: String, name: String, sub: String, grid: Boolean = false): LinearLayout {
+    private fun fileCard(icon: String, name: String, sub: String, grid: Boolean = false, localUri: Uri? = null): LinearLayout {
         if (grid) {
             val c = LinearLayout(this)
             c.orientation = LinearLayout.VERTICAL
@@ -1612,7 +1658,8 @@ class MainActivity : Activity() {
                 cover.setImageResource(android.R.drawable.ic_menu_gallery)
                 cover.layoutParams = LinearLayout.LayoutParams(88, 88)
                 c.addView(cover)
-                loadRemoteGameCover(currentPath.trimEnd('/') + "/" + name, name, cover)
+                if (localUri != null) loadLocalGameCover(localUri, name, cover)
+                else loadRemoteGameCover(currentPath.trimEnd('/') + "/" + name, name, cover)
             } else {
                 val iconView = text(icon, 34f, Color.WHITE, false)
                 iconView.gravity = Gravity.CENTER
@@ -1642,7 +1689,8 @@ class MainActivity : Activity() {
             coverParams.setMargins(0, 0, 16, 0)
             cover.layoutParams = coverParams
             r.addView(cover)
-            loadRemoteGameCover(currentPath.trimEnd('/') + "/" + name, name, cover)
+            if (localUri != null) loadLocalGameCover(localUri, name, cover)
+            else loadRemoteGameCover(currentPath.trimEnd('/') + "/" + name, name, cover)
         } else {
             val iconView = text(icon, 30f, Color.WHITE, false)
             iconView.setPadding(0, 0, 24, 0)
@@ -1665,11 +1713,11 @@ class MainActivity : Activity() {
             .setView(query)
             .setPositiveButton("بحث") { _, _ ->
                 searchTerm = query.text.toString().trim()
-                showFiles()
+                if (showingPhoneFiles) showPhoneFiles() else showFiles()
             }
             .setNeutralButton("مسح البحث") { _, _ ->
                 searchTerm = ""
-                showFiles()
+                if (showingPhoneFiles) showPhoneFiles() else showFiles()
             }
             .setNegativeButton("إلغاء", null)
             .show()
@@ -2608,6 +2656,16 @@ class MainActivity : Activity() {
     }
 
     private fun goUp() {
+        if (showingPhoneFiles) {
+            if (phoneFolderStack.isEmpty()) {
+                setStatus("أنت في المجلد الرئيسي للهاتف.")
+                return
+            }
+            val parent = phoneFolderStack.removeAt(phoneFolderStack.lastIndex)
+            phoneCurrentDocId = parent.first
+            showPhoneFiles()
+            return
+        }
         val p = currentPath.trimEnd('/')
         val idx = p.lastIndexOf('/')
         currentPath = if (idx <= 0) "/" else p.substring(0, idx)
@@ -2625,11 +2683,19 @@ class MainActivity : Activity() {
             .setSingleChoiceItems(labels, modes.indexOf(sortMode).coerceAtLeast(0)) { dialog, which ->
                 sortMode = modes[which]
                 dialog.dismiss()
-                showFiles()
+                if (showingPhoneFiles) showPhoneFiles() else showFiles()
             }.setNegativeButton(tr("إلغاء"), null).show()
     }
 
     private fun showFiles() {
+        if (showingPhoneFiles) {
+            showPhoneFiles()
+            return
+        }
+        runOnUiThread {
+            phoneFolderSelectButton?.visibility = View.GONE
+            pasteButton?.visibility = if (pendingRemoteCopyPath != null) View.VISIBLE else View.GONE
+        }
         saveAll()
         if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("remember_path", false))
             getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("last_path", currentPath).apply()
@@ -2746,6 +2812,300 @@ class MainActivity : Activity() {
                     setStatus("تم جلب " + sorted.size + " عنصر")
                 }
             } catch (e: Exception) { setStatus("فشل جلب القائمة: " + e.message) }
+        }.start()
+    }
+
+    private fun pickPhoneFolder() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+        }
+        startActivityForResult(intent, 105)
+    }
+
+    private fun phoneParentUri(): Uri {
+        val tree = phoneTreeUri ?: throw Exception("اختر مجلداً من الهاتف أولاً.")
+        val id = phoneCurrentDocId ?: DocumentsContract.getTreeDocumentId(tree)
+        return DocumentsContract.buildDocumentUriUsingTree(tree, id)
+    }
+
+    private fun makePhoneFolder(name: String) {
+        Thread {
+            try {
+                DocumentsContract.createDocument(
+                    contentResolver, phoneParentUri(), DocumentsContract.Document.MIME_TYPE_DIR, name
+                ) ?: throw Exception("تعذر إنشاء المجلد في موقع التخزين المختار.")
+                setStatus("تم إنشاء المجلد: " + name)
+                showPhoneFiles()
+            } catch (e: Exception) {
+                setStatus("فشل إنشاء المجلد: " + (e.message ?: "تحقق من صلاحية المجلد."))
+            }
+        }.start()
+    }
+
+    private fun showPhoneFiles() {
+        showingPhoneFiles = true
+        val tree = phoneTreeUri
+        val currentId = if (tree != null) phoneCurrentDocId ?: try { DocumentsContract.getTreeDocumentId(tree) } catch (_: Exception) { "" } else ""
+        val pathSegments = phoneFolderStack.map { it.second }
+        runOnUiThread {
+            phoneFolderSelectButton?.visibility = View.VISIBLE
+            pasteButton?.visibility = if (pendingPhoneCopyUri != null) View.VISIBLE else View.GONE
+            pathText.text = if (pathSegments.isEmpty()) "📱 الهاتف" else "📱 الهاتف / " + pathSegments.joinToString(" / ")
+        }
+        if (tree == null) {
+            runOnUiThread {
+                filesBox.removeAllViews()
+                filesBox.addView(text("اختر مجلد الهاتف لعرض ملفاته ومجلداته هنا.", 14f, gray, false))
+            }
+            setStatus("اختر مجلداً من الهاتف للبدء.")
+            return
+        }
+        if (currentId.isBlank()) {
+            setStatus("تعذر قراءة مسار مجلد الهاتف. اختر المجلد مرة أخرى.")
+            return
+        }
+        phoneCurrentDocId = currentId
+        setStatus("جارٍ قراءة ملفات الهاتف...")
+        Thread {
+            try {
+                val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, currentId)
+                val projection = arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    DocumentsContract.Document.COLUMN_SIZE,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                )
+                val entries = mutableListOf<PhoneFileEntry>()
+                val showHidden = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("show_hidden_files", true)
+                val cursor = contentResolver.query(childrenUri, projection, null, null, null)
+                    ?: throw Exception("تعذر قراءة محتويات المجلد المحدد.")
+                cursor.use { c ->
+                    val idCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    val sizeCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                    val dateCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    if (idCol < 0 || nameCol < 0) throw Exception("مزود الملفات لا يعرض أسماء الملفات بشكل صحيح.")
+                    while (c.moveToNext()) {
+                        val id = c.getString(idCol) ?: continue
+                        val name = c.getString(nameCol) ?: continue
+                        if (!showHidden && name.startsWith(".")) continue
+                        val mime = if (mimeCol >= 0 && !c.isNull(mimeCol)) c.getString(mimeCol) ?: "application/octet-stream" else "application/octet-stream"
+                        val isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR
+                        val size = if (!isDir && sizeCol >= 0 && !c.isNull(sizeCol)) c.getLong(sizeCol).coerceAtLeast(0L) else 0L
+                        val modified = if (dateCol >= 0 && !c.isNull(dateCol)) c.getLong(dateCol) else 0L
+                        val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                        entries.add(PhoneFileEntry(name, id, uri, isDir, size, modified, mime))
+                    }
+                }
+                val filtered = entries.filter { it.name.contains(searchTerm, ignoreCase = true) }
+                val sorted = filtered.sortedWith(Comparator { a, b ->
+                    if (a.isDirectory != b.isDirectory) return@Comparator if (a.isDirectory) -1 else 1
+                    when (sortMode) {
+                        "name_desc" -> b.name.compareTo(a.name, ignoreCase = true)
+                        "size_desc" -> b.size.compareTo(a.size)
+                        "size_asc" -> a.size.compareTo(b.size)
+                        "date_desc" -> b.modified.compareTo(a.modified)
+                        "date_asc" -> a.modified.compareTo(b.modified)
+                        else -> a.name.compareTo(b.name, ignoreCase = true)
+                    }
+                })
+                runOnUiThread {
+                    filesBox.removeAllViews()
+                    var gridRow: LinearLayout? = null
+                    var gridCount = 0
+                    if (sorted.isEmpty()) filesBox.addView(text(if (searchTerm.isBlank()) "المجلد فارغ" else "لا توجد نتائج للبحث", 14f, gray, false))
+                    for (entry in sorted) {
+                        val icon = when {
+                            entry.isDirectory -> "📁"
+                            entry.name.lowercase().endsWith(".pkg") -> "🎮"
+                            entry.mimeType.startsWith("image/") -> "🖼"
+                            else -> "📄"
+                        }
+                        val dateLabel = if (entry.modified > 0L) java.text.SimpleDateFormat("yyyy/MM/dd", Locale.US).format(java.util.Date(entry.modified)) else "التاريخ غير متاح"
+                        val detail = if (entry.isDirectory) "مجلد • اضغط لفتحه" else fmt(entry.size) + " • " + dateLabel
+                        val file = fileCard(icon, entry.name, detail, fileGridMode, entry.uri)
+                        file.setOnClickListener {
+                            if (entry.isDirectory) {
+                                phoneFolderStack.add(currentId to entry.name)
+                                phoneCurrentDocId = entry.documentId
+                                showPhoneFiles()
+                            } else showPhoneFileActions(entry)
+                        }
+                        file.setOnLongClickListener {
+                            showPhoneFileActions(entry)
+                            true
+                        }
+                        if (fileGridMode) {
+                            if (gridRow == null || gridCount >= 2) {
+                                gridRow = row().apply {
+                                    gravity = Gravity.TOP
+                                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                                }
+                                filesBox.addView(gridRow)
+                                gridCount = 0
+                            }
+                            val params = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                            params.setMargins(5, 5, 5, 5)
+                            file.layoutParams = params
+                            gridRow?.addView(file)
+                            gridCount++
+                        } else filesBox.addView(file)
+                    }
+                }
+                setStatus("تم جلب " + sorted.size + " عنصر من الهاتف.")
+            } catch (e: Exception) {
+                setStatus("فشل قراءة ملفات الهاتف: " + (e.message ?: "تحقق من صلاحية المجلد."))
+            }
+        }.start()
+    }
+
+    private fun showPhoneFileActions(entry: PhoneFileEntry) {
+        val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+        val actions = when {
+            entry.isDirectory -> if (english) arrayOf("Open folder", "Rename", "Delete") else arrayOf("فتح المجلد", "إعادة تسمية", "حذف")
+            else -> if (english) arrayOf("Send to PS4", "Copy in phone", "Calculate MD5", "Rename", "Delete")
+                else arrayOf("إرسال إلى PS4", "نسخ داخل الهاتف", "حساب MD5", "إعادة تسمية", "حذف")
+        }
+        AlertDialog.Builder(this).setTitle(entry.name)
+            .setMessage((if (english) "Size: " else "الحجم: ") + fmt(entry.size) +
+                (if (entry.modified > 0L) "\n" + (if (english) "Modified: " else "التاريخ: ") + java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(java.util.Date(entry.modified)) else ""))
+            .setItems(actions) { _, which ->
+                if (entry.isDirectory) {
+                    when (which) {
+                        0 -> {
+                            phoneFolderStack.add((phoneCurrentDocId ?: DocumentsContract.getTreeDocumentId(phoneTreeUri!!)) to entry.name)
+                            phoneCurrentDocId = entry.documentId
+                            showPhoneFiles()
+                        }
+                        1 -> askName("الاسم الجديد") { renamePhoneFile(entry, it) }
+                        2 -> requestDeletePhoneFile(entry)
+                    }
+                } else {
+                    when (which) {
+                        0 -> {
+                            try { contentResolver.takePersistableUriPermission(entry.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+                            enqueueFiles(listOf(entry.uri))
+                            showPage(0)
+                            upload()
+                        }
+                        1 -> {
+                            pendingPhoneCopyUri = entry.uri
+                            pendingPhoneCopyName = entry.name
+                            pasteButton?.visibility = View.VISIBLE
+                            setStatus("تم نسخ الملف إلى حافظة الهاتف. انتقل إلى المجلد المطلوب ثم اضغط لصق.")
+                        }
+                        2 -> calculatePhoneMd5(entry)
+                        3 -> askName("الاسم الجديد") { renamePhoneFile(entry, it) }
+                        4 -> requestDeletePhoneFile(entry)
+                    }
+                }
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun pastePhoneCopy() {
+        val source = pendingPhoneCopyUri
+        val name = pendingPhoneCopyName
+        if (source == null || name.isNullOrBlank()) {
+            setStatus("لا يوجد ملف منسوخ داخل الهاتف.")
+            return
+        }
+        Thread {
+            var target: Uri? = null
+            try {
+                val mime = contentResolver.getType(source) ?: "application/octet-stream"
+                val targetName = (if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Copy of " else "نسخة من ") + name
+                val created = DocumentsContract.createDocument(contentResolver, phoneParentUri(), mime, targetName)
+                    ?: throw Exception("تعذر إنشاء النسخة في المجلد الحالي.")
+                target = created
+                val input = contentResolver.openInputStream(source) ?: throw Exception("تعذر قراءة الملف الأصلي.")
+                val output = contentResolver.openOutputStream(created, "wt") ?: throw Exception("تعذر الكتابة إلى النسخة الجديدة.")
+                var copied = 0L
+                input.use { sourceStream ->
+                    output.use { targetStream ->
+                        val buffer = ByteArray(1024 * 1024)
+                        while (true) {
+                            val count = sourceStream.read(buffer)
+                            if (count < 0) break
+                            targetStream.write(buffer, 0, count)
+                            copied += count
+                        }
+                        targetStream.flush()
+                    }
+                }
+                pendingPhoneCopyUri = null
+                pendingPhoneCopyName = null
+                runOnUiThread { pasteButton?.visibility = View.GONE }
+                recordTransfer("نسخ داخل الهاتف", name)
+                setStatus("تم نسخ الملف داخل الهاتف • " + fmt(copied))
+                showPhoneFiles()
+            } catch (e: Exception) {
+                if (target != null) try { DocumentsContract.deleteDocument(contentResolver, target!!) } catch (_: Exception) {}
+                setStatus("فشل نسخ الملف داخل الهاتف: " + (e.message ?: "خطأ غير معروف"))
+            }
+        }.start()
+    }
+
+    private fun renamePhoneFile(entry: PhoneFileEntry, newName: String) {
+        if (newName.isBlank() || newName.contains("/") || newName.contains("\\")) {
+            setStatus("اسم الملف غير صالح.")
+            return
+        }
+        Thread {
+            try {
+                DocumentsContract.renameDocument(contentResolver, entry.uri, newName)
+                    ?: throw Exception("مزود الملفات لم يقبل إعادة التسمية.")
+                setStatus("تمت إعادة تسمية الملف.")
+                showPhoneFiles()
+            } catch (e: Exception) {
+                setStatus("فشلت إعادة التسمية: " + (e.message ?: "خطأ غير معروف"))
+            }
+        }.start()
+    }
+
+    private fun requestDeletePhoneFile(entry: PhoneFileEntry) {
+        if (!getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("confirm_delete", true)) {
+            deletePhoneFile(entry)
+            return
+        }
+        AlertDialog.Builder(this).setTitle("تأكيد الحذف")
+            .setMessage("هل تريد حذف «" + entry.name + "» من الهاتف؟")
+            .setPositiveButton("حذف") { _, _ -> deletePhoneFile(entry) }
+            .setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun deletePhoneFile(entry: PhoneFileEntry) {
+        Thread {
+            try {
+                if (!DocumentsContract.deleteDocument(contentResolver, entry.uri)) throw Exception("تعذر حذف العنصر.")
+                setStatus("تم حذف " + entry.name + " من الهاتف.")
+                showPhoneFiles()
+            } catch (e: Exception) {
+                setStatus("فشل حذف العنصر: " + (e.message ?: "تحقق من صلاحية المجلد."))
+            }
+        }.start()
+    }
+
+    private fun calculatePhoneMd5(entry: PhoneFileEntry) {
+        Thread {
+            try {
+                val digest = MessageDigest.getInstance("MD5")
+                val input = contentResolver.openInputStream(entry.uri) ?: throw Exception("تعذر قراءة الملف.")
+                input.use { stream ->
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                }
+                val md5 = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                setStatus("MD5 • " + entry.name + " • " + md5)
+            } catch (e: Exception) {
+                setStatus("تعذر حساب MD5: " + (e.message ?: "خطأ غير معروف"))
+            }
         }.start()
     }
 
