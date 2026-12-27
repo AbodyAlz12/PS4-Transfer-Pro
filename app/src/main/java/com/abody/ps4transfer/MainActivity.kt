@@ -2255,7 +2255,7 @@ class MainActivity : Activity() {
             if (ps4AppsBox.childCount == 0) renderPs4Apps()
             refreshPs4AppCatalog()
         }
-        if (!getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("rating_prompted", false) && navigationCount >= 8 && System.currentTimeMillis() - sessionStartedAt >= 120000L) {
+        if (!getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("rating_prompt_shown", false) && navigationCount >= 8 && System.currentTimeMillis() - sessionStartedAt >= 120000L) {
             window.decorView.postDelayed({ if (!isFinishing) showRatingDialog() }, 700L)
         }
     }
@@ -2282,6 +2282,7 @@ class MainActivity : Activity() {
     }
     private fun showRatingDialog() {
         if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("rating_prompted", false)) return
+        getSharedPreferences("ps4", MODE_PRIVATE).edit().putBoolean("rating_prompt_shown", true).apply()
         val stars = arrayOf("⭐", "⭐⭐", "⭐⭐⭐", "⭐⭐⭐⭐", "⭐⭐⭐⭐⭐")
         AlertDialog.Builder(this).setTitle("ما تقييمك للتطبيق؟").setMessage("اختر تقييماً من نجمة إلى خمس نجوم. يمكنك إرسال التقييم للمطور بعد الاختيار.")
             .setItems(stars) { _, which ->
@@ -3205,7 +3206,7 @@ runOnUiThread {
                 1 -> {
                     pendingRemoteCopyPath = path
                     pendingRemoteCopyName = name
-                    runOnUiThread { pasteButton?.visibility = View.VISIBLE }
+                    runOnUiThread { pasteButton?.visibility = View.VISIBLE; updateFloatingPasteButton() }
                     setStatus("تم نسخ الملف إلى الحافظة. اضغط زر لصق الظاهر أعلى الملفات.")
                 }
                 2 -> askName("الاسم الجديد") { newName -> renameRemote(name, newName) }
@@ -4625,7 +4626,7 @@ runOnUiThread {
                     dst.flush()
                 } }
                 pendingPhoneCopyUri = null; pendingPhoneCopyName = null
-                runOnUiThread { pasteButton?.visibility = if (pendingRemoteCopyPath != null) View.VISIBLE else View.GONE }
+                runOnUiThread { pasteButton?.visibility = if (pendingRemoteCopyPath != null) View.VISIBLE else View.GONE; updateFloatingPasteButton() }
                 recordTransfer("نسخ داخل الهاتف", name)
                 setStatus("تم نسخ الملف داخل الهاتف • " + fmt(copied))
                 showPhoneFiles()
@@ -4832,6 +4833,7 @@ runOnUiThread {
                 }
                 pendingPhoneCopyUri = null
                 pendingPhoneCopyName = null
+                runOnUiThread { updateFloatingPasteButton() }
                 recordTransfer("نقل من الهاتف إلى PS4", originalName)
                 remoteDirectoryCache.remove(currentPath)
                 updateTransferNotification(originalName, 100, "Transfer complete • " + fmt(copied))
