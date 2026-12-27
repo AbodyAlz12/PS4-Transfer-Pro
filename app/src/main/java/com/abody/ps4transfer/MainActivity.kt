@@ -139,6 +139,7 @@ class MainActivity : Activity() {
     @Volatile private var urlDownloadPaused = false
     @Volatile private var urlDownloadCancelled = false
     @Volatile private var urlDownloadRunning = false
+    @Volatile private var activeLibraryDownloadInput: InputStream? = null
     @Volatile private var pendingUrlDownload = ""
     @Volatile private var pendingUrlStart = false
     @Volatile private var pendingDirectInstallUri: Uri? = null
@@ -2439,8 +2440,17 @@ class MainActivity : Activity() {
         TransferRuntime.cancelRequested = false
         TransferRuntime.paused = false
         queuePaused = false
+        urlDownloadPaused = false
+        urlDownloadCancelled = false
+        urlDownloadRunning = true
+        urlDownloadControls?.visibility = View.VISIBLE
+        urlPauseButton?.text = tr("إيقاف مؤقت")
         setStatus("جارٍ تنزيل " + entry.name + " إلى مجلد Download...")
-        if (!startTransferKeepAlive()) return
+        if (!startTransferKeepAlive()) {
+            urlDownloadRunning = false
+            urlDownloadControls?.visibility = View.GONE
+            return
+        }
         Thread {
             var connection: HttpURLConnection? = null
             var target: Uri? = null
@@ -2468,6 +2478,7 @@ class MainActivity : Activity() {
                     if (connection!!.responseCode !in 200..299) throw Exception("HTTP " + connection!!.responseCode)
                     connection!!.inputStream
                 }
+                activeLibraryDownloadInput = source
                 val total = connection?.getHeaderFieldLong("Content-Length", entry.size) ?: entry.size
                 updateTransferNotification(safeName, 0, "Starting download")
                 var copied = 0L
@@ -2478,11 +2489,13 @@ class MainActivity : Activity() {
                         val buffer = ByteArray(128 * 1024)
                         var lastUi = 0L
                         while (true) {
-                            while (TransferRuntime.paused && !TransferRuntime.cancelRequested) Thread.sleep(250L)
-                            if (TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل التطبيق.")
+                            while ((urlDownloadPaused || TransferRuntime.paused) && !urlDownloadCancelled && !TransferRuntime.cancelRequested) {
+                                synchronized(urlDownloadLock) { urlDownloadLock.wait(300L) }
+                            }
+                            if (urlDownloadCancelled || TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل التطبيق.")
                             val count = input.read(buffer)
                             if (count < 0) break
-                            if (TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل التطبيق.")
+                            if (urlDownloadCancelled || TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل التطبيق.")
                             out.write(buffer, 0, count)
                             copied += count
                             val now = System.currentTimeMillis()
@@ -2508,14 +2521,28 @@ class MainActivity : Activity() {
                 setStatus("اكتمل تنزيل " + entry.name + " داخل Download/PS4 Transfer Pro.")
             } catch (e: Exception) {
                 target?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) {} }
-                setStatus("فشل تنزيل " + entry.name + ": " + (e.message ?: "خطأ غير معروف"))
+                if (urlDownloadCancelled || TransferRuntime.cancelRequested || e is InterruptedException) {
+                    setStatus("تم إلغاء تنزيل " + entry.name + " وحذف الملف الجزئي.")
+                } else {
+                    setStatus("فشل تنزيل " + entry.name + ": " + (e.message ?: "خطأ غير معروف"))
+                }
             } finally {
+                activeLibraryDownloadInput = null
                 connection?.disconnect()
-                if (serviceStarted) stopTransferKeepAlive()
+                urlDownloadRunning = false
+                urlDownloadPaused = false
+                val cancelled = urlDownloadCancelled || TransferRuntime.cancelRequested
+                urlDownloadCancelled = cancelled
+                TransferRuntime.cancelRequested = false
+                TransferRuntime.paused = false
+                synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
                 runOnUiThread {
+                    urlDownloadControls?.visibility = View.GONE
+                    urlPauseButton?.text = tr("إيقاف مؤقت")
                     if (::speedText.isInitialized) speedText.text = ""
                     if (::progress.isInitialized) progress.progress = 0
                 }
+                if (serviceStarted) stopTransferKeepAlive()
             }
         }.start()
     }
@@ -3327,14 +3354,15 @@ runOnUiThread {
     private fun toggleUrlDownloadPause() {
         if (!urlDownloadRunning) return
         urlDownloadPaused = !urlDownloadPaused
+        TransferRuntime.paused = urlDownloadPaused
         if (urlDownloadPaused) {
             urlDownloadConnection?.disconnect()
             urlPauseButton?.text = tr("استئناف النقل")
-            setStatus("تم إيقاف تنزيل الرابط مؤقتاً.")
+            setStatus("تم إيقاف التنزيل مؤقتاً.")
         } else {
             urlPauseButton?.text = tr("إيقاف مؤقت")
             synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
-            setStatus("جارٍ استئناف تنزيل الرابط...")
+            setStatus("جارٍ استئناف التنزيل...")
         }
     }
 
@@ -3342,9 +3370,11 @@ runOnUiThread {
         if (!urlDownloadRunning) return
         urlDownloadCancelled = true
         urlDownloadPaused = false
+        TransferRuntime.cancelRequested = true
         urlDownloadConnection?.disconnect()
+        try { activeLibraryDownloadInput?.close() } catch (_: Exception) {}
         synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
-        setStatus("جارٍ إلغاء تنزيل الرابط...")
+        setStatus("جارٍ إلغاء التنزيل...")
     }
 
     private fun openPkgInputStream(uri: Uri): InputStream {
