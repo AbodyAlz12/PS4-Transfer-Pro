@@ -546,7 +546,7 @@ class MainActivity : Activity() {
             contentDescription = tr("لصق الملف المنسوخ في PS4"); visibility = View.GONE
             setOnClickListener { if (!showingPhoneFiles && pendingPhoneCopyUri != null) transferPhoneCopyToPs4() else if (!showingPhoneFiles && pendingRemoteCopyPath != null) pasteRemoteCopy() }
         }
-        filesFloatingPasteButton.apply {
+        filesFloatingPasteButton?.apply {
             text = "📋"; textSize = 24f; background = rounded(Color.parseColor("#252A32"), 28f)
             elevation = 4f; layoutParams = LinearLayout.LayoutParams(52, 52)
         }
