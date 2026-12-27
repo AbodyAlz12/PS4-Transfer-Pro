@@ -2327,19 +2327,46 @@ class MainActivity : Activity() {
                 pendingUrlDownloadName = try {
                     java.net.URLDecoder.decode(parsed.path.substringAfterLast('/').ifBlank { "download.bin" }, "UTF-8")
                 } catch (_: Exception) { "download.bin" }
-                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
-                    putExtra(Intent.EXTRA_TITLE, pendingUrlDownloadName)
-                }
-                startActivityForResult(intent, 103)
+                startUrlDownloadToDownloads(value, pendingUrlDownloadName)
             }
             .setNegativeButton("إلغاء", null))
     }
 
-    private fun startUrlDownload(url: String, targetUri: Uri, name: String) {
-        if (urlDownloadRunning) {
-            setStatus("يوجد تنزيل من رابط قيد التنفيذ بالفعل.")
+    private fun startUrlDownloadToDownloads(url: String, name: String) {
+        if (Build.VERSION.SDK_INT < 29) {
+            pendingUrlDownload = url
+            pendingUrlDownloadName = name
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_TITLE, name)
+            }
+            startActivityForResult(intent, 103)
+            return
+        }
+        val safeName = name.map { if (it in "/\\:*?\"<>|") '_' else it }.joinToString("").ifBlank { "download.bin" }
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+            put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+            put(MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/PS4 Transfer Pro")
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val target = try { contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) } catch (_: Exception) { null }
+        if (target == null) {
+            setStatus("تعذر إنشاء الملف داخل Download/PS4 Transfer Pro.")
+            return
+        }
+        startUrlDownload(url, target, safeName, true)
+    }
+
+    private fun startUrlDownload(url: String, targetUri: Uri, name: String, saveToDownloads: Boolean = false) {
+        if (urlDownloadRunning || queueRunning || directInstallServer != null) {
+            if (saveToDownloads) try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) {}
+            setStatus("أنه عملية النقل أو التثبيت الحالية أولاً ثم حاول تنزيل الرابط.")
+            return
+        }
+        if (!startTransferKeepAlive()) {
+            if (saveToDownloads) try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) {}
             return
         }
         urlDownloadPaused = false
@@ -2471,11 +2498,16 @@ class MainActivity : Activity() {
                     }
                     setStatus("تم إلغاء تنزيل الرابط وحذف الملف الجزئي إن سمح مزود الملفات بذلك.")
                 } else if (completed) {
+                    if (saveToDownloads) contentResolver.update(targetUri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                    updateTransferNotification(name, 100, "Download complete")
+                    postDownloadCompleteNotification(name)
                     recordTransfer("تنزيل من رابط", name)
-                    setStatus("اكتمل تنزيل " + name + " بنجاح • " + fmt(offset))
+                    setStatus("اكتمل تنزيل " + name + " بنجاح • " + fmt(offset) +
+                        (if (saveToDownloads) " • Download/PS4 Transfer Pro" else ""))
                 }
             } catch (e: Exception) {
                 failure = e.message ?: "خطأ غير معروف"
+                if (saveToDownloads) try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) {}
                 setStatus("فشل تنزيل الرابط: " + failure)
             } finally {
                 urlDownloadConnection = null
@@ -2495,6 +2527,7 @@ class MainActivity : Activity() {
                     }
                 }
                 synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
+                stopTransferKeepAlive()
             }
         }.start()
     }
