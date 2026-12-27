@@ -1683,7 +1683,7 @@ class MainActivity : Activity() {
                 cover.setImageResource(android.R.drawable.ic_menu_gallery)
                 cover.layoutParams = LinearLayout.LayoutParams(88, 88)
                 c.addView(cover)
-                if (localUri != null) loadLocalGameCover(localUri, name, cover)
+                if (localUri != null) loadLocalGameCover(localUri, cover)
                 else loadRemoteGameCover(currentPath.trimEnd('/') + "/" + name, name, cover)
             } else {
                 val iconView = text(icon, 34f, Color.WHITE, false)
@@ -1714,7 +1714,7 @@ class MainActivity : Activity() {
             coverParams.setMargins(0, 0, 16, 0)
             cover.layoutParams = coverParams
             r.addView(cover)
-            if (localUri != null) loadLocalGameCover(localUri, name, cover)
+            if (localUri != null) loadLocalGameCover(localUri, cover)
             else loadRemoteGameCover(currentPath.trimEnd('/') + "/" + name, name, cover)
         } else {
             val iconView = text(icon, 30f, Color.WHITE, false)
