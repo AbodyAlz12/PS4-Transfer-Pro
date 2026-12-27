@@ -1752,7 +1752,7 @@ class MainActivity : Activity() {
     }
 
     private fun showUrlDownloadDialog() {
-        val urlInput = EditText(this).apply {
+        val urlInput = input("").apply {
             hint = "https://example.com/file.pkg"
             setSingleLine(true)
         }
