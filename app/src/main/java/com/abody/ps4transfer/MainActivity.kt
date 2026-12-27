@@ -2026,7 +2026,7 @@ class MainActivity : Activity() {
 
     private fun downloadPlayStationStoreCover(titleId: String): Bitmap? {
         val normalizedId = titleId.uppercase(Locale.US).removeSuffix("_00") + "_00"
-        val regions = listOf("US/en", "GB/en", "DE/de", "AU/en")
+        val regions = listOf("US/en", "GB/en", "DE/de", "AU/en", "FR/fr", "ES/es", "IT/it", "JP/ja", "CA/en", "BR/pt")
         for (region in regions) {
             var jsonConnection: HttpURLConnection? = null
             try {
@@ -2046,8 +2046,9 @@ class MainActivity : Activity() {
                 for (i in 0 until images.length()) {
                     val item = images.optJSONObject(i) ?: continue
                     val imageUrl = item.optString("url")
-                    if (imageUrl.startsWith("https://") &&
-                        (imageUrl.endsWith(".png", true) || imageUrl.endsWith(".jpg", true) || imageUrl.endsWith(".jpeg", true))) {
+                    // Store CDN image URLs may include query strings or omit a file extension.
+                    // Try secure image entries and let BitmapFactory validate the actual bytes.
+                    if (imageUrl.startsWith("https://")) {
                         candidates.add(item.optInt("type", 99) to imageUrl)
                     }
                 }
