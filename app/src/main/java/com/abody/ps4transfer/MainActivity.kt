@@ -2872,9 +2872,14 @@ class MainActivity : Activity() {
     private fun showPhoneFiles() {
         showingPhoneFiles = true
         val tree = phoneTreeUri
-        val currentId = if (tree != null) phoneCurrentDocId ?: try { DocumentsContract.getTreeDocumentId(tree) } catch (_: Exception) { "" } else ""
+        val currentId = if (tree == null) "" else {
+            phoneCurrentDocId ?: try { DocumentsContract.getTreeDocumentId(tree) } catch (_: Exception) { "" }
+        }
         val pathSegments = phoneFolderStack.map { it.second }
-        val rootName = if (tree != null) try { DocumentsContract.getTreeDocumentId(tree).substringAfter(':').substringBefore('/').ifBlank { "الهاتف" } } catch (_: Exception) { "الهاتف" } else "الهاتف"
+        val rootName = if (tree == null) "الهاتف" else {
+            try { DocumentsContract.getTreeDocumentId(tree).substringAfter(':').substringBefore('/').ifBlank { "الهاتف" } }
+            catch (_: Exception) { "الهاتف" }
+        }
         runOnUiThread {
             phoneFolderSelectButton?.visibility = View.VISIBLE
             pasteButton?.visibility = if (pendingPhoneCopyUri != null) View.VISIBLE else View.GONE
