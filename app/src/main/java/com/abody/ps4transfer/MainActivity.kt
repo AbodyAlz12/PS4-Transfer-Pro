@@ -4206,7 +4206,6 @@ runOnUiThread {
                                 }
                             }
                         } finally { try { data.close() } catch (_: Exception) {} }
-                        try { f.readReply() } catch (_: Exception) {}
                     }
                 }
             } catch (_: Exception) {}
