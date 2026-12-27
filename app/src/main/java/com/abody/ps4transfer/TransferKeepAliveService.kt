@@ -10,6 +10,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.net.wifi.WifiManager
 
 object TransferRuntime {
     @Volatile var paused: Boolean = false
@@ -21,6 +22,7 @@ object TransferRuntime {
 
 class TransferKeepAliveService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
     private lateinit var manager: NotificationManager
 
     override fun onCreate() {
@@ -40,6 +42,14 @@ class TransferKeepAliveService : Service() {
             setReferenceCounted(false)
             acquire(6L * 60L * 60L * 1000L)
         }
+        try {
+            val wifiManager = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
+            @Suppress("DEPRECATION")
+            wifiLock = wifiManager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "$packageName:TransferWifi").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (_: Exception) {}
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -136,7 +146,9 @@ class TransferKeepAliveService : Service() {
 
     override fun onDestroy() {
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) {}
+        try { if (wifiLock?.isHeld == true) wifiLock?.release() } catch (_: Exception) {}
         wakeLock = null
+        wifiLock = null
         TransferRuntime.paused = false
         super.onDestroy()
     }
