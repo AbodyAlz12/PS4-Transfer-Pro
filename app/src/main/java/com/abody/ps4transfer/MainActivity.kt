@@ -583,7 +583,11 @@ class MainActivity : Activity() {
             minHeight = 50
             layoutParams = LinearLayout.LayoutParams(96, 50).apply { setMargins(4, 0, 4, 0) }
         }
-        pathCard.addView(filesFloatingBackButton, 0)
+        // Keep the back control pinned above the file list while the ScrollView moves.
+        frame.addView(filesFloatingBackButton, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, 50, Gravity.BOTTOM or Gravity.END
+        ).apply { setMargins(0, 0, 18, 18) })
+        filesFloatingBackButton.bringToFront()
         filesFloatingPasteButton = Button(this).apply {
             text = "📋"; textSize = 19f; isAllCaps = false; setTextColor(Color.WHITE)
             background = rounded(Color.parseColor("#252A32"), 24f); elevation = 9f
