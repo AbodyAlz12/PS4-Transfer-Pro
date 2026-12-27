@@ -1905,8 +1905,12 @@ class MainActivity : Activity() {
                 val itemCard = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     background = rounded(cardColor, if (ps4AppsGridMode) 13f else 18f)
+                    clipChildren = false
+                    clipToPadding = false
                     setPadding(if (ps4AppsGridMode) 7 else 14, if (ps4AppsGridMode) 7 else 12, if (ps4AppsGridMode) 7 else 14, if (ps4AppsGridMode) 7 else 12)
                     val line = row().apply {
+                        clipChildren = false
+                        clipToPadding = false
                         gravity = Gravity.CENTER
                         orientation = if (ps4AppsGridMode) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
                     }
@@ -2019,16 +2023,25 @@ class MainActivity : Activity() {
                     }
                     line.addView(info)
                     val sourceOnly = isPs4AppSourceOnly(entry)
-                    line.addView(TextView(this@MainActivity).apply {
-                        text = "تثبيت"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
-                        setTextColor(Color.WHITE); gravity = Gravity.CENTER
-                        background = rounded(if (sourceOnly) blue else green, 11f)
-                        setPadding(if (ps4AppsGridMode) 8 else 15, if (ps4AppsGridMode) 10 else 14, if (ps4AppsGridMode) 8 else 15, if (ps4AppsGridMode) 10 else 14)
+                    line.addView(Button(this@MainActivity).apply {
+                        text = "تثبيت"
+                        textSize = 14f
+                        typeface = Typeface.DEFAULT_BOLD
+                        isAllCaps = false
+                        setTextColor(Color.WHITE)
+                        gravity = Gravity.CENTER
                         includeFontPadding = true
-                        setLineSpacing(4f, 1.08f)
-                        minWidth = if (ps4AppsGridMode) 0 else 76
-                        minHeight = if (ps4AppsGridMode) 56 else 66
-                        layoutParams = LinearLayout.LayoutParams(if (ps4AppsGridMode) -1 else -2, if (ps4AppsGridMode) 58 else 66)
+                        background = rounded(if (sourceOnly) blue else green, 11f)
+                        setPadding(if (ps4AppsGridMode) 8 else 15, 4, if (ps4AppsGridMode) 8 else 15, 4)
+                        minWidth = if (ps4AppsGridMode) 0 else 84
+                        minimumWidth = if (ps4AppsGridMode) 0 else 84
+                        minHeight = if (ps4AppsGridMode) 64 else 76
+                        minimumHeight = if (ps4AppsGridMode) 64 else 76
+                        includeFontPadding = true
+                        layoutParams = LinearLayout.LayoutParams(
+                            if (ps4AppsGridMode) LinearLayout.LayoutParams.MATCH_PARENT else LinearLayout.LayoutParams.WRAP_CONTENT,
+                            if (ps4AppsGridMode) 66 else 76
+                        )
                         setOnClickListener {
                             if (sourceOnly) openPs4AppSource(entry) else showPs4AppInstallTarget(entry)
                         }
