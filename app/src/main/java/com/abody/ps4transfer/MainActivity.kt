@@ -1087,6 +1087,11 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             stopTransferKeepAlive()
                             directInstallServer = null
+                            if (::progress.isInitialized) {
+                                progress.max = 100
+                                progress.progress = 100
+                            }
+                            if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
                         }
                     }
                 )
@@ -1592,6 +1597,7 @@ class MainActivity : Activity() {
 
     private fun upload() {
         saveAll()
+        progress.max = 100
         TransferRuntime.cancelRequested = false
         TransferRuntime.paused = false
         synchronized(queueLock) {
