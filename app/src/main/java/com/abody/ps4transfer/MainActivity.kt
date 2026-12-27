@@ -1497,11 +1497,6 @@ class MainActivity : Activity() {
             var titleId: String? = null
             try {
                 contentResolver.openInputStream(uri)?.use { input ->
-                    var skip = 0x40
-                    while (skip > 0) {
-                        val count = input.skip(skip.toLong()).toInt()
-                        if (count > 0) skip -= count else if (input.read() >= 0) skip-- else break
-                    }
                     val header = ByteArray(0x64)
                     var offset = 0
                     while (offset < header.size) {
