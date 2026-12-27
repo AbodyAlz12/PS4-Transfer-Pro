@@ -3198,6 +3198,20 @@ runOnUiThread {
                     }
                     setStatus("تم إلغاء تنزيل الرابط وحذف الملف الجزئي إن سمح مزود الملفات بذلك.")
                 } else if (completed) {
+                    if (name.endsWith(".pkg", true)) {
+                        val magic = ByteArray(4)
+                        val read = contentResolver.openInputStream(targetUri)?.use { input ->
+                            var totalRead = 0
+                            while (totalRead < magic.size) {
+                                val count = input.read(magic, totalRead, magic.size - totalRead)
+                                if (count < 0) break
+                                totalRead += count
+                            }
+                            totalRead
+                        } ?: 0
+                        if (read != 4 || magic[0] != 0x7f.toByte() || magic[1] != 0x43.toByte() || magic[2] != 0x4e.toByte() || magic[3] != 0x54.toByte())
+                            throw Exception("الرابط لا يحتوي على ملف PS4 PKG صحيح؛ حُذف الملف غير الصالح.")
+                    }
                     if (saveToDownloads) contentResolver.update(targetUri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
                     updateTransferNotification(name, 100, "Download complete")
                     postDownloadCompleteNotification(name)
