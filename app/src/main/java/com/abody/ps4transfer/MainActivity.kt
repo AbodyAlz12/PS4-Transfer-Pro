@@ -443,9 +443,9 @@ class MainActivity : Activity() {
             includeFontPadding = true
             setOnClickListener {
                 showingPhoneFiles = false
+                pasteButton?.visibility = View.GONE
                 updateFloatingPasteButton()
                 updateFileSourceTabs()
-                pasteButton?.visibility = if (pendingPhoneCopyUri != null || pendingRemoteCopyPath != null) View.VISIBLE else View.GONE
                 filesBox.removeAllViews()
                 filesBox.addView(text("جارٍ الاتصال بملفات PS4...", 14f, gray, false))
                 showFiles()
@@ -4238,7 +4238,7 @@ runOnUiThread {
         val renderGeneration = ++remoteFilesRenderGeneration
         runOnUiThread {
             phoneFolderSelectButton?.visibility = View.GONE
-            pasteButton?.visibility = if (pendingRemoteCopyPath != null || pendingPhoneCopyUri != null) View.VISIBLE else View.GONE
+            pasteButton?.visibility = View.GONE
             updateFloatingPasteButton()
             filesBox.removeAllViews()
             filesBox.addView(text("جارٍ تحميل ملفات جهاز PS4...", 14f, gray, false).apply { setPadding(8, 18, 8, 18) })
