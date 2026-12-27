@@ -117,6 +117,8 @@ class MainActivity : Activity() {
     private var pendingLibraryDownloadId: String? = null
     private data class Ps4AppEntry(val id: String, val name: String, val description: String, val category: String, val version: String, val size: Long, val uri: String, val url: String)
     private val remoteCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val ps4AppCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    private val ps4AppCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private data class TransferTask(
         val id: String, val uri: Uri, val name: String, val size: Long,
         var state: String = "queued", var sent: Long = 0L,
@@ -1228,6 +1230,39 @@ class MainActivity : Activity() {
         getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("ps4_app_library", array.toString()).apply()
     }
 
+    private fun loadPs4AppCover(appId: String, target: ImageView) {
+        val urls = mapOf(
+            "apollo" to "https://raw.githubusercontent.com/bucanero/apollo-ps4/main/sce_sys/icon0.png",
+            "sspi" to "https://raw.githubusercontent.com/Xyhlo/SSPI/main/docs/banner.png",
+            "orbiskit" to "https://raw.githubusercontent.com/hiya1985/OrbisKit/main/sce_sys/icon0.png",
+            "ps4hub" to "https://raw.githubusercontent.com/laroping/ps4hub/main/media/ps4hub.png",
+            "orbisfox" to "https://raw.githubusercontent.com/Wkrotik/OrbisFox/main/assets/icon.jpg"
+        )
+        val key = urls[appId] ?: return
+        ps4AppCoverCache[key]?.let { target.setImageBitmap(it); return }
+        if (!ps4AppCoverLoading.add(key)) return
+        Thread {
+            var bitmap: Bitmap? = null
+            try {
+                val connection = (URL(key).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 12000
+                    setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
+                }
+                try { connection.inputStream.use { bitmap = BitmapFactory.decodeStream(it) } }
+                finally { connection.disconnect() }
+                if (bitmap != null) ps4AppCoverCache[key] = bitmap!!
+            } catch (_: Exception) {
+            } finally {
+                ps4AppCoverLoading.remove(key)
+            }
+            val result = bitmap
+            if (result != null) runOnUiThread {
+                if (target.tag == key) target.setImageBitmap(result)
+            }
+        }.start()
+    }
+
     private fun renderPs4Apps() {
         if (!::ps4AppsBox.isInitialized || !::ps4AppsCategoryBar.isInitialized) return
         runOnUiThread {
@@ -1280,11 +1315,24 @@ class MainActivity : Activity() {
                         "orbisfox" -> intArrayOf(Color.parseColor("#B66B32"), Color.parseColor("#3D2334"))
                         else -> intArrayOf(blue, cardColor)
                     }
-                    line.addView(text(glyph, 29f, Color.WHITE, true).apply {
-                        gravity = Gravity.CENTER
+                    val cover = ImageView(this@MainActivity).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
                         background = GradientDrawable(GradientDrawable.Orientation.TL_BR, coverColors).apply { cornerRadius = 12f }
+                        clipToOutline = true
+                        tag = ""
                         layoutParams = LinearLayout.LayoutParams(58, 68)
-                    })
+                    }
+                    line.addView(cover)
+                    val coverUrl = when (entry.id) {
+                        "apollo" -> "https://raw.githubusercontent.com/bucanero/apollo-ps4/main/sce_sys/icon0.png"
+                        "sspi" -> "https://raw.githubusercontent.com/Xyhlo/SSPI/main/docs/banner.png"
+                        "orbiskit" -> "https://raw.githubusercontent.com/hiya1985/OrbisKit/main/sce_sys/icon0.png"
+                        "ps4hub" -> "https://raw.githubusercontent.com/laroping/ps4hub/main/media/ps4hub.png"
+                        "orbisfox" -> "https://raw.githubusercontent.com/Wkrotik/OrbisFox/main/assets/icon.jpg"
+                        else -> ""
+                    }
+                    cover.tag = coverUrl
+                    loadPs4AppCover(entry.id, cover)
                     val info = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
