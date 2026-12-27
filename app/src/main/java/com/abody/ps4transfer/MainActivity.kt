@@ -5401,14 +5401,16 @@ runOnUiThread {
         panel.addView(bar)
         val speed = text("0.00 MB/s • جارٍ الاتصال...", 12f, Color.WHITE, true)
         panel.addView(speed)
+        var pauseButton: Button? = null
         val pause = smallBtn("إيقاف مؤقت") {
             phoneCopyPaused = !phoneCopyPaused
             TransferRuntime.paused = phoneCopyPaused
-            pause.text = tr(if (phoneCopyPaused) "استئناف النقل" else "إيقاف مؤقت")
+            pauseButton?.text = tr(if (phoneCopyPaused) "استئناف النقل" else "إيقاف مؤقت")
             synchronized(phoneCopyPauseLock) { phoneCopyPauseLock.notifyAll() }
             sendNotificationCommand(if (phoneCopyPaused) TransferKeepAliveService.ACTION_PAUSE else TransferKeepAliveService.ACTION_RESUME)
             setStatus(if (phoneCopyPaused) "تم إيقاف النقل من الهاتف إلى PS4 مؤقتاً." else "تم استئناف النقل من الهاتف إلى PS4.")
         }
+        pauseButton = pause
         pause.layoutParams = LinearLayout.LayoutParams(-1, 48).apply { setMargins(0, 14, 0, 0) }
         panel.addView(pause)
         phoneCopyPauseButton = pause
