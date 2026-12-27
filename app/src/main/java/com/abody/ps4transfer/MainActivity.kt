@@ -708,8 +708,6 @@ class MainActivity : Activity() {
         caption.includeFontPadding = true
         caption.setLineSpacing(2f, 1.08f)
         caption.setPadding(4, 4, 4, 10)
-        caption.clipToPadding = false
-        caption.clipChildren = false
         tile.addView(caption)
         val lp = LinearLayout.LayoutParams(0, 128, 1f)
         lp.setMargins(5, 5, 5, 5)
