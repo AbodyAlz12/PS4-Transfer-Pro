@@ -1376,6 +1376,18 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave11_20261227", true).apply()
             if (changed) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave13_20261227", false)) {
+            val newApps = listOf(
+                Ps4AppEntry("ps4webaudio", "PS4 Web Audio", "يبث صوت ألعاب PS4 إلى متصفح الهاتف أو الكمبيوتر على نفس الشبكة، ويمكنك سماعه بسماعات Bluetooth المتصلة بالهاتف. لا يوجد تسجيل دخول؛ لا تفتح المنفذ على الإنترنت لأن الاتصال المحلي بلا كلمة مرور. المطور اختبره على Firmware 14.00؛ 13.52 غير مؤكد.", "مشغلات", "v1.1.1", 0L, "", "https://store.brewology.com/dl/16458/PS4-Web-Audio.pkg"),
+                Ps4AppEntry("moonlightpro", "Moonlight PS4 Pro", "عميل بث ألعاب من الكمبيوتر إلى PS4 Pro عبر Sunshine أو Vibepollo، مع اهتزاز وحساسات الحركة وإعادة اتصال تلقائية. المطور يذكر اختباره على PS4 Pro مع GoldHEN وFirmware 13.52؛ يحتاج PC على الشبكة.", "مشغلات", "v1.3.13", 0L, "", "https://store.brewology.com/dl/16595/Moonlight-1.3.13.pkg"),
+                Ps4AppEntry("ps4torrent", "PS4 Torrent", "عميل Torrent لجهاز PS4 المعدل، ينزّل إلى القرص الداخلي أو USB ويعمل بالخلفية مع واجهة ويب على المنفذ 8787. يحتاج GoldHEN وBinLoader. روابط HTTPS وDHT غير مدعومة حسب وصف الإصدار؛ استخدمه للمحتوى المصرح به فقط.", "أدوات", "v2.1.1.1", 0L, "", "https://store.brewology.com/dl/11593/IV0000-BREW00088_00-PS4TC00000000000.pkg"),
+                Ps4AppEntry("ps4airplay", "PS4 AirPlay", "مستقبل AirPlay للموسيقى وعكس شاشة iPhone وتشغيل بعض فيديوهات Safari عبر الشبكة. إصدار RC13 تجريبي؛ المطور ذكر عمل وظائف سابقة على 13.52 لكن بعض تغييرات RC13 لم تختبر على جهاز فعلي. لا يدعم DRM أو HEVC/AV1.", "مشغلات", "v1.12-rc13", 0L, "", "https://store.brewology.com/dl/16563/PS4-AirPlay-1.12-RC13.pkg")
+            )
+            var changed = false
+            newApps.forEach { app -> if (result.none { it.id == app.id }) { result.add(app); changed = true } }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave13_20261227", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         if (!catalogPrefs.getBoolean("ps4_catalog_wave12_20261227", false)) {
             val newApps = listOf(
                 Ps4AppEntry("harissa64", "Harissa64 — محاكي Nintendo 64", "محاكي N64 يدعم دقة حتى 4x والعرض العريض وحالات الحفظ وأربعة لاعبين وRetroAchievements. لا يتضمن ألعاباً؛ استخدم ملفات ROM التي تملكها. المطور اختبر هذا الإصدار على PS4 أساسي بنظام 5.05 فقط، لذلك توافق 13.52 وPS4 Pro غير مؤكد.", "مشغلات", "v0.3.2", 0L, "", "https://store.brewology.com/dl/30233/Harissa64-PS4-0.3.2.pkg"),
