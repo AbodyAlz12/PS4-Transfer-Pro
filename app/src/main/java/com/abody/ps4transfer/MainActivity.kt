@@ -1637,6 +1637,17 @@ class MainActivity : Activity() {
                     "ps4sx2" to "Phoenixx1202/PS4SX2",
                     "rpcs3ps4" to "RoberixStudios/rpcs3-port-for-ps4",
                     "mundocraft" to "giruai/mundocraft-ps4",
+                    "orbiscast" to "thedavidweng/orbiscast",
+                    "devilutionx" to "diasurgical/DevilutionX",
+                    "fallout2ce" to "jaca772/fallout2-ce-ps4",
+                    "sonic3air" to "orbis-ports/sonic3air",
+                    "dolphinps4" to "iHaiDeeZ/DolphinPS4",
+                    "retroarchv" to "orbis-ports/RetroArch",
+                    "darkcloudchronicle" to "odiecay/chronicle-ps4",
+                    "opengothic" to "orbis-ports/OpenGothic",
+                    "ioquake3" to "Mayo1970/ioQuake3-PS4",
+                    "gmca" to "thcolin/gamepad-media-center-aggregator",
+                    "fpkginative" to "Unrealisedd/FPKGi-OpenOrbis",
                     "vcfg" to "vcfg-labs/vcfg"
                 )
                 val current = loadPs4Apps().toMutableList()
