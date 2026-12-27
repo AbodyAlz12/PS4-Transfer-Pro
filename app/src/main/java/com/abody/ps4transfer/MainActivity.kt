@@ -123,6 +123,10 @@ class MainActivity : Activity() {
     private var navigationCount = 0
     private val sessionStartedAt = System.currentTimeMillis()
     @Volatile private var phoneCopyCancelRequested = false
+    @Volatile private var phoneCopyPaused = false
+    @Volatile private var phoneCopyRunning = false
+    private val phoneCopyPauseLock = java.lang.Object()
+    @Volatile private var phoneCopyPauseButton: Button? = null
     @Volatile private var phoneCopyDataSocket: Socket? = null
     private var phoneCopyDialog: AlertDialog? = null
     private var fileViewModeButton: Button? = null
@@ -224,6 +228,9 @@ class MainActivity : Activity() {
                         urlDownloadPaused = true
                         urlDownloadConnection?.disconnect()
                         urlPauseButton?.text = tr("استئناف النقل")
+                    } else if (phoneCopyRunning) {
+                        phoneCopyPaused = true
+                        phoneCopyPauseButton?.text = tr("استئناف النقل")
                     } else {
                         directInstallServer?.setPaused(true)
                         queuePaused = true
@@ -231,12 +238,16 @@ class MainActivity : Activity() {
                     }
                     synchronized(queueLock) { queueLock.notifyAll() }
                     synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
+                    synchronized(phoneCopyPauseLock) { phoneCopyPauseLock.notifyAll() }
                     setStatus("تم إيقاف النقل مؤقتاً من الإشعار.")
                 }
                 TransferKeepAliveService.ACTION_RESUME -> {
                     if (urlDownloadRunning) {
                         urlDownloadPaused = false
                         urlPauseButton?.text = tr("إيقاف مؤقت")
+                    } else if (phoneCopyRunning) {
+                        phoneCopyPaused = false
+                        phoneCopyPauseButton?.text = tr("إيقاف مؤقت")
                     } else {
                         directInstallServer?.setPaused(false)
                         queuePaused = false
@@ -244,10 +255,18 @@ class MainActivity : Activity() {
                     }
                     synchronized(queueLock) { queueLock.notifyAll() }
                     synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
+                    synchronized(phoneCopyPauseLock) { phoneCopyPauseLock.notifyAll() }
                     setStatus("تم استئناف النقل من الإشعار.")
                 }
                 TransferKeepAliveService.ACTION_CANCEL -> {
-                    if (urlDownloadRunning) cancelUrlDownload() else cancelAllTransfers()
+                    if (urlDownloadRunning) cancelUrlDownload()
+                    else if (phoneCopyRunning) {
+                        phoneCopyCancelRequested = true
+                        TransferRuntime.cancelRequested = true
+                        phoneCopyPaused = false
+                        try { phoneCopyDataSocket?.close() } catch (_: Exception) {}
+                        synchronized(phoneCopyPauseLock) { phoneCopyPauseLock.notifyAll() }
+                    } else cancelAllTransfers()
                 }
             }
         }
@@ -5326,6 +5345,7 @@ runOnUiThread {
         TransferRuntime.cancelRequested = false
         TransferRuntime.paused = false
         if (!startTransferKeepAlive()) return
+        phoneCopyRunning = true
 
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 12, 20, 14) }
         val header = row().apply { gravity = Gravity.CENTER_VERTICAL }
@@ -5354,12 +5374,26 @@ runOnUiThread {
         panel.addView(bar)
         val speed = text("0.00 MB/s • جارٍ الاتصال...", 12f, Color.WHITE, true)
         panel.addView(speed)
+        val pause = smallBtn("إيقاف مؤقت") {
+            phoneCopyPaused = !phoneCopyPaused
+            TransferRuntime.paused = phoneCopyPaused
+            pause.text = tr(if (phoneCopyPaused) "استئناف النقل" else "إيقاف مؤقت")
+            synchronized(phoneCopyPauseLock) { phoneCopyPauseLock.notifyAll() }
+            sendNotificationCommand(if (phoneCopyPaused) TransferKeepAliveService.ACTION_PAUSE else TransferKeepAliveService.ACTION_RESUME)
+            setStatus(if (phoneCopyPaused) "تم إيقاف النقل من الهاتف إلى PS4 مؤقتاً." else "تم استئناف النقل من الهاتف إلى PS4.")
+        }
+        pause.layoutParams = LinearLayout.LayoutParams(-1, 48).apply { setMargins(0, 14, 0, 0) }
+        panel.addView(pause)
+        phoneCopyPauseButton = pause
         val cancel = smallBtn("إلغاء النقل") {
             phoneCopyCancelRequested = true
+            phoneCopyPaused = false
+            TransferRuntime.cancelRequested = true
             try { phoneCopyDataSocket?.close() } catch (_: Exception) {}
+            synchronized(phoneCopyPauseLock) { phoneCopyPauseLock.notifyAll() }
             setStatus("جارٍ إلغاء نقل الملف من الهاتف إلى PS4...")
         }
-        cancel.layoutParams = LinearLayout.LayoutParams(-1, 48).apply { setMargins(0, 14, 0, 0) }
+        cancel.layoutParams = LinearLayout.LayoutParams(-1, 48).apply { setMargins(0, 8, 0, 0) }
         panel.addView(cancel)
         val dialog = AlertDialog.Builder(this).setView(panel).setCancelable(false).create()
         phoneCopyDialog = dialog
@@ -5390,10 +5424,22 @@ runOnUiThread {
                         var lastSample = started
                         var lastSampleBytes = 0L
                         var speedBytes = 0.0
+                        var wasPaused = false
                         input.use { src ->
                             output.use { dst ->
                                 while (true) {
                                     if (phoneCopyCancelRequested || TransferRuntime.cancelRequested) throw InterruptedException("ألغيت عملية النقل.")
+                                    while (phoneCopyPaused || TransferRuntime.paused) {
+                                        if (phoneCopyCancelRequested || TransferRuntime.cancelRequested) throw InterruptedException("ألغيت عملية النقل.")
+                                        wasPaused = true
+                                        synchronized(phoneCopyPauseLock) { phoneCopyPauseLock.wait(300L) }
+                                    }
+                                    if (wasPaused) {
+                                        lastSample = System.currentTimeMillis()
+                                        lastSampleBytes = copied
+                                        speedBytes = 0.0
+                                        wasPaused = false
+                                    }
                                     val count = src.read(buffer)
                                     if (count < 0) break
                                     if (count == 0) continue
@@ -5453,6 +5499,7 @@ runOnUiThread {
                     bar.progress = 1000
                     speed.text = "اكتمل النقل بنجاح"
                     cancel.visibility = View.GONE
+                    pause.visibility = View.GONE
                     setStatus("اكتمل نقل " + originalName + " إلى PS4 بنجاح.")
                     Handler(Looper.getMainLooper()).postDelayed({
                         if (phoneCopyDialog === dialog) {
@@ -5477,10 +5524,17 @@ runOnUiThread {
                 }
             } finally {
                 phoneCopyDataSocket = null
+                phoneCopyRunning = false
+                phoneCopyPaused = false
+                TransferRuntime.paused = false
+                TransferRuntime.cancelRequested = false
+                synchronized(phoneCopyPauseLock) { phoneCopyPauseLock.notifyAll() }
+                phoneCopyPauseButton = null
                 stopTransferKeepAlive()
                 runOnUiThread {
                     if (cancelled || failed) {
                         cancel.visibility = View.GONE
+                        pause.visibility = View.GONE
                         speed.text = if (cancelled) "تم إلغاء النقل" else "فشل النقل"
                         if (phoneCopyDialog === dialog) {
                             Handler(Looper.getMainLooper()).postDelayed({
