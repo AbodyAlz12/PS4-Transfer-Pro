@@ -148,20 +148,35 @@ class MainActivity : Activity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.getStringExtra(TransferKeepAliveService.EXTRA_COMMAND)) {
                 TransferKeepAliveService.ACTION_PAUSE -> {
-                    directInstallServer?.setPaused(true)
-                    queuePaused = true
-                    if (::pauseButton.isInitialized) pauseButton.text = tr("استئناف النقل")
+                    if (urlDownloadRunning) {
+                        urlDownloadPaused = true
+                        urlDownloadConnection?.disconnect()
+                        urlPauseButton?.text = tr("استئناف النقل")
+                    } else {
+                        directInstallServer?.setPaused(true)
+                        queuePaused = true
+                        if (::pauseButton.isInitialized) pauseButton.text = tr("استئناف النقل")
+                    }
                     synchronized(queueLock) { queueLock.notifyAll() }
+                    synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
                     setStatus("تم إيقاف النقل مؤقتاً من الإشعار.")
                 }
                 TransferKeepAliveService.ACTION_RESUME -> {
-                    directInstallServer?.setPaused(false)
-                    queuePaused = false
-                    if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
+                    if (urlDownloadRunning) {
+                        urlDownloadPaused = false
+                        urlPauseButton?.text = tr("إيقاف مؤقت")
+                    } else {
+                        directInstallServer?.setPaused(false)
+                        queuePaused = false
+                        if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
+                    }
                     synchronized(queueLock) { queueLock.notifyAll() }
+                    synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
                     setStatus("تم استئناف النقل من الإشعار.")
                 }
-                TransferKeepAliveService.ACTION_CANCEL -> cancelAllTransfers()
+                TransferKeepAliveService.ACTION_CANCEL -> {
+                    if (urlDownloadRunning) cancelUrlDownload() else cancelAllTransfers()
+                }
             }
         }
     }
