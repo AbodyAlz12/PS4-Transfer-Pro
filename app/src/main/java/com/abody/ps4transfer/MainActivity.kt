@@ -690,12 +690,12 @@ class MainActivity : Activity() {
         val values = arrayOf("ar", "en")
         val current = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar")
         val selected = values.indexOf(current).coerceAtLeast(0)
-        AlertDialog.Builder(this).setTitle(tr("لغة التطبيق"))
+        showDarkDialog(AlertDialog.Builder(this).setTitle(tr("لغة التطبيق"))
             .setSingleChoiceItems(labels, selected) { dialog, which ->
                 getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("language", values[which]).apply()
                 dialog.dismiss()
                 recreate()
-            }.setNegativeButton("إلغاء", null).show()
+            }.setNegativeButton("إلغاء", null))
     }
 
     private fun tr(value: String): String {
