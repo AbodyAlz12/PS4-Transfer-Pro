@@ -3370,7 +3370,9 @@ runOnUiThread {
                 }
             } catch (e: Exception) {
                 failure = e.message ?: "خطأ غير معروف"
-                if (saveToDownloads) try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) {}
+                // Remove partial files for both MediaStore downloads and user-picked documents.
+                val deleted = try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) { 0 }
+                if (deleted <= 0) try { DocumentsContract.deleteDocument(contentResolver, targetUri) } catch (_: Exception) {}
                 setStatus("فشل تنزيل الرابط: " + failure)
             } finally {
                 val wasCancelled = urlDownloadCancelled || TransferRuntime.cancelRequested
