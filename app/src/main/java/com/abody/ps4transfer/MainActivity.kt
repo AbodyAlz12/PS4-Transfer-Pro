@@ -2382,10 +2382,10 @@ class MainActivity : Activity() {
             var lastSampleBytes = 0L
             var lastUi = 0L
             try {
-                while (!completed && !urlDownloadCancelled) {
+                while (!completed && !urlDownloadCancelled && !TransferRuntime.cancelRequested) {
                     var resumedAfterPause = false
                     synchronized(urlDownloadLock) {
-                        while (urlDownloadPaused && !urlDownloadCancelled) {
+                        while ((urlDownloadPaused || TransferRuntime.paused) && !urlDownloadCancelled && !TransferRuntime.cancelRequested) {
                             resumedAfterPause = true
                             urlDownloadLock.wait()
                         }
@@ -2395,7 +2395,7 @@ class MainActivity : Activity() {
                         lastSampleBytes = offset
                         speedBytes = 0.0
                     }
-                    if (urlDownloadCancelled) break
+                    if (urlDownloadCancelled || TransferRuntime.cancelRequested) break
                     if (total > 0L && offset >= total) {
                         completed = true
                         break
@@ -2437,14 +2437,14 @@ class MainActivity : Activity() {
                         input.use { source ->
                             output.use { destination ->
                                 val buffer = ByteArray(128 * 1024)
-                                while (!urlDownloadCancelled) {
-                                    if (urlDownloadPaused) {
+                                while (!urlDownloadCancelled && !TransferRuntime.cancelRequested) {
+                                    if (urlDownloadPaused || TransferRuntime.paused) {
                                         pausedDuringRead = true
                                         break
                                     }
                                     val count = source.read(buffer)
                                     if (count < 0) {
-                                        if (urlDownloadPaused) {
+                                        if (urlDownloadPaused || TransferRuntime.paused) {
                                             pausedDuringRead = true
                                             break
                                         }
@@ -2479,18 +2479,18 @@ runOnUiThread {
                                 destination.flush()
                             }
                         }
-                        if (!urlDownloadPaused && !urlDownloadCancelled && !pausedDuringRead) completed = true
+                        if (!urlDownloadPaused && !TransferRuntime.paused && !urlDownloadCancelled && !TransferRuntime.cancelRequested && !pausedDuringRead) completed = true
                     } catch (e: Exception) {
-                        if (!urlDownloadPaused && !urlDownloadCancelled) throw e
+                        if (!urlDownloadPaused && !TransferRuntime.paused && !urlDownloadCancelled && !TransferRuntime.cancelRequested) throw e
                     } finally {
                         try { connection.disconnect() } catch (_: Exception) {}
                         if (urlDownloadConnection === connection) urlDownloadConnection = null
                     }
-                    if (urlDownloadPaused && !urlDownloadCancelled) {
+                    if ((urlDownloadPaused || TransferRuntime.paused) && !urlDownloadCancelled && !TransferRuntime.cancelRequested) {
                         setStatus("التنزيل متوقف مؤقتاً عند " + fmt(offset) + ". اضغط استئناف للمتابعة.")
                     }
                 }
-                if (urlDownloadCancelled) {
+                if (urlDownloadCancelled || TransferRuntime.cancelRequested) {
                     val deleted = try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) { 0 }
                     if (deleted <= 0) {
                         try { DocumentsContract.deleteDocument(contentResolver, targetUri) } catch (_: Exception) {}
@@ -2512,6 +2512,8 @@ runOnUiThread {
                 urlDownloadConnection = null
                 urlDownloadRunning = false
                 urlDownloadPaused = false
+                TransferRuntime.cancelRequested = false
+                TransferRuntime.paused = false
                 runOnUiThread {
                     urlDownloadControls?.visibility = View.GONE
                     urlPauseButton?.text = tr("إيقاف مؤقت")
@@ -2519,7 +2521,7 @@ runOnUiThread {
                         progress.max = 1000
                         progress.progress = 1000
                         speedText.text = name + " • اكتمل التنزيل"
-                    } else if (urlDownloadCancelled) {
+                    } else if (urlDownloadCancelled || TransferRuntime.cancelRequested) {
                         progress.max = 1000
                         progress.progress = 0
                         speedText.text = ""
