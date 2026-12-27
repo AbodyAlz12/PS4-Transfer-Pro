@@ -604,7 +604,7 @@ class MainActivity : Activity() {
         val indicator = View(this).apply {
             background = rounded(blue, 13f)
             alpha = 0.95f
-            elevation = 1f
+            elevation = 0f
         }
         navIndicator = indicator
         navContainer!!.addView(indicator, FrameLayout.LayoutParams(1, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -631,6 +631,7 @@ class MainActivity : Activity() {
             navBtns.add(b)
             nav.addView(b)
         }
+        nav.elevation = 2f
         navContainer!!.addView(nav, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         navContainer!!.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             moveNavIndicator(selectedPageIndex, false)
@@ -1414,13 +1415,18 @@ class MainActivity : Activity() {
     private fun showOfficialPs4Libraries() {
         val names = arrayOf(
             "Homebrew Store — PS4-Store",
-            "Itemzflow",
-            "PS4-Xplorer",
+            "Itemzflow — مدير الألعاب",
+            "PS4-Xplorer — مدير الملفات",
             "Apollo Save Tool",
             "PS4 Cheats Manager",
             "GoldHEN Cheats Manager",
             "GoldHEN",
-            "Apollo Saves Database"
+            "Apollo Saves Database",
+            "Brewology — أحدث التطبيقات",
+            "Brewology — أدوات PS4",
+            "FPKGi+ — مصدر التطبيق",
+            "ezRemote Client — المصدر الرسمي",
+            "PKG-Zone — Itemzflow"
         )
         val urls = arrayOf(
             "https://github.com/LightningMods/PS4-Store",
@@ -1430,7 +1436,12 @@ class MainActivity : Activity() {
             "https://github.com/bucanero/PS4CheatsManager",
             "https://github.com/GoldHEN/GoldHEN_Cheat_Manager",
             "https://github.com/GoldHEN/GoldHEN",
-            "https://github.com/bucanero/apollo-saves"
+            "https://github.com/bucanero/apollo-saves",
+            "https://store.brewology.com/ps4/apps/",
+            "https://store.brewology.com/ps4/tools/",
+            "https://github.com/jw-notes/FPKGiPLUS-PS4",
+            "https://github.com/cy33hc/ps4-ezremote-client",
+            "https://pkg-zone.com/details/ITEM00001"
         )
         showDarkDialog(AlertDialog.Builder(this)
             .setTitle("مكتبات ومصادر PS4 الرسمية")
@@ -2276,6 +2287,14 @@ class MainActivity : Activity() {
             val treeUri = data.data!!
             val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             try { contentResolver.takePersistableUriPermission(treeUri, if (flags == 0) Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION else flags) } catch (_: Exception) {}
+            val hasGrant = contentResolver.persistedUriPermissions.any { it.uri == treeUri && it.isReadPermission }
+            if (!hasGrant) {
+                phoneTreeUri = null
+                getSharedPreferences("ps4", MODE_PRIVATE).edit().remove("phone_tree_uri").apply()
+                setStatus("لم يتم منح إذن قراءة مجلد الهاتف. اختر المجلد ووافق على السماح بالوصول.")
+                showPhoneFiles()
+                return
+            }
             phoneTreeUri = treeUri
             phoneCurrentDocId = try { DocumentsContract.getTreeDocumentId(treeUri) } catch (_: Exception) { null }
             phoneFolderStack.clear()
