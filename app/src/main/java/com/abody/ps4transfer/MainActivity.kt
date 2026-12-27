@@ -1262,6 +1262,17 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave6_20261227", true).apply()
             if (changed || apolloIndex >= 0) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave7_20261227", false)) {
+            val newApps = listOf(
+                Ps4AppEntry("goldhencheats", "GoldHEN Cheats Manager", "مدير رسمي من مشروع GoldHEN لإدارة ملفات الغش والتحديثات والأكواد عبر الإنترنت. يتطلب بيئة GoldHEN متوافقة. ملف PKG مباشر من إصدار GitHub v1.1.4.", "أدوات", "v1.1.4", 17563648L, "", "https://github.com/GoldHEN/GoldHEN_Cheat_Manager/releases/download/v1.1.4/IV0000-GOLD00777_00-GOLDCHEATS000PS4.pkg"),
+                Ps4AppEntry("itemzflow", "Itemzflow Game Manager", "مدير ألعاب وواجهة منزلية بديلة مع إدارة التطبيقات والنسخ الاحتياطي وتثبيت PKG وتنزيل الأغلفة. الإصدار 1.09 يذكر دعم 13.5x. هذا رابط المصدر/صفحة التنزيل وليس رابط PKG مباشر؛ افتح المصدر للحصول على الحزمة.", "أدوات", "v1.09", 0L, "", "https://github.com/LightningMods/Itemzflow/releases"),
+                Ps4AppEntry("ps4xplorer", "PS4-Xplorer", "مدير ملفات PS4 من تطوير Lapy: تصفح ونسخ ونقل وإعادة تسمية الملفات، خادم FTP، تثبيت PKG وأدوات إضافية. الإصدارات الحديثة تذكر دعم 13.52. هذا رابط المشروع الرسمي وليس ملف PKG مباشر.", "أدوات", "v2.08", 0L, "", "https://github.com/Lapy055/PS4-Xplorer")
+            )
+            var changed = false
+            newApps.forEach { app -> if (result.none { it.id == app.id }) { result.add(app); changed = true } }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave7_20261227", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         return result
     }
 
@@ -1380,7 +1391,10 @@ class MainActivity : Activity() {
             "apollo" to "https://store.brewology.com/v2/shots/ps4/380/icon-ddbd9b0b9724.png",
             "ps4mtp" to "https://store.brewology.com/v2/shots/ps4/421/icon-55a577d1e76f.png",
             "rpingen" to "https://store.brewology.com/v2/shots/ps4/373/icon-e0096d47731a.png",
-            "savesigner" to "https://store.brewology.com/v2/shots/ps4/5161/icon-c447df9173d0.png"
+            "savesigner" to "https://store.brewology.com/v2/shots/ps4/5161/icon-c447df9173d0.png",
+            "goldhencheats" to "https://raw.githubusercontent.com/GoldHEN/GoldHEN_Cheat_Manager/main/sce_sys/icon0.png",
+            "itemzflow" to "https://raw.githubusercontent.com/LightningMods/Itemzflow/main/App-Media-Assets/sce_sys/icon0.png",
+            "ps4xplorer" to "https://raw.githubusercontent.com/Lapy055/PS4-Xplorer/master/Assets/Imagenes/Icono.png"
         )
         val key = urls[appId] ?: return
         ps4AppCoverCache[key]?.let { target.setImageBitmap(it); return }
@@ -1461,6 +1475,9 @@ class MainActivity : Activity() {
                         "fournaise" -> intArrayOf(Color.parseColor("#A84D20"), Color.parseColor("#421C12"))
                         "pkgmerger" -> intArrayOf(Color.parseColor("#3277B6"), Color.parseColor("#15375A"))
                         "p2ps" -> intArrayOf(Color.parseColor("#287B55"), Color.parseColor("#133B2B"))
+                        "goldhencheats" -> intArrayOf(Color.parseColor("#B28A22"), Color.parseColor("#3B2B0C"))
+                        "itemzflow" -> intArrayOf(Color.parseColor("#286B9C"), Color.parseColor("#102B48"))
+                        "ps4xplorer" -> intArrayOf(Color.parseColor("#287A69"), Color.parseColor("#123B34"))
                         else -> intArrayOf(blue, cardColor)
                     }
                     val cover = ImageView(this@MainActivity).apply {
@@ -1492,6 +1509,9 @@ class MainActivity : Activity() {
                         "fournaise" -> "https://store.brewology.com/v2/shots/ps4/8104/icon-7c5de098a5f8.png"
                         "pkgmerger" -> "https://store.brewology.com/v2/shots/ps4/7836/icon-67f548d69c5e.png"
                         "p2ps" -> "https://store.brewology.com/v2/shots/ps4/5137/icon-174eea0ff88b.png"
+                        "goldhencheats" -> "https://raw.githubusercontent.com/GoldHEN/GoldHEN_Cheat_Manager/main/sce_sys/icon0.png"
+                        "itemzflow" -> "https://raw.githubusercontent.com/LightningMods/Itemzflow/main/App-Media-Assets/sce_sys/icon0.png"
+                        "ps4xplorer" -> "https://raw.githubusercontent.com/Lapy055/PS4-Xplorer/master/Assets/Imagenes/Icono.png"
                         else -> ""
                     }
                     cover.tag = coverUrl
@@ -1505,12 +1525,13 @@ class MainActivity : Activity() {
                             (if (entry.size > 0L) fmt(entry.size) else "الحجم غير معروف"), 10f, gray, false))
                     }
                     line.addView(info)
+                    val sourceOnly = isPs4AppSourceOnly(entry)
                     line.addView(TextView(this@MainActivity).apply {
-                        text = "تثبيت"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
+                        text = if (sourceOnly) "المصدر" else "تثبيت"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
                         setTextColor(Color.WHITE); gravity = Gravity.CENTER
-                        background = rounded(green, 11f); setPadding(15, 10, 15, 10); minWidth = 68; minHeight = 42
+                        background = rounded(if (sourceOnly) blue else green, 11f); setPadding(15, 10, 15, 10); minWidth = 68; minHeight = 42
                         setOnClickListener {
-                            showPs4AppInstallTarget(entry)
+                            if (sourceOnly) openPs4AppSource(entry) else showPs4AppInstallTarget(entry)
                         }
                     })
                     addView(line)
@@ -1528,6 +1549,21 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun isPs4AppSourceOnly(entry: Ps4AppEntry): Boolean =
+        entry.id == "itemzflow" || entry.id == "ps4xplorer"
+
+    private fun openPs4AppSource(entry: Ps4AppEntry) {
+        if (entry.url.isBlank()) {
+            setStatus("رابط المصدر غير متوفر لهذا التطبيق.")
+            return
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(entry.url)))
+        } catch (_: Exception) {
+            setStatus("تعذر فتح مصدر التطبيق.")
+        }
+    }
+
     private fun showOfficialPs4Libraries() {
         val names = arrayOf(
             "Homebrew Store — PS4-Store",
@@ -1542,7 +1578,13 @@ class MainActivity : Activity() {
             "Brewology — أدوات PS4",
             "FPKGi+ — مصدر التطبيق",
             "ezRemote Client — المصدر الرسمي",
-            "PKG-Zone — Itemzflow"
+            "PKG-Zone — Itemzflow",
+            "nexHEN — مشروع HEN وأدوات PS4/PS5",
+            "PS4-Xplorer — صفحة المطور",
+            "LapyGames — تطبيقات المطور",
+            "GameBrew — دليل تطبيقات PS4",
+            "PSX-Place — مكتبة موارد PS4 Homebrew",
+            "دليل تطبيقات Homebrew — GitHub"
         )
         val urls = arrayOf(
             "https://github.com/LightningMods/PS4-Store",
@@ -1557,7 +1599,13 @@ class MainActivity : Activity() {
             "https://store.brewology.com/ps4/tools/",
             "https://github.com/jw-notes/FPKGiPLUS-PS4",
             "https://github.com/cy33hc/ps4-ezremote-client",
-            "https://pkg-zone.com/details/ITEM00001"
+            "https://pkg-zone.com/details/ITEM00001",
+            "https://github.com/ItsJokerZz/nexHEN",
+            "https://github.com/Lapy055/PS4-Xplorer",
+            "https://lapygames.wordpress.com/apps/",
+            "https://www.gamebrew.org/wiki/Category:PlayStation_4_homebrew",
+            "https://www.psx-place.com/resources/categories/ps4.ಿಸ/",
+            "https://github.com/CaptainTuckerRvB/PS4-Native-Ports-Recomps-Emulators-Apps-Directory"
         )
         showDarkDialog(AlertDialog.Builder(this)
             .setTitle("مكتبات ومصادر PS4 الرسمية")
@@ -1571,17 +1619,24 @@ class MainActivity : Activity() {
     }
 
     private fun showPs4AppDetails(entry: Ps4AppEntry) {
+        val sourceOnly = isPs4AppSourceOnly(entry)
         val message = entry.description + "\n\nالتصنيف: " + entry.category +
             "\nالإصدار: " + entry.version + "\nالحجم: " +
             (if (entry.size > 0L) fmt(entry.size) else "غير معروف") +
-            "\nالمصدر: " + (if (entry.url.isNotBlank()) "رابط مباشر" else "ملف محفوظ على الهاتف")
+            "\nالمصدر: " + (if (sourceOnly) "صفحة المشروع الرسمية (لا يوجد رابط PKG مباشر)" else if (entry.url.isNotBlank()) "رابط PKG مباشر" else "ملف محفوظ على الهاتف")
         showDarkDialog(AlertDialog.Builder(this).setTitle(entry.name).setMessage(message)
-            .setPositiveButton("تثبيت") { _, _ -> showPs4AppInstallTarget(entry) }
+            .setPositiveButton(if (sourceOnly) "فتح المصدر" else "تثبيت") { _, _ ->
+                if (sourceOnly) openPs4AppSource(entry) else showPs4AppInstallTarget(entry)
+            }
             .setNeutralButton("خيارات") { _, _ -> showPs4AppActions(entry) }
             .setNegativeButton("إغلاق", null))
     }
 
     private fun showPs4AppInstallTarget(entry: Ps4AppEntry) {
+        if (isPs4AppSourceOnly(entry)) {
+            openPs4AppSource(entry)
+            return
+        }
         showModernChoiceDialog(
             "اختر وجهة التطبيق",
             entry.name + " • اختر ما تريد فعله بملف PKG.",
@@ -1601,24 +1656,37 @@ class MainActivity : Activity() {
     }
 
     private fun showPs4AppActions(entry: Ps4AppEntry) {
-        showModernChoiceDialog(
-            entry.name,
-            "إدارة التطبيق داخل مكتبة PS4 Transfer Pro.",
-            listOf(
-                "تثبيت على PS4" to "إرسال ملف PKG إلى جهاز PS4.",
-                "تنزيل إلى الهاتف" to "حفظ نسخة داخل مجلد Download.",
-                "حذف من المكتبة" to "إزالة البطاقة من المكتبة فقط، دون حذف ملف المصدر.",
-                "معلومات التطبيق" to "عرض الإصدار والحجم والمصدر."
-            )
-        ) { which ->
-            when (which) {
-                0 -> showPs4AppInstallTarget(entry)
-                1 -> downloadPs4AppToDownloads(entry)
-                2 -> showModernChoiceDialog("حذف من المكتبة", "سيُحذف العنصر من المكتبة فقط، ولن يُحذف ملف PKG الأصلي.", listOf("تأكيد الحذف" to entry.name)) {
-                    savePs4Apps(loadPs4Apps().filterNot { it.id == entry.id })
-                    renderPs4Apps()
+        val sourceOnly = isPs4AppSourceOnly(entry)
+        val choices = if (sourceOnly) listOf(
+            "فتح المصدر الرسمي" to "فتح صفحة المشروع للحصول على معلومات التنزيل والحزمة.",
+            "حذف من المكتبة" to "إزالة البطاقة من المكتبة فقط.",
+            "معلومات التطبيق" to "عرض وصف التطبيق وإصدار المصدر."
+        ) else listOf(
+            "تثبيت على PS4" to "إرسال ملف PKG إلى جهاز PS4.",
+            "تنزيل إلى الهاتف" to "حفظ نسخة داخل مجلد Download.",
+            "حذف من المكتبة" to "إزالة البطاقة من المكتبة فقط، دون حذف ملف المصدر.",
+            "معلومات التطبيق" to "عرض الإصدار والحجم والمصدر."
+        )
+        showModernChoiceDialog(entry.name, "إدارة التطبيق داخل مكتبة PS4 Transfer Pro.", choices) { which ->
+            if (sourceOnly) {
+                when (which) {
+                    0 -> openPs4AppSource(entry)
+                    1 -> showModernChoiceDialog("حذف من المكتبة", "سيُحذف العنصر من المكتبة فقط.", listOf("تأكيد الحذف" to entry.name)) {
+                        savePs4Apps(loadPs4Apps().filterNot { it.id == entry.id })
+                        renderPs4Apps()
+                    }
+                    2 -> showPs4AppDetails(entry)
                 }
-                3 -> showPs4AppDetails(entry)
+            } else {
+                when (which) {
+                    0 -> showPs4AppInstallTarget(entry)
+                    1 -> downloadPs4AppToDownloads(entry)
+                    2 -> showModernChoiceDialog("حذف من المكتبة", "سيُحذف العنصر من المكتبة فقط، ولن يُحذف ملف PKG الأصلي.", listOf("تأكيد الحذف" to entry.name)) {
+                        savePs4Apps(loadPs4Apps().filterNot { it.id == entry.id })
+                        renderPs4Apps()
+                    }
+                    3 -> showPs4AppDetails(entry)
+                }
             }
         }
     }
