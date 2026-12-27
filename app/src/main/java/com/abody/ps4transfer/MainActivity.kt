@@ -1631,13 +1631,10 @@ class MainActivity : Activity() {
             setStatus("أنه عملية النقل أو التثبيت الحالية أولاً ثم حاول تثبيت التطبيق.")
             return
         }
-        val needsPackageDownload = entry.uri.isBlank()
         TransferRuntime.cancelRequested = false
         TransferRuntime.paused = false
-        if (needsPackageDownload && !startTransferKeepAlive()) return
-        setStatus("جارٍ تجهيز ملف " + entry.name + " للتثبيت المباشر...")
+        setStatus("جارٍ تجهيز التثبيت المباشر لـ " + entry.name + "...")
         Thread {
-            var connection: HttpURLConnection? = null
             try {
                 if (entry.uri.isNotBlank()) {
                     val uri = Uri.parse(entry.uri)
@@ -1652,67 +1649,94 @@ class MainActivity : Activity() {
                 } else {
                     val parsed = URL(entry.url)
                     if (parsed.protocol != "http" && parsed.protocol != "https") throw Exception("رابط PKG غير مدعوم.")
-                    var pkgName = try {
-                        java.net.URLDecoder.decode(parsed.path.substringAfterLast('/'), "UTF-8")
-                    } catch (_: Exception) { "" }
+                    var pkgName = try { java.net.URLDecoder.decode(parsed.path.substringAfterLast('/'), "UTF-8") } catch (_: Exception) { "" }
                     if (pkgName.isBlank() || !pkgName.endsWith(".pkg", true)) pkgName = entry.id + ".pkg"
-                    val file = java.io.File(cacheDir, "ps4-app-" + entry.id + ".pkg")
-                    connection = (parsed.openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 20000
-                        readTimeout = 45000
-                        instanceFollowRedirects = true
-                        setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
-                    }
-                    connection!!.connect()
-                    if (connection!!.responseCode !in 200..299) throw Exception("تعذر تنزيل ملف PKG (HTTP " + connection!!.responseCode + ").")
-                    val total = connection!!.getHeaderFieldLong("Content-Length", entry.size)
-                    updateTransferNotification(entry.name, 0, "Downloading package before PS4 install")
-                    var received = 0L
-                    var lastUi = 0L
-                    connection!!.inputStream.use { source ->
-                        file.outputStream().use { target ->
-                            val buffer = ByteArray(256 * 1024)
-                            while (true) {
-                                while (TransferRuntime.paused && !TransferRuntime.cancelRequested) Thread.sleep(250L)
-                                if (TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل PKG قبل التثبيت.")
-                                val count = source.read(buffer)
-                                if (count < 0) break
-                                if (TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل PKG قبل التثبيت.")
-                                target.write(buffer, 0, count)
-                                received += count
-                                val now = System.currentTimeMillis()
-                                if (now - lastUi >= 250L) {
-                                    lastUi = now
-                                    val percent = if (total > 0L) (received * 100L / total).toInt().coerceIn(0, 99) else 0
-                                    updateTransferNotification(entry.name, percent, fmt(received) + (if (total > 0L) " / " + fmt(total) else ""))
-                                    runOnUiThread {
-                                        progress.max = 1000
-                                        progress.progress = if (total > 0L) (received * 1000L / total).toInt().coerceIn(0, 1000) else 0
-                                        speedText.text = "تنزيل PKG قبل التثبيت: " + fmt(received) + (if (total > 0L) " / " + fmt(total) else "")
-                                    }
-                                }
-                            }
-                            target.flush()
-                        }
-                    }
-                    if (received <= 0L || (total > 0L && received != total)) {
-                        throw Exception("حجم ملف PKG الذي تم تنزيله غير مكتمل.")
-                    }
-                    val size = file.length()
-                    if (size <= 0L) throw Exception("ملف PKG الذي تم تنزيله فارغ.")
+                    val size = probeRemotePkgSize(entry.url, entry.size)
                     runOnUiThread {
-                        setStatus("اكتمل تجهيز PKG. جارٍ إرساله إلى PS4...")
-                        startDirectInstall(Uri.fromFile(file), pkgName, size)
+                        setStatus("تم الاتصال بمصدر الإنترنت. سيُرسل PS4 الحزمة مباشرة من اتصال الهاتف دون انتظار تنزيلها كاملة.")
+                        startDirectInstallFromUrl(entry.url, pkgName, size)
                     }
                 }
             } catch (e: Exception) {
-                if (needsPackageDownload && directInstallServer == null) stopTransferKeepAlive()
-                setStatus("تعذر تثبيت " + entry.name + ": " + (e.message ?: "خطأ غير معروف") +
-                    ". تأكد من تشغيل Remote Package Installer على PS4 والمنفذ 12800.")
-            } finally {
-                connection?.disconnect()
+                setStatus("تعذر بدء التثبيت المباشر لـ " + entry.name + ": " + (e.message ?: "خطأ غير معروف") +
+                    ". تأكد من الإنترنت واتصال PS4 وتشغيل Remote Package Installer على المنفذ 12800.")
             }
         }.start()
+    }
+
+    private fun probeRemotePkgSize(sourceUrl: String, fallbackSize: Long): Long {
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(sourceUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "HEAD"; connectTimeout = 15000; readTimeout = 20000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
+            }
+            if (connection.responseCode in 200..299 && connection.contentLengthLong > 0L) return connection.contentLengthLong
+        } finally { connection?.disconnect() }
+        connection = null
+        try {
+            connection = (URL(sourceUrl).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"; connectTimeout = 15000; readTimeout = 20000
+                instanceFollowRedirects = true
+                setRequestProperty("Range", "bytes=0-0")
+                setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
+            }
+            val code = connection.responseCode
+            if (code !in 200..299) throw Exception("مصدر PKG أعاد HTTP $code.")
+            val rangeTotal = Regex("/(\\d+)").find(connection.getHeaderField("Content-Range").orEmpty())
+                ?.groupValues?.getOrNull(1)?.toLongOrNull() ?: -1L
+            val size = if (rangeTotal > 0L) rangeTotal else if (code == HttpURLConnection.HTTP_OK) connection.contentLengthLong else fallbackSize
+            if (size > 0L) return size
+        } finally { connection?.disconnect() }
+        if (fallbackSize > 0L) return fallbackSize
+        throw Exception("تعذر معرفة حجم ملف PKG من الخادم.")
+    }
+
+    private fun skipInputFully(input: InputStream, bytes: Long) {
+        var remaining = bytes
+        while (remaining > 0L) {
+            val skipped = input.skip(remaining)
+            if (skipped > 0L) remaining -= skipped
+            else {
+                if (input.read() < 0) throw Exception("انتهى مصدر PKG قبل موضع الجزء المطلوب.")
+                remaining--
+            }
+        }
+    }
+
+    private fun openPkgRange(uri: Uri, start: Long, end: Long): InputStream {
+        val input = openPkgInputStream(uri)
+        try { skipInputFully(input, start) } catch (e: Exception) { input.close(); throw e }
+        return input
+    }
+
+    private fun openRemotePkgRange(sourceUrl: String, start: Long, end: Long): InputStream {
+        val connection = (URL(sourceUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"; connectTimeout = 20000; readTimeout = 60000
+            instanceFollowRedirects = true
+            setRequestProperty("Range", "bytes=$start-$end")
+            setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
+            useCaches = false
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) throw Exception("مصدر PKG أعاد HTTP $code أثناء الإرسال.")
+            val input = connection.inputStream
+            if (code == HttpURLConnection.HTTP_OK && start > 0L) skipInputFully(input, start)
+            return object : java.io.FilterInputStream(input) {
+                override fun close() {
+                    try { super.close() } finally { connection.disconnect() }
+                }
+            }
+        } catch (e: Exception) {
+            connection.disconnect()
+            throw e
+        }
+    }
+
+    private fun startDirectInstallFromUrl(sourceUrl: String, name: String, size: Long) {
+        startDirectInstallSource(name, size) { start, end -> openRemotePkgRange(sourceUrl, start, end) }
     }
 
     private fun downloadPs4AppToDownloads(entry: Ps4AppEntry) {
@@ -2600,6 +2624,10 @@ runOnUiThread {
     }
 
     private fun startDirectInstall(uri: Uri, name: String, size: Long) {
+        startDirectInstallSource(name, size) { start, end -> openPkgRange(uri, start, end) }
+    }
+
+    private fun startDirectInstallSource(name: String, size: Long, openRange: (Long, Long) -> InputStream) {
         saveAll()
         TransferRuntime.cancelRequested = false
         TransferRuntime.paused = false
@@ -2620,7 +2648,7 @@ runOnUiThread {
                 previousServer?.close()
                 val currentServer = LocalPkgHttpServer(
                     name, size,
-                    { openPkgInputStream(uri) },
+                    openRange,
                     { sent, total, speed ->
                         runOnUiThread {
                             progress.max = 1000
