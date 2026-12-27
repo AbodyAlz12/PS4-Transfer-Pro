@@ -4362,7 +4362,7 @@ runOnUiThread {
                                     val out = ds.getOutputStream()
                                     val buffer = ByteArray(512 * 1024)
                                     var sent = 0L
-                                    val startTime = System.currentTimeMillis()
+                                    val startTime = android.os.SystemClock.elapsedRealtime()
                                     var lastUiUpdate = 0L
                                     var lastSpeedSampleTime = startTime
                                     var lastSpeedSampleBytes = 0L
@@ -4372,7 +4372,7 @@ runOnUiThread {
                                     try {
                                         while (true) {
                                             if (awaitQueueResume(task)) {
-                                                lastSpeedSampleTime = System.currentTimeMillis()
+                                                lastSpeedSampleTime = android.os.SystemClock.elapsedRealtime()
                                                 lastSpeedSampleBytes = sent
                                                 displayedSpeed = 0.0
                                             }
@@ -4383,7 +4383,7 @@ runOnUiThread {
                                             digest?.update(buffer, 0, count)
                                             sent += count
                                             synchronized(queueLock) { task.sent = sent }
-                                            val now = System.currentTimeMillis()
+                                            val now = android.os.SystemClock.elapsedRealtime()
                                             if (now - lastBatteryCheck >= 5000L) {
                                                 lastBatteryCheck = now
                                                 val battery = getSystemService(BATTERY_SERVICE) as BatteryManager
@@ -4399,7 +4399,7 @@ runOnUiThread {
                                                 val intervalBytes = sent - lastSpeedSampleBytes
                                                 val measured = intervalBytes / intervalSeconds
                                                 displayedSpeed = if (displayedSpeed == 0.0) measured else
-                                                    (displayedSpeed * 0.45) + (measured * 0.55)
+                                                    (displayedSpeed * 0.25) + (measured * 0.75)
                                                 lastSpeedSampleTime = now
                                                 lastSpeedSampleBytes = sent
                                             }
@@ -4433,7 +4433,6 @@ runOnUiThread {
                                                 updateTransferNotification(task.name, percent, fmt(sent) + " / " + fmt(task.size) + " • " + String.format(Locale.US, "%.2f MB/s", displayedSpeed / 1048576.0))
                                             }
                                         }
-                                        out.flush()
                                     } finally {
                                         try { input.close() } catch (_: Exception) {}
                                         try { out.close() } catch (_: Exception) {}
