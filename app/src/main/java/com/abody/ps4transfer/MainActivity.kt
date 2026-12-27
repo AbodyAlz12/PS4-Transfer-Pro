@@ -643,6 +643,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         appsHeader.addView(appsTitle)
+        appsHeader.addView(smallBtn("📚 المكتبات") { showOfficialPs4Libraries() })
         apps.addView(appsHeader)
         val appsSearch = input("").apply {
             hint = tr("ابحث باسم التطبيق")
@@ -1840,7 +1841,9 @@ class MainActivity : Activity() {
             "RetroArch — المصدر الرسمي",
             "Libretro Docs — قائمة الأنوية المدعومة",
             "Internet Archive — ملفات قانونية ومجانية فقط",
-            "GitHub — مشاريع PS4 Emulator"
+            "GitHub — مشاريع PS4 Emulator",
+            "Brewology — ألعاب PS4 Homebrew",
+            "Brewology — دليل ألعاب Homebrew"
         )
         val urls = arrayOf(
             "https://github.com/LightningMods/PS4-Store",
@@ -1876,7 +1879,9 @@ class MainActivity : Activity() {
             "https://www.retroarch.com/",
             "https://docs.libretro.com/",
             "https://archive.org/details/software",
-            "https://github.com/topics/ps4-emulator"
+            "https://github.com/topics/ps4-emulator",
+            "https://store.brewology.com/ps4/games/",
+            "https://www.gamebrew.org/wiki/Category:PlayStation_4_homebrew"
         )
         showDarkDialog(AlertDialog.Builder(this)
             .setTitle("مكتبات ومصادر PS4 الرسمية")
