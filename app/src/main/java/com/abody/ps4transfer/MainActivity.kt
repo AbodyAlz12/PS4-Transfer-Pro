@@ -1717,10 +1717,15 @@ class MainActivity : Activity() {
             startUrlDownload(pendingUrlDownload, targetUri, pendingUrlDownloadName)
         } else if (requestCode == 106 && resultCode == RESULT_OK && data?.data != null) {
             val uri = data.data!!
+            val name = fileName(uri)
+            if (!name.endsWith(".pkg", true)) {
+                setStatus("مكتبة تطبيقات PS4 تقبل ملفات PKG فقط.")
+                return
+            }
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             pendingLibraryUri = uri
             pendingLibraryUrl = null
-            showPs4AppMetadataDialog(fileName(uri), fileSize(uri))
+            showPs4AppMetadataDialog(name, fileSize(uri))
         } else if (requestCode == 107 && resultCode == RESULT_OK && data?.data != null) {
             val entry = loadPs4Apps().firstOrNull { it.id == pendingLibraryDownloadId }
             pendingLibraryDownloadId = null
