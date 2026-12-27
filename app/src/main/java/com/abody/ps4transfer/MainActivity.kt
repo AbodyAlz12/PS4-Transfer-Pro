@@ -180,6 +180,28 @@ class MainActivity : Activity() {
     @Volatile private var queueRunning = false
     @Volatile private var queuePaused = false
     @Volatile private var activeTaskId: String? = null
+    @Volatile private var liveTransferName = ""
+    @Volatile private var liveTransferSent = 0L
+    @Volatile private var liveTransferTotal = 0L
+    @Volatile private var liveTransferSpeed = 0.0
+    @Volatile private var liveTransferLastDataAt = 0L
+    private val liveSpeedHandler = Handler(Looper.getMainLooper())
+    private val liveSpeedTicker = object : Runnable {
+        override fun run() {
+            if (!queueRunning || !::speedText.isInitialized) return
+            val now = android.os.SystemClock.elapsedRealtime()
+            val stale = liveTransferLastDataAt > 0L && now - liveTransferLastDataAt >= 650L
+            val speed = if (stale) 0.0 else liveTransferSpeed
+            val remaining = (liveTransferTotal - liveTransferSent).coerceAtLeast(0L)
+            val eta = if (speed > 1.0 && remaining > 0L) formatEta(kotlin.math.ceil(remaining / speed).toLong())
+                else if (remaining == 0L) "0 ثانية" else "جارٍ انتظار البيانات..."
+            speedText.text = liveTransferName + "\\n" + fmt(liveTransferSent) +
+                (if (liveTransferTotal > 0L) " / " + fmt(liveTransferTotal) else "") +
+                " • " + String.format(Locale.US, "%.2f MB/s", speed / 1048576.0) +
+                "\\nالوقت المتبقي: " + eta
+            liveSpeedHandler.postDelayed(this, 200L)
+        }
+    }
     @Volatile private var activeDataSocket: Socket? = null
     private val cancelledTaskIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private lateinit var queueBox: LinearLayout
@@ -4373,6 +4395,13 @@ runOnUiThread {
                                     var lastSpeedSampleTime = startTime
                                     var lastSpeedSampleBytes = 0L
                                     var displayedSpeed = 0.0
+                                    liveTransferName = task.name
+                                    liveTransferSent = 0L
+                                    liveTransferTotal = task.size
+                                    liveTransferSpeed = 0.0
+                                    liveTransferLastDataAt = android.os.SystemClock.elapsedRealtime()
+                                    liveSpeedHandler.removeCallbacks(liveSpeedTicker)
+                                    liveSpeedHandler.postDelayed(liveSpeedTicker, 200L)
                                     var lowBatteryWarned = false
                                     var lastBatteryCheck = startTime
                                     try {
@@ -4390,6 +4419,8 @@ runOnUiThread {
                                             sent += count
                                             synchronized(queueLock) { task.sent = sent }
                                             val now = android.os.SystemClock.elapsedRealtime()
+                                            liveTransferSent = sent
+                                            liveTransferLastDataAt = now
                                             if (now - lastBatteryCheck >= 5000L) {
                                                 lastBatteryCheck = now
                                                 val battery = getSystemService(BATTERY_SERVICE) as BatteryManager
@@ -4409,6 +4440,7 @@ runOnUiThread {
                                                     (displayedSpeed * 0.15) + (measured * 0.85)
                                                 lastSpeedSampleTime = now
                                                 lastSpeedSampleBytes = sent
+                                                liveTransferSpeed = displayedSpeed
                                             }
                                             val averageSpeed = sent / ((now - startTime).coerceAtLeast(1L) / 1000.0)
                                             val percent = (sent * 100 / task.size).toInt().coerceIn(0, 100)
@@ -5548,6 +5580,7 @@ runOnUiThread {
 
     override fun onDestroy() {
         discoveryHandler.removeCallbacks(periodicDiscovery)
+        liveSpeedHandler.removeCallbacks(liveSpeedTicker)
         try { unregisterReceiver(transferCommandReceiver) } catch (_: Exception) {}
         super.onDestroy()
     }
