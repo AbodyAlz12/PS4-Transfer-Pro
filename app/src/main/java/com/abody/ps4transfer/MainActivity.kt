@@ -414,9 +414,18 @@ class MainActivity : Activity() {
                 showFiles()
             }
         })
-        r5.addView(smallBtn("＋ مجلد جديد") {
-            askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) }
-        })
+        val addFolder = TextView(this).apply {
+            text = "+"
+            textSize = 28f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rounded(surfaceAlt, 14f)
+            layoutParams = LinearLayout.LayoutParams(54, 48).apply { setMargins(7, 7, 7, 7) }
+            setOnClickListener { askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) } }
+            contentDescription = tr("مجلد جديد")
+        }
+        r5.addView(addFolder)
         phoneFolderSelectButton = smallBtn("اختيار مجلد") { pickPhoneFolder() }.apply {
             visibility = View.GONE
         }
