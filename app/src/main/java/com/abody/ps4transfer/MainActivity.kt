@@ -1749,6 +1749,7 @@ class MainActivity : Activity() {
                     }
                 }
                 if (copied <= 0L) throw Exception("تم استلام ملف فارغ.")
+                if (total > 0L && copied != total) throw Exception("التنزيل غير مكتمل: تم استلام " + fmt(copied) + " من " + fmt(total))
                 contentResolver.update(target!!, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
                 updateTransferNotification(safeName, 100, "Download complete")
                 postDownloadCompleteNotification(entry.name)
@@ -2509,9 +2510,11 @@ runOnUiThread {
                 if (saveToDownloads) try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) {}
                 setStatus("فشل تنزيل الرابط: " + failure)
             } finally {
+                val wasCancelled = urlDownloadCancelled || TransferRuntime.cancelRequested
                 urlDownloadConnection = null
                 urlDownloadRunning = false
                 urlDownloadPaused = false
+                urlDownloadCancelled = wasCancelled
                 TransferRuntime.cancelRequested = false
                 TransferRuntime.paused = false
                 runOnUiThread {
