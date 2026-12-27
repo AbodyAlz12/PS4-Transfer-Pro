@@ -22,7 +22,8 @@ class LocalPkgHttpServer(
     private val fileSize: Long,
     private val openFile: () -> InputStream,
     private val onProgress: (Long, Long, Double) -> Unit,
-    private val onComplete: () -> Unit
+    private val onComplete: () -> Unit,
+    private val onStopped: () -> Unit
 ) : Closeable {
     private val server = ServerSocket()
     private val workers = Executors.newFixedThreadPool(4) { runnable ->
@@ -34,6 +35,7 @@ class LocalPkgHttpServer(
     @Volatile private var lastActivity = System.currentTimeMillis()
     @Volatile private var completedAt = 0L
     @Volatile private var completionReported = false
+    @Volatile private var stoppedReported = false
     private var lastProgressTime = System.currentTimeMillis()
     private var lastProgressBytes = 0L
     private val token = java.util.UUID.randomUUID().toString().replace("-", "")
@@ -64,7 +66,7 @@ class LocalPkgHttpServer(
                 } catch (_: SocketTimeoutException) {
                     val now = System.currentTimeMillis()
                     if ((completedAt > 0L && now - completedAt >= 120000L) ||
-                        now - lastActivity >= TimeUnit.MINUTES.toMillis(30)) break
+                        now - lastActivity >= TimeUnit.MINUTES.toMillis(10)) break
                 } catch (_: Exception) {
                     if (running) break
                 }
@@ -244,5 +246,9 @@ class LocalPkgHttpServer(
         running = false
         try { server.close() } catch (_: Exception) {}
         workers.shutdownNow()
+        if (!stoppedReported) {
+            stoppedReported = true
+            try { onStopped() } catch (_: Exception) {}
+        }
     }
 }
