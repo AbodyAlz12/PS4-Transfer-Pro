@@ -2559,9 +2559,9 @@ class MainActivity : Activity() {
                         var lastSampleBytes = 0L
                         var speedBytes = 0.0
                         var lastUi = 0L
-                        ds.getInputStream().use { input ->
-                            output.use { out ->
-                                val buffer = ByteArray(262144)
+                        BufferedInputStream(ds.getInputStream(), 1024 * 1024).use { input ->
+                            BufferedOutputStream(output, 1024 * 1024).use { out ->
+                                val buffer = ByteArray(1024 * 1024)
                                 while (true) {
                                     val count = input.read(buffer)
                                     if (count < 0) break
