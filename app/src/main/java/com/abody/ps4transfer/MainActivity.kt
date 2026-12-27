@@ -1319,7 +1319,7 @@ class MainActivity : Activity() {
                 Ps4AppEntry("emusuni", "EmuSuNi — مشغل المحاكيات", "واجهة واحدة لمحاكاة أنظمة كثيرة مثل NES وSNES وN64 وPS1 وPSP وDreamcast وأجهزة أخرى. لا يتضمن ألعاباً أو BIOS أو مفاتيح؛ بعض الأنظمة تجريبية وقد تكون بطيئة. حجم PKG كبير.", "مشغلات", "v00.27", 219571200L, "", "https://store.brewology.com/dl/29039/EmuSuNi-v00.27.pkg")
             )
             var changed = false
-            newApps.forEach { app -> if (result.none { it.id == app.id }) { result.add(app); changed = true } }
+            newApps.forEach { app -> if (result.none { it.id == app.id }) { result.add(app.copy(updatedAt = System.currentTimeMillis())); changed = true } }
             catalogPrefs.edit().putBoolean("ps4_catalog_wave10_20261227", true).apply()
             if (changed) savePs4Apps(result)
         }
