@@ -1,0 +1,248 @@
+package com.abody.ps4transfer
+
+import java.io.BufferedReader
+import java.io.Closeable
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketTimeoutException
+import java.net.URLEncoder
+import java.util.TreeMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * Small LAN HTTP server used only while PS4 Remote Package Installer fetches
+ * one selected PKG from this phone. Supports HEAD and single-byte-range GETs.
+ */
+class LocalPkgHttpServer(
+    private val fileName: String,
+    private val fileSize: Long,
+    private val openFile: () -> InputStream,
+    private val onProgress: (Long, Long, Double) -> Unit,
+    private val onComplete: () -> Unit
+) : Closeable {
+    private val server = ServerSocket()
+    private val workers = Executors.newFixedThreadPool(4) { runnable ->
+        Thread(runnable, "pkg-http-client").apply { isDaemon = true }
+    }
+    private val coverage = TreeMap<Long, Long>()
+    private val coverageLock = Any()
+    @Volatile private var running = false
+    @Volatile private var lastActivity = System.currentTimeMillis()
+    @Volatile private var completedAt = 0L
+    @Volatile private var completionReported = false
+    private var lastProgressTime = System.currentTimeMillis()
+    private var lastProgressBytes = 0L
+    private val token = java.util.UUID.randomUUID().toString().replace("-", "")
+    val requestPath: String = "/pkg/" + token + "/" +
+        URLEncoder.encode(fileName, "UTF-8").replace("+", "%20")
+
+    fun start(): Int {
+        require(fileSize > 0L) { "PKG file is empty" }
+        server.reuseAddress = true
+        server.bind(InetSocketAddress("0.0.0.0", 0))
+        server.soTimeout = 30000
+        running = true
+        Thread({ acceptLoop() }, "pkg-http-server").apply { isDaemon = true }.start()
+        return server.localPort
+    }
+
+    private fun acceptLoop() {
+        try {
+            while (running) {
+                try {
+                    val socket = server.accept()
+                    lastActivity = System.currentTimeMillis()
+                    try {
+                        workers.execute { handle(socket) }
+                    } catch (_: Exception) {
+                        try { socket.close() } catch (_: Exception) {}
+                    }
+                } catch (_: SocketTimeoutException) {
+                    val now = System.currentTimeMillis()
+                    if ((completedAt > 0L && now - completedAt >= 120000L) ||
+                        now - lastActivity >= TimeUnit.MINUTES.toMillis(30)) break
+                } catch (_: Exception) {
+                    if (running) break
+                }
+            }
+        } finally {
+            close()
+        }
+    }
+
+    private fun handle(socket: Socket) {
+        socket.use { client ->
+            try {
+                client.soTimeout = 30000
+                val reader = BufferedReader(InputStreamReader(client.getInputStream(), Charsets.ISO_8859_1))
+                val request = reader.readLine() ?: return
+                val parts = request.split(" ")
+                if (parts.size < 2) {
+                    respond(client, 400, "Bad Request", "Invalid request")
+                    return
+                }
+                val method = parts[0].uppercase()
+                val target = parts[1].substringBefore("?")
+                val headers = HashMap<String, String>()
+                var headerCount = 0
+                while (headerCount++ < 100) {
+                    val line = reader.readLine() ?: break
+                    if (line.isEmpty()) break
+                    val colon = line.indexOf(':')
+                    if (colon > 0) headers[line.substring(0, colon).trim().lowercase()] =
+                        line.substring(colon + 1).trim()
+                }
+                lastActivity = System.currentTimeMillis()
+                if (target != requestPath) {
+                    respond(client, 404, "Not Found", "Not found")
+                    return
+                }
+                if (method != "GET" && method != "HEAD") {
+                    respond(client, 405, "Method Not Allowed", "Only GET and HEAD are supported")
+                    return
+                }
+
+                val range = parseRange(headers["range"])
+                if (range == null) {
+                    val output = client.getOutputStream()
+                    val header = "HTTP/1.1 416 Range Not Satisfiable\r\n" +
+                        "Content-Range: bytes */$fileSize\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    output.write(header.toByteArray(Charsets.ISO_8859_1))
+                    output.flush()
+                    return
+                }
+                val (start, end, partial) = range
+                val length = end - start + 1L
+                val status = if (partial) "206 Partial Content" else "200 OK"
+                val output = client.getOutputStream()
+                val header = buildString {
+                    append("HTTP/1.1 ").append(status).append("\r\n")
+                    append("Content-Type: application/octet-stream\r\n")
+                    append("Content-Length: ").append(length).append("\r\n")
+                    append("Accept-Ranges: bytes\r\n")
+                    if (partial) append("Content-Range: bytes ").append(start).append("-").append(end)
+                        .append("/").append(fileSize).append("\r\n")
+                    append("Cache-Control: no-store\r\n")
+                    append("Connection: close\r\n\r\n")
+                }
+                output.write(header.toByteArray(Charsets.ISO_8859_1))
+                output.flush()
+                if (method == "HEAD") return
+
+                openFile().use { input ->
+                    skipFully(input, start)
+                    val buffer = ByteArray(256 * 1024)
+                    var remaining = length
+                    var position = start
+                    while (remaining > 0L && running) {
+                        val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                        if (count < 0) throw IllegalStateException("Source PKG ended before expected size")
+                        output.write(buffer, 0, count)
+                        position += count
+                        remaining -= count
+                        reportCoverage(position - count, position - 1L)
+                    }
+                    output.flush()
+                    if (remaining == 0L) lastActivity = System.currentTimeMillis()
+                }
+            } catch (_: Exception) {
+                // A client may close a range request early; a later range can retry it.
+            }
+        }
+    }
+
+    private fun parseRange(header: String?): Triple<Long, Long, Boolean>? {
+        if (header.isNullOrBlank()) return Triple(0L, fileSize - 1L, false)
+        if (!header.startsWith("bytes=", ignoreCase = true)) return null
+        val value = header.substringAfter("=").trim()
+        if (value.contains(",")) return null
+        val pair = value.split("-", limit = 2)
+        if (pair.size != 2) return null
+        val start: Long
+        val end: Long
+        if (pair[0].isBlank()) {
+            val suffix = pair[1].toLongOrNull() ?: return null
+            if (suffix <= 0L) return null
+            start = (fileSize - suffix).coerceAtLeast(0L)
+            end = fileSize - 1L
+        } else {
+            start = pair[0].toLongOrNull() ?: return null
+            end = if (pair[1].isBlank()) fileSize - 1L else pair[1].toLongOrNull() ?: return null
+        }
+        if (start < 0L || start >= fileSize || end < start) return null
+        return Triple(start, end.coerceAtMost(fileSize - 1L), true)
+    }
+
+    private fun skipFully(input: InputStream, amount: Long) {
+        var remaining = amount
+        while (remaining > 0L) {
+            val skipped = input.skip(remaining)
+            if (skipped > 0L) {
+                remaining -= skipped
+            } else {
+                if (input.read() < 0) throw IllegalStateException("Could not seek within PKG file")
+                remaining--
+            }
+        }
+    }
+
+    private fun reportCoverage(start: Long, end: Long) {
+        var completedNow = false
+        var progressBytes = 0L
+        var speed = 0.0
+        synchronized(coverageLock) {
+            var mergedStart = start
+            var mergedEnd = end
+            val overlaps = coverage.entries.filter { it.value + 1L >= mergedStart && it.key <= mergedEnd + 1L }
+            for (entry in overlaps) {
+                mergedStart = minOf(mergedStart, entry.key)
+                mergedEnd = maxOf(mergedEnd, entry.value)
+                coverage.remove(entry.key)
+            }
+            coverage[mergedStart] = mergedEnd
+            progressBytes = coverage.entries.sumOf { it.value - it.key + 1L }.coerceAtMost(fileSize)
+            val now = System.currentTimeMillis()
+            val elapsed = now - lastProgressTime
+            if (elapsed >= 500L || progressBytes >= fileSize) {
+                speed = if (elapsed > 0L) ((progressBytes - lastProgressBytes).coerceAtLeast(0L) / 1_000_000.0) /
+                    (elapsed / 1000.0) else 0.0
+                lastProgressBytes = progressBytes
+                lastProgressTime = now
+            } else {
+                speed = -1.0
+            }
+            if (!completionReported && progressBytes >= fileSize) {
+                completionReported = true
+                completedAt = now
+                completedNow = true
+            }
+        }
+        if (speed >= 0.0) {
+            try { onProgress(progressBytes, fileSize, speed) } catch (_: Exception) {}
+        }
+        if (completedNow) {
+            try { onComplete() } catch (_: Exception) {}
+        }
+    }
+
+    private fun respond(socket: Socket, code: Int, reason: String, body: String) {
+        val bytes = body.toByteArray(Charsets.UTF_8)
+        val header = "HTTP/1.1 $code $reason\r\nContent-Type: text/plain; charset=utf-8\r\n" +
+            "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+        socket.getOutputStream().apply {
+            write(header.toByteArray(Charsets.ISO_8859_1))
+            write(bytes)
+            flush()
+        }
+    }
+
+    override fun close() {
+        running = false
+        try { server.close() } catch (_: Exception) {}
+        workers.shutdownNow()
+    }
+}
