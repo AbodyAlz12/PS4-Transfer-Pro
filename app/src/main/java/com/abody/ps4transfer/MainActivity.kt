@@ -1720,8 +1720,6 @@ class MainActivity : Activity() {
                     "wineps4" to "iHaiDeeZ/WinePS4",
                     "pcps4" to "Skysbed/PCPS4",
                     "touhou06" to "EmiiBytee/Touhou-PS4",
-                    "touhou07" to "EmiiBytee/Touhou-PS4",
-                    "touhou08" to "EmiiBytee/Touhou-PS4",
                     "mkxpzps4" to "igi4474/mkxp-z-ps4",
                     "funkinnative" to "KSOFCCS/FunkinNative",
                     "np2kaips4" to "EmiiBytee/np2kai-ps4",
@@ -1732,13 +1730,8 @@ class MainActivity : Activity() {
                     "playtubekids" to "kidseib/PlaytubePS4-kidsyoutube",
                     "calizaps4" to "felipebasurto/caliza",
                     "v7playerlite" to "realityofai32-stack/PS4-IPTV-STREMIO",
-                    "hearbridge1352" to "X-F1REBALL-X/HearBridge-PS4",
                     "xcloud4ps4" to "asp11edgr/XCloud4",
                     "ioquake3q00" to "Mayo1970/ioQuake3-PS4",
-                    "ioquake3q01" to "Mayo1970/ioQuake3-PS4",
-                    "ioquake3q02" to "Mayo1970/ioQuake3-PS4",
-                    "ioquake3q03" to "Mayo1970/ioQuake3-PS4",
-                    "ioquake3q04" to "Mayo1970/ioQuake3-PS4",
                     "vcfg" to "vcfg-labs/vcfg"
                 )
                 val current = loadPs4Apps().toMutableList()
