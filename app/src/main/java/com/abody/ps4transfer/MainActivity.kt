@@ -1770,7 +1770,7 @@ class MainActivity : Activity() {
                     }
                     synchronized(queueLock) {
                         task.state = when {
-                            cancelledTaskIds.contains(task.id) -> "cancelled"
+                            cancelledTaskIds.contains(task.id) || TransferRuntime.cancelRequested -> "cancelled"
                             success -> "done"
                             else -> "failed"
                         }
@@ -1794,6 +1794,7 @@ class MainActivity : Activity() {
                 setStatus("توقف مركز النقل: " + explainFtpError(e.message ?: "خطأ غير معروف"))
             } finally {
                 synchronized(queueLock) {
+                    if (TransferRuntime.cancelRequested) transferQueue.clear()
                     queueRunning = false
                     queuePaused = false
                     if (::pauseButton.isInitialized) runOnUiThread { pauseButton.text = tr("إيقاف مؤقت") }
