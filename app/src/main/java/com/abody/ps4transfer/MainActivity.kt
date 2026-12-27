@@ -4129,8 +4129,9 @@ runOnUiThread {
                         displayed = end
                         if (sorted.isEmpty()) filesBox.addView(text(if (searchTerm.isBlank()) "المجلد فارغ" else "لا توجد نتائج للبحث", 14f, gray, false))
                         if (displayed < sorted.size) {
-                            val more = smallBtn("عرض المزيد (" + (sorted.size - displayed) + ")") {
-                                filesBox.removeView(it as View)
+                            lateinit var moreButtonRef: Button
+                            moreButtonRef = smallBtn("عرض المزيد (" + (sorted.size - displayed) + ")") {
+                                filesBox.removeView(moreButtonRef)
                                 renderNextBatch()
                             }
                             more.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 48).apply { setMargins(0, 8, 0, 12) }
