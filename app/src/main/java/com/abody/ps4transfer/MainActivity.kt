@@ -2259,12 +2259,11 @@ class MainActivity : Activity() {
             )
         ) { which ->
             if (which == 0) {
-                showModernChoiceDialog(
-                    "تأكيد التثبيت على PS4",
-                    "تأكد من اتصال الهاتف وPS4 بالشبكة نفسها، وتشغيل GoldHEN وRemote Package Installer على المنفذ 12800.",
-                    listOf("ابدأ التثبيت" to "سيتم إرسال ملف PKG إلى جهاز PS4.")
-                ) { installPs4App(entry) }
-            } else downloadPs4AppToDownloads(entry)
+                // Direct install is the explicit user choice; start it immediately without a second confirmation.
+                installPs4App(entry)
+            } else {
+                downloadPs4AppToDownloads(entry)
+            }
         }
     }
 
