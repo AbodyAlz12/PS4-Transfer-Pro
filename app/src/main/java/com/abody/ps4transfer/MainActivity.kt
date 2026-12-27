@@ -2787,15 +2787,16 @@ class MainActivity : Activity() {
     }
 
     private fun showQueueTools() {
-        val actions = arrayOf("إعادة محاولة الملفات الفاشلة", "حذف الملفات المكتملة", "مسح المهام غير النشطة")
-        AlertDialog.Builder(this).setTitle("إدارة قائمة النقل")
+        val actions = arrayOf("إلغاء العملية الحالية", "إعادة محاولة الملفات الفاشلة", "حذف الملفات المكتملة", "مسح المهام غير النشطة")
+        showDarkDialog(AlertDialog.Builder(this).setTitle("إدارة قائمة النقل")
             .setItems(actions) { _, which ->
                 when (which) {
-                    0 -> retryFailedTasks()
-                    1 -> clearCompletedTasks()
-                    2 -> confirmClearQueue()
+                    0 -> cancelAllTransfers()
+                    1 -> retryFailedTasks()
+                    2 -> clearCompletedTasks()
+                    3 -> confirmClearQueue()
                 }
-            }.setNegativeButton("إغلاق", null).show()
+            }.setNegativeButton("إغلاق", null))
     }
 
     private fun awaitQueueResume(task: TransferTask): Boolean {
