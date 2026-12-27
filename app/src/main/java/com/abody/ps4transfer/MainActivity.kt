@@ -1285,16 +1285,18 @@ class MainActivity : Activity() {
 
     private fun downloadPs4AppToUri(entry: Ps4AppEntry, targetUri: Uri) {
         Thread {
+            var connection: HttpURLConnection? = null
             try {
                 val source: InputStream = if (entry.uri.isNotBlank()) {
                     contentResolver.openInputStream(Uri.parse(entry.uri)) ?: throw Exception("تعذر فتح ملف PKG.")
                 } else {
-                    val connection = (URL(entry.url).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 15000; readTimeout = 30000
+                    connection = (URL(entry.url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15000
+                        readTimeout = 30000
                     }
-                    connection.connect()
-                    if (connection.responseCode !in 200..299) throw Exception("HTTP " + connection.responseCode)
-                    connection.inputStream
+                    connection!!.connect()
+                    if (connection!!.responseCode !in 200..299) throw Exception("HTTP " + connection!!.responseCode)
+                    connection!!.inputStream
                 }
                 source.use { input ->
                     val output = contentResolver.openOutputStream(targetUri) ?: throw Exception("تعذر إنشاء الملف على الهاتف.")
@@ -1302,8 +1304,10 @@ class MainActivity : Activity() {
                         val buffer = ByteArray(128 * 1024)
                         var copied = 0L
                         while (true) {
-                            val count = input.read(buffer); if (count < 0) break
-                            out.write(buffer, 0, count); copied += count
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            out.write(buffer, 0, count)
+                            copied += count
                             if (copied % (2L * 1024L * 1024L) < buffer.size) runOnUiThread {
                                 speedText.text = "تنزيل " + entry.name + " • " + fmt(copied)
                             }
@@ -1312,8 +1316,12 @@ class MainActivity : Activity() {
                     }
                 }
                 setStatus("تم تنزيل " + entry.name + " إلى الهاتف.")
-            } catch (e: Exception) { setStatus("فشل تنزيل PKG: " + (e.message ?: "خطأ غير معروف")) }
-            finally { runOnUiThread { speedText.text = ""; progress.progress = 0 } }
+            } catch (e: Exception) {
+                setStatus("فشل تنزيل PKG: " + (e.message ?: "خطأ غير معروف"))
+            } finally {
+                connection?.disconnect()
+                runOnUiThread { speedText.text = ""; progress.progress = 0 }
+            }
         }.start()
     }
 
