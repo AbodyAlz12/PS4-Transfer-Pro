@@ -3832,7 +3832,8 @@ runOnUiThread {
                 val ip = address.address
                 if (ip is Inet4Address && ip.isSiteLocalAddress && !ip.isLoopbackAddress) {
                     val priority = if (n.startsWith("wlan") || n.startsWith("wifi") || n.startsWith("p2p")) 0 else 1
-                    found.add(priority to ip.hostAddress)
+                    val hostAddress = ip.hostAddress ?: continue
+                    found.add(priority to hostAddress)
                 }
             }
         }
