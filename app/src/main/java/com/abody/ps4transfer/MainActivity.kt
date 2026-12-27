@@ -1299,14 +1299,6 @@ class MainActivity : Activity() {
                     background = rounded(cardColor, 18f)
                     setPadding(14, 12, 14, 12)
                     val line = row().apply { gravity = Gravity.CENTER_VERTICAL }
-                    val glyph = when (entry.id) {
-                        "apollo" -> "🪽"
-                        "sspi" -> "📦"
-                        "orbiskit" -> "🗂"
-                        "ps4hub" -> "🎮"
-                        "orbisfox" -> "🌐"
-                        else -> when (entry.category) { "أدوات" -> "🧰"; "متاجر" -> "🛍"; "مشغلات" -> "▶"; "إعدادات" -> "⚙"; else -> "🎮" }
-                    }
                     val coverColors = when (entry.id) {
                         "apollo" -> intArrayOf(Color.parseColor("#315B91"), Color.parseColor("#14243F"))
                         "sspi" -> intArrayOf(Color.parseColor("#287C79"), Color.parseColor("#15333D"))
