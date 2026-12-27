@@ -3886,14 +3886,18 @@ runOnUiThread {
                 val cachedListing = remoteDirectoryCache[requestedPath]?.takeIf {
                     System.currentTimeMillis() - it.first < 5000L
                 }?.second
-                val listing = cachedListing ?: ftp { f ->
-                    val data = f.data()
-                    val response = f.send("LIST " + requestedPath)
-                    if (!response.startsWith("1")) { data.close(); throw Exception(response) }
-                    val content = data.use { it.getInputStream().bufferedReader().readText() }
-                    f.readReply()
-                    content
-                }.also { remoteDirectoryCache[requestedPath] = System.currentTimeMillis() to it }
+                val listing = cachedListing ?: run {
+                    var fetchedListing = ""
+                    ftp { f ->
+                        val data = f.data()
+                        val response = f.send("LIST " + requestedPath)
+                        if (!response.startsWith("1")) { data.close(); throw Exception(response) }
+                        fetchedListing = data.use { it.getInputStream().bufferedReader().readText() }
+                        f.readReply()
+                    }
+                    remoteDirectoryCache[requestedPath] = System.currentTimeMillis() to fetchedListing
+                    fetchedListing
+                }
                     val entries = mutableListOf<Triple<String, Boolean, Long>>()
                     val modifiedByName = mutableMapOf<String, Long>()
                     val showHidden = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("show_hidden_files", true)
