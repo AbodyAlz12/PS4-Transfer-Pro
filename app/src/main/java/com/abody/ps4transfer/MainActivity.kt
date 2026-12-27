@@ -1414,9 +1414,9 @@ class MainActivity : Activity() {
                     "chordwave" to "viktor23423512/Chordwave",
                     "emusuni" to "arturofuentes1988/EmuSuNi",
                     "ps4sx2" to "Phoenixx1202/PS4SX2",
-                    "rpcs3ps4" to "RoberixStudio/RPCS3-PS4",
-                    "mundocraft" to "giruai/MundoCraft-PS4",
-                    "vcfg" to "Melnikoff07/VCFG"
+                    "rpcs3ps4" to "RoberixStudios/rpcs3-port-for-ps4",
+                    "mundocraft" to "giruai/mundocraft-ps4",
+                    "vcfg" to "vcfg-labs/vcfg"
                 )
                 val current = loadPs4Apps().toMutableList()
                 for ((id, repository) in repos) {
