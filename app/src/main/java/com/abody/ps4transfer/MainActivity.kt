@@ -87,6 +87,7 @@ class MainActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var connStatusText: TextView
     private lateinit var filesBackButton: Button
+    private lateinit var filesFloatingBackButton: Button
     private lateinit var speedText: TextView
     private lateinit var pauseButton: Button
     private var activeProgressBar: ProgressBar? = null
@@ -110,6 +111,9 @@ class MainActivity : Activity() {
     private var pendingRemoteCopyName: String? = null
     private var fileGridMode = true
     private var pasteButton: Button? = null
+    @Volatile private var phoneCopyCancelRequested = false
+    @Volatile private var phoneCopyDataSocket: Socket? = null
+    private var phoneCopyDialog: AlertDialog? = null
     private var fileViewModeButton: Button? = null
     private var phoneFolderSelectButton: Button? = null
     @Volatile private var phoneTreeUri: Uri? = null
@@ -134,8 +138,6 @@ class MainActivity : Activity() {
     private lateinit var ps4AppsCategoryBar: LinearLayout
     private var ps4AppsSearchTerm = ""
     private var ps4AppsCategory = "الكل"
-    private var pendingLibraryUri: Uri? = null
-    private var pendingLibraryUrl: String? = null
     private var pendingLibraryDownloadId: String? = null
     private data class Ps4AppEntry(val id: String, val name: String, val description: String, val category: String, val version: String, val size: Long, val uri: String, val url: String)
     private val remoteCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -415,6 +417,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 showingPhoneFiles = true
                 updateFileSourceTabs()
+                pasteButton?.visibility = if (pendingPhoneCopyUri != null || pendingRemoteCopyPath != null) View.VISIBLE else View.GONE
                 filesBox.removeAllViews()
                 filesBox.addView(text("جارٍ فتح ملفات الهاتف...", 14f, gray, false))
                 showPhoneFiles()
@@ -427,6 +430,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 showingPhoneFiles = false
                 updateFileSourceTabs()
+                pasteButton?.visibility = if (pendingPhoneCopyUri != null || pendingRemoteCopyPath != null) View.VISIBLE else View.GONE
                 filesBox.removeAllViews()
                 filesBox.addView(text("جارٍ الاتصال بملفات PS4...", 14f, gray, false))
                 showFiles()
@@ -480,7 +484,35 @@ class MainActivity : Activity() {
         }
         fileToolbar.addView(fileViewModeButton)
         fileToolbar.addView(fileIcon("⋮", "أدوات مدير الملفات") { showFileManagerTools() })
+        pasteButton = Button(this).apply {
+            text = "لصق"; textSize = 12f; isAllCaps = false
+            setTextColor(Color.WHITE); background = rounded(blue, 12f)
+            minimumWidth = 0; minimumHeight = 0; minHeight = 0
+            layoutParams = LinearLayout.LayoutParams(0, 56, 1.15f).apply { setMargins(3, 2, 3, 2) }
+            visibility = View.GONE
+            setOnClickListener {
+                when {
+                    showingPhoneFiles && pendingRemoteCopyPath != null -> pasteRemoteCopy()
+                    showingPhoneFiles && pendingPhoneCopyUri != null -> pastePhoneCopy()
+                    !showingPhoneFiles && pendingPhoneCopyUri != null -> transferPhoneCopyToPs4()
+                    !showingPhoneFiles && pendingRemoteCopyPath != null -> pasteRemoteCopy()
+                }
+            }
+        }
+        fileToolbar.addView(pasteButton)
         files.addView(fileToolbar)
+
+        filesFloatingBackButton = Button(this).apply {
+            text = "↑"; textSize = 25f; isAllCaps = false; setTextColor(Color.WHITE)
+            background = rounded(blue, 28f); elevation = 10f
+            minimumWidth = 0; minimumHeight = 0; minHeight = 0
+            contentDescription = tr("الرجوع للمجلد السابق")
+            visibility = View.GONE
+            setOnClickListener { goUp() }
+        }
+        frame.addView(filesFloatingBackButton, FrameLayout.LayoutParams(58, 58, Gravity.BOTTOM or Gravity.END).apply {
+            rightMargin = 20; bottomMargin = 18
+        })
 
         filesBox = LinearLayout(this)
         filesBox.orientation = LinearLayout.VERTICAL
@@ -572,19 +604,6 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         appsHeader.addView(appsTitle)
-        val appsAdd = TextView(this).apply {
-            text = "+"
-            textSize = 28f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = null
-            includeFontPadding = true
-            layoutParams = LinearLayout.LayoutParams(44, 48)
-            setOnClickListener { showAddPs4AppOptions() }
-            contentDescription = tr("إضافة تطبيق")
-        }
-        appsHeader.addView(appsAdd)
         apps.addView(appsHeader)
         val appsSearch = input("").apply {
             hint = tr("ابحث باسم التطبيق")
@@ -1225,6 +1244,23 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave5_20261227", true).apply()
             if (changed) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave6_20261227", false)) {
+            val apolloIndex = result.indexOfFirst { it.id == "apollo" }
+            if (apolloIndex >= 0) {
+                val old = result[apolloIndex]
+                result[apolloIndex] = old.copy(version = "v2.5.0", size = 23330816L,
+                    url = "https://store.brewology.com/dl/31872/IV0000-APOL00004_00-APOLLO0000000PS4.pkg")
+            }
+            val newApps = listOf(
+                Ps4AppEntry("ps4mtp", "PS MTP Explorer", "مدير ملفات PS4 يتيح تصفح ونقل الملفات بين الهاتف عبر USB MTP ووحدات USB والقرص الداخلي، مع تثبيت ملفات PKG. يتطلب كابل USB يدعم البيانات وتفعيل GoldHEN؛ الإصدار 3.0 يذكر اختباره على Firmware 13.52.", "أدوات", "v3.0", 7025459L, "", "https://github.com/nueex/ps-mtp-explorer/releases/download/v3.0/PS-MTP-Explorer-3.0.pkg"),
+                Ps4AppEntry("rpingen", "Remote Package Installer NextGen", "مثبّت PKG شبكي يعرض قائمة النقل على PS4 ويدعم الإيقاف والاستئناف والإلغاء والتنزيل المتوازي. يعمل على المنفذ 12800 ويحتاج GoldHEN.", "أدوات", "v0.0.10", 6606029L, "", "https://store.brewology.com/dl/19282/RemotePkgInstallerNextGen-0.0.10.pkg"),
+                Ps4AppEntry("savesigner", "PS4 Save Signer", "إعادة توقيع نسخ حفظ PS4 المشفرة على USB للحساب الحالي مع تطبيق بعض ترقيعات Apollo. احتفظ بنسخة أصلية من ملفات الحفظ قبل التعديل.", "أدوات", "v2.4.2", 16567500L, "", "https://store.brewology.com/dl/18133/IV0000-PSSS00001_00-PS4SAVESIGNER000_brewology_com.pkg")
+            )
+            var changed = false
+            newApps.forEach { app -> if (result.none { it.id == app.id }) { result.add(app); changed = true } }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave6_20261227", true).apply()
+            if (changed || apolloIndex >= 0) savePs4Apps(result)
+        }
         return result
     }
 
@@ -1339,7 +1375,11 @@ class MainActivity : Activity() {
             "btaudio4" to "https://store.brewology.com/v2/shots/ps4/5116/icon-dd4db9dcada5.png",
             "fournaise" to "https://store.brewology.com/v2/shots/ps4/8104/icon-7c5de098a5f8.png",
             "pkgmerger" to "https://store.brewology.com/v2/shots/ps4/7836/icon-67f548d69c5e.png",
-            "p2ps" to "https://store.brewology.com/v2/shots/ps4/5137/icon-174eea0ff88b.png"
+            "p2ps" to "https://store.brewology.com/v2/shots/ps4/5137/icon-174eea0ff88b.png",
+            "apollo" to "https://store.brewology.com/v2/shots/ps4/380/icon-ddbd9b0b9724.png",
+            "ps4mtp" to "https://store.brewology.com/v2/shots/ps4/421/icon-55a577d1e76f.png",
+            "rpingen" to "https://store.brewology.com/v2/shots/ps4/373/icon-e0096d47731a.png",
+            "savesigner" to "https://store.brewology.com/v2/shots/ps4/5161/icon-c447df9173d0.png"
         )
         val key = urls[appId] ?: return
         ps4AppCoverCache[key]?.let { target.setImageBitmap(it); return }
@@ -1529,74 +1569,6 @@ class MainActivity : Activity() {
             }.setNegativeButton("إغلاق", null))
     }
 
-    private fun showAddPs4AppOptions() {
-        showDarkDialog(AlertDialog.Builder(this).setTitle("إضافة تطبيق إلى المكتبة")
-            .setItems(arrayOf("اختيار ملف PKG من الهاتف", "إضافة رابط مباشر لملف PKG")) { _, which ->
-                if (which == 0) {
-                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                    }
-                    startActivityForResult(intent, 106)
-                } else showPs4AppUrlDialog()
-            }.setNegativeButton("إلغاء", null))
-    }
-
-    private fun showPs4AppUrlDialog() {
-        val field = input("").apply { hint = "https://example.com/application.pkg"; setSingleLine(true) }
-        showDarkDialog(AlertDialog.Builder(this).setTitle("رابط مباشر لملف PKG")
-            .setMessage("الصق رابط تنزيل مباشر ينتهي بملف PKG.").setView(field)
-            .setPositiveButton("التالي") { _, _ ->
-                val value = field.text.toString().trim()
-                val parsed = try { URL(value) } catch (_: Exception) { null }
-                if (parsed == null || (parsed.protocol != "http" && parsed.protocol != "https") ||
-                    !parsed.path.substringAfterLast('/').contains(".pkg", true)) {
-                    setStatus("الرابط غير صالح أو لا يشير إلى ملف PKG مباشر.")
-                } else {
-                    pendingLibraryUri = null
-                    pendingLibraryUrl = value
-                    showPs4AppMetadataDialog(parsed.path.substringAfterLast('/').ifBlank { "تطبيق PS4.pkg" }, -1L)
-                }
-            }.setNegativeButton("إلغاء", null))
-    }
-
-    private fun showPs4AppMetadataDialog(suggestedName: String, size: Long) {
-        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 6, 20, 4) }
-        val nameField = input(suggestedName)
-        val descField = input("").apply { hint = "وصف مختصر لما يفعله التطبيق"; minLines = 2 }
-        val versionField = input("").apply { hint = "الإصدار (اختياري)" }
-        var selectedCategory = "أخرى"
-        val categoryLabel = text("التصنيف: أخرى  ▾", 14f, Color.WHITE, true).apply {
-            background = rounded(surfaceAlt, 12f); setPadding(14, 13, 14, 13)
-            setOnClickListener {
-                val values = arrayOf("أدوات", "متاجر", "مشغلات", "إعدادات", "أخرى")
-                showDarkDialog(AlertDialog.Builder(this@MainActivity).setTitle("اختر التصنيف").setItems(values) { _, which ->
-                    selectedCategory = values[which]
-                    text = "التصنيف: " + selectedCategory + "  ▾"
-                }.setNegativeButton("إلغاء", null))
-            }
-        }
-        panel.addView(text("اسم التطبيق", 12f, gray, false)); panel.addView(nameField)
-        panel.addView(text("الوصف", 12f, gray, false)); panel.addView(descField)
-        panel.addView(text("الإصدار", 12f, gray, false)); panel.addView(versionField)
-        panel.addView(categoryLabel)
-        showDarkDialog(AlertDialog.Builder(this).setTitle("بيانات تطبيق PS4").setView(panel)
-            .setPositiveButton("حفظ في المكتبة") { _, _ ->
-                val name = nameField.text.toString().trim()
-                if (name.isBlank()) { setStatus("اكتب اسم التطبيق أولاً."); return@setPositiveButton }
-                val uri = pendingLibraryUri?.toString().orEmpty()
-                val url = pendingLibraryUrl.orEmpty()
-                if (uri.isBlank() && url.isBlank()) { setStatus("لم يتم تحديد ملف PKG أو رابط."); return@setPositiveButton }
-                val items = loadPs4Apps()
-                items.add(Ps4AppEntry(UUID.randomUUID().toString(), name, descField.text.toString().trim(),
-                    selectedCategory, versionField.text.toString().trim().ifBlank { "غير محدد" }, size, uri, url))
-                savePs4Apps(items)
-                pendingLibraryUri = null; pendingLibraryUrl = null
-                renderPs4Apps()
-                setStatus("تمت إضافة " + name + " إلى مكتبة تطبيقات PS4.")
-            }.setNegativeButton("إلغاء", null))
-    }
-
     private fun showPs4AppDetails(entry: Ps4AppEntry) {
         val message = entry.description + "\n\nالتصنيف: " + entry.category +
             "\nالإصدار: " + entry.version + "\nالحجم: " +
@@ -1709,7 +1681,7 @@ class MainActivity : Activity() {
                                 target.write(buffer, 0, count)
                                 received += count
                                 val now = System.currentTimeMillis()
-                                if (now - lastUi >= 500L) {
+                                if (now - lastUi >= 250L) {
                                     lastUi = now
                                     val percent = if (total > 0L) (received * 100L / total).toInt().coerceIn(0, 99) else 0
                                     updateTransferNotification(entry.name, percent, fmt(received) + (if (total > 0L) " / " + fmt(total) else ""))
@@ -1809,7 +1781,7 @@ class MainActivity : Activity() {
                             out.write(buffer, 0, count)
                             copied += count
                             val now = System.currentTimeMillis()
-                            if (now - lastUi >= 500L) {
+                            if (now - lastUi >= 250L) {
                                 lastUi = now
                                 val percent = if (total > 0L) (copied * 100L / total).toInt().coerceIn(0, 99) else 0
                                 updateTransferNotification(safeName, percent, fmt(copied) + (if (total > 0L) " / " + fmt(total) else ""))
@@ -1945,6 +1917,7 @@ class MainActivity : Activity() {
             moveNavIndicator(navIndex, true)
         }
         filesBackButton.visibility = if (index == 2) View.VISIBLE else View.GONE
+        filesFloatingBackButton.visibility = if (index == 2) View.VISIBLE else View.GONE
         if (index == 2) { updateFileSourceTabs(); if (showingPhoneFiles) showPhoneFiles() else showFiles() }
         else if (index == 4) { if (ps4AppsBox.childCount == 0) renderPs4Apps(); refreshPs4AppCatalog() }
     }
@@ -2304,13 +2277,13 @@ class MainActivity : Activity() {
                                     out.write(buffer, 0, count)
                                     received += count
                                     val now = System.currentTimeMillis()
-                                    if (now - lastSampleTime >= 600L) {
+                                    if (now - lastSampleTime >= 300L) {
                                         val measured = (received - lastSampleBytes) / ((now - lastSampleTime) / 1000.0)
                                         speedBytes = if (speedBytes == 0.0) measured else speedBytes * 0.65 + measured * 0.35
                                         lastSampleTime = now
                                         lastSampleBytes = received
                                     }
-                                    if (now - lastUi >= 500L) {
+                                    if (now - lastUi >= 250L) {
                                         lastUi = now
                                         val eta = if (total > received && speedBytes > 1.0) formatEta(kotlin.math.ceil((total - received) / speedBytes).toLong()) else if (total > 0L && received >= total) "0 ثانية" else "جارٍ حساب الوقت..."
                                         runOnUiThread {
@@ -2337,17 +2310,6 @@ class MainActivity : Activity() {
             val targetUri = data.data!!
             try { contentResolver.takePersistableUriPermission(targetUri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             startUrlDownload(pendingUrlDownload, targetUri, pendingUrlDownloadName)
-        } else if (requestCode == 106 && resultCode == RESULT_OK && data?.data != null) {
-            val uri = data.data!!
-            val name = fileName(uri)
-            if (!name.endsWith(".pkg", true)) {
-                setStatus("مكتبة تطبيقات PS4 تقبل ملفات PKG فقط.")
-                return
-            }
-            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
-            pendingLibraryUri = uri
-            pendingLibraryUrl = null
-            showPs4AppMetadataDialog(name, fileSize(uri))
         } else if (requestCode == 107 && resultCode == RESULT_OK && data?.data != null) {
             val entry = loadPs4Apps().firstOrNull { it.id == pendingLibraryDownloadId }
             pendingLibraryDownloadId = null
@@ -2527,13 +2489,13 @@ class MainActivity : Activity() {
                                     destination.write(buffer, 0, count)
                                     offset += count
                                     val now = System.currentTimeMillis()
-                                    if (now - lastSampleTime >= 600L) {
+                                    if (now - lastSampleTime >= 300L) {
                                         val measured = (offset - lastSampleBytes) / ((now - lastSampleTime) / 1000.0)
                                         speedBytes = if (speedBytes == 0.0) measured else speedBytes * 0.65 + measured * 0.35
                                         lastSampleTime = now
                                         lastSampleBytes = offset
                                     }
-                                    if (now - lastUi >= 400L) {
+                                    if (now - lastUi >= 250L) {
                                         lastUi = now
                                         val eta = if (total > offset && speedBytes > 1.0) formatEta(kotlin.math.ceil((total - offset) / speedBytes).toLong()) else if (total > 0L && offset >= total) "0 ثانية" else "جارٍ حساب الوقت..."
                                                                                 val percent = if (total > 0L) (offset * 100L / total).toInt().coerceIn(0, 99) else 0
@@ -2853,7 +2815,8 @@ runOnUiThread {
                 1 -> {
                     pendingRemoteCopyPath = path
                     pendingRemoteCopyName = name
-                    setStatus("تم نسخ الملف إلى الحافظة. افتح أدوات مدير الملفات ثم اختر لصق.")
+                    runOnUiThread { pasteButton?.visibility = View.VISIBLE }
+                    setStatus("تم نسخ الملف إلى الحافظة. اضغط زر لصق الظاهر أعلى الملفات.")
                 }
                 2 -> askName("الاسم الجديد") { newName -> renameRemote(name, newName) }
                 3 -> requestDeleteRemote(name)
@@ -3657,7 +3620,7 @@ runOnUiThread {
                                                     setStatus("تنبيه: بطارية الهاتف منخفضة (" + level + "%).")
                                                 }
                                             }
-                                            if (now - lastSpeedSampleTime >= 600L) {
+                                            if (now - lastSpeedSampleTime >= 300L) {
                                                 val intervalSeconds = (now - lastSpeedSampleTime) / 1000.0
                                                 val intervalBytes = sent - lastSpeedSampleBytes
                                                 val measured = intervalBytes / intervalSeconds
@@ -3668,7 +3631,7 @@ runOnUiThread {
                                             }
                                             val averageSpeed = sent / ((now - startTime).coerceAtLeast(1L) / 1000.0)
                                             val percent = (sent * 100 / task.size).toInt().coerceIn(0, 100)
-                                            if (now - lastUiUpdate >= 400L || sent == task.size) {
+                                            if (now - lastUiUpdate >= 250L || sent == task.size) {
                                                 lastUiUpdate = now
                                                 runOnUiThread {
                                                     progress.progress = percent
@@ -3880,7 +3843,7 @@ runOnUiThread {
         }
         runOnUiThread {
             phoneFolderSelectButton?.visibility = View.GONE
-            pasteButton?.visibility = if (pendingRemoteCopyPath != null) View.VISIBLE else View.GONE
+            pasteButton?.visibility = if (pendingRemoteCopyPath != null || pendingPhoneCopyUri != null) View.VISIBLE else View.GONE
             filesBox.removeAllViews()
             filesBox.addView(text("جارٍ تحميل ملفات جهاز PS4...", 14f, gray, false).apply { setPadding(8, 18, 8, 18) })
         }
@@ -4071,7 +4034,7 @@ runOnUiThread {
         getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("phone_current_path", phoneCurrentPath).apply()
         runOnUiThread {
             phoneFolderSelectButton?.visibility = View.GONE
-            pasteButton?.visibility = if (pendingPhoneCopyUri != null) View.VISIBLE else View.GONE
+            pasteButton?.visibility = if (pendingPhoneCopyUri != null || pendingRemoteCopyPath != null) View.VISIBLE else View.GONE
             pathText.text = "📱 الهاتف / " + current.relativeToOrSelf(root).path.let { if (it == ".") "الرئيسية" else it }
             filesBox.removeAllViews()
             filesBox.addView(text("جارٍ قراءة محتويات المجلد...", 14f, gray, false).apply { setPadding(8, 18, 8, 18) })
@@ -4200,7 +4163,8 @@ runOnUiThread {
                     1 -> {
                         pendingPhoneCopyUri = entry.uri
                         pendingPhoneCopyName = entry.name
-                        setStatus("تم نسخ الملف إلى الحافظة. افتح أدوات مدير الملفات ثم اختر لصق.")
+                        runOnUiThread { pasteButton?.visibility = View.VISIBLE }
+                        setStatus("تم نسخ الملف من الهاتف. افتح تبويب PS4 واضغط زر لصق لنقله.")
                     }
                     2 -> askName("الاسم الجديد") { renamePhoneFile(entry, it) }
                     3 -> requestDeletePhoneFile(entry)
@@ -4376,7 +4340,7 @@ runOnUiThread {
                     output.write(buffer, 0, count)
                     copied += count
                     val now = System.currentTimeMillis()
-                    if (now - lastUpdate >= 600L) {
+                    if (now - lastUpdate >= 250L) {
                         val speed = if (now > started) copied / 1048576.0 / ((now - started) / 1000.0) else 0.0
                         val eta = if (totalSize > copied && speed > 0.000001) formatEta(kotlin.math.ceil((totalSize - copied) / (speed * 1048576.0)).toLong()) else tr("جارٍ حساب الوقت...")
                         runOnUiThread {
