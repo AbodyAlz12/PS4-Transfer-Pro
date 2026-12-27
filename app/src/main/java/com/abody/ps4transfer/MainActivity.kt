@@ -1743,7 +1743,7 @@ class MainActivity : Activity() {
             hint = "https://example.com/file.pkg"
             setSingleLine(true)
         }
-        AlertDialog.Builder(this)
+        showDarkDialog(AlertDialog.Builder(this)
             .setTitle("تنزيل ملف من رابط")
             .setMessage("أدخل رابط تنزيل مباشر يبدأ بـ http أو https.")
             .setView(urlInput)
@@ -1765,8 +1765,7 @@ class MainActivity : Activity() {
                 }
                 startActivityForResult(intent, 103)
             }
-            .setNegativeButton("إلغاء", null)
-            .show()
+            .setNegativeButton("إلغاء", null))
     }
 
     private fun startUrlDownload(url: String, targetUri: Uri, name: String) {
