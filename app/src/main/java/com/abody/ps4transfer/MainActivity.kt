@@ -141,6 +141,7 @@ class MainActivity : Activity() {
     private var pendingLibraryDownloadId: String? = null
     private data class Ps4AppEntry(val id: String, val name: String, val description: String, val category: String, val version: String, val size: Long, val uri: String, val url: String)
     private val remoteCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val remoteDirectoryCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
     private val ps4AppCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
     private val ps4AppCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private data class TransferTask(
@@ -3842,7 +3843,7 @@ runOnUiThread {
                         showFiles()
                     }
                 }
-                "تحديث الملفات" -> if (showingPhoneFiles) showPhoneFiles() else showFiles()
+                "تحديث الملفات" -> if (showingPhoneFiles) showPhoneFiles() else { remoteDirectoryCache.remove(currentPath); showFiles() }
                 "بحث" -> showFileSearchDialog()
                 "ترتيب" -> chooseFileSort()
                 "صلاحية ملفات الهاتف" -> requestPhoneStorageAccess()
@@ -3879,15 +3880,20 @@ runOnUiThread {
         if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("remember_path", false))
             getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("last_path", currentPath).apply()
         setStatus("جارٍ جلب قائمة الملفات...")
+        val requestedPath = currentPath
         Thread {
             try {
-                ftp { f ->
-                    val listing = f.data().use { ds ->
-                        val reply = f.send("LIST " + currentPath)
-                        if (!reply.startsWith("1")) throw Exception(reply)
-                        ds.getInputStream().bufferedReader().readText()
-                    }
+                val cachedListing = remoteDirectoryCache[requestedPath]?.takeIf {
+                    System.currentTimeMillis() - it.first < 5000L
+                }?.second
+                val listing = cachedListing ?: ftp { f ->
+                    val data = f.data()
+                    val response = f.send("LIST " + requestedPath)
+                    if (!response.startsWith("1")) { data.close(); throw Exception(response) }
+                    val content = data.use { it.getInputStream().bufferedReader().readText() }
                     f.readReply()
+                    content
+                }.also { remoteDirectoryCache[requestedPath] = System.currentTimeMillis() to it }
                     val entries = mutableListOf<Triple<String, Boolean, Long>>()
                     val modifiedByName = mutableMapOf<String, Long>()
                     val showHidden = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("show_hidden_files", true)
@@ -3927,7 +3933,7 @@ runOnUiThread {
                         }
                     })
                     runOnUiThread {
-                        if (showingPhoneFiles) return@runOnUiThread
+                        if (showingPhoneFiles || currentPath != requestedPath) return@runOnUiThread
                         filesBox.removeAllViews()
                         var gridRow: LinearLayout? = null
                         var gridCount = 0
@@ -3948,7 +3954,7 @@ runOnUiThread {
                             val file = fileCard(icon, name, detail, fileGridMode)
                             file.setOnClickListener {
                                 if (isDir) {
-                                    currentPath = currentPath.trimEnd('/') + "/" + name
+                                    currentPath = requestedPath.trimEnd('/') + "/" + name
                                     pathText.text = "📂 " + currentPath
                                     showFiles()
                                 } else {
@@ -3963,7 +3969,7 @@ runOnUiThread {
                                     showDarkDialog(AlertDialog.Builder(this@MainActivity).setTitle(name)
                                         .setItems(arrayOf("فتح المجلد", "حذف المجلد")) { _, which ->
                                             if (which == 0) {
-                                                currentPath = currentPath.trimEnd('/') + "/" + name
+                                                currentPath = requestedPath.trimEnd('/') + "/" + name
                                                 pathText.text = "📂 " + currentPath
                                                 showFiles()
                                             } else requestDeleteRemote(name)
@@ -3992,8 +3998,7 @@ runOnUiThread {
                             }
                         }
                     }
-                    setStatus("تم جلب " + sorted.size + " عنصر")
-                }
+                setStatus("تم جلب " + sorted.size + " عنصر")
             } catch (e: Exception) { setStatus("فشل جلب القائمة: " + e.message) }
         }.start()
     }
