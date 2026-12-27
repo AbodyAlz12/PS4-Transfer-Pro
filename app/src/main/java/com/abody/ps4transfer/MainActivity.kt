@@ -165,6 +165,7 @@ class MainActivity : Activity() {
     private val ps4CoverExecutor = Executors.newFixedThreadPool(4)
     private val ps4AppCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val appSizeLookupAttempted = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val appSizeExecutor = Executors.newFixedThreadPool(3)
     private data class TransferTask(
         val id: String, val uri: Uri, val name: String, val size: Long,
         var state: String = "queued", var sent: Long = 0L,
@@ -1688,7 +1689,7 @@ class MainActivity : Activity() {
         for (entry in entries) {
             if (entry.size > 0L || isPs4AppSourceOnly(entry) || !entry.url.startsWith("http") ||
                 !appSizeLookupAttempted.add(entry.id)) continue
-            Thread {
+            appSizeExecutor.execute {
                 var actualSize = -1L
                 var connection: HttpURLConnection? = null
                 try {
@@ -1727,7 +1728,7 @@ class MainActivity : Activity() {
                     }
                     runOnUiThread { if (!isFinishing && !isDestroyed) renderPs4Apps() }
                 }
-            }.start()
+            }
         }
     }
 
