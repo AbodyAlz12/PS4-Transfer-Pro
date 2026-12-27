@@ -1490,6 +1490,9 @@ class MainActivity : Activity() {
             startActivityForResult(intent, 107)
             return
         }
+        TransferRuntime.cancelRequested = false
+        TransferRuntime.paused = false
+        queuePaused = false
         setStatus("جارٍ تنزيل " + entry.name + " إلى مجلد Download...")
         if (!startTransferKeepAlive()) return
         Thread {
@@ -1529,8 +1532,11 @@ class MainActivity : Activity() {
                         val buffer = ByteArray(128 * 1024)
                         var lastUi = 0L
                         while (true) {
+                            while (TransferRuntime.paused && !TransferRuntime.cancelRequested) Thread.sleep(250L)
+                            if (TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل التطبيق.")
                             val count = input.read(buffer)
                             if (count < 0) break
+                            if (TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل التطبيق.")
                             out.write(buffer, 0, count)
                             copied += count
                             val now = System.currentTimeMillis()
