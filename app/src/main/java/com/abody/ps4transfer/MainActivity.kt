@@ -2322,11 +2322,11 @@ class MainActivity : Activity() {
         TransferRuntime.paused = false
         queuePaused = false
         if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
-        val host = try { ps4Ip() } catch (e: Exception) { setStatus(e.message ?: "عنوان PS4 غير صالح"); return }
-        val localHost = try { localIpv4() } catch (e: Exception) { setStatus(e.message ?: "تعذر تحديد عنوان الهاتف على الشبكة"); return }
+        val host = try { ps4Ip() } catch (e: Exception) { setStatus(e.message ?: "عنوان PS4 غير صالح"); stopTransferKeepAlive(); return }
+        val localHost = try { localIpv4() } catch (e: Exception) { setStatus(e.message ?: "تعذر تحديد عنوان الهاتف على الشبكة"); stopTransferKeepAlive(); return }
         try {
             openPkgInputStream(uri).use { if (it.read() < 0) throw Exception("الملف فارغ أو غير قابل للقراءة") }
-        } catch (e: Exception) { setStatus("تعذر قراءة ملف PKG: " + (e.message ?: "خطأ غير معروف")); return }
+        } catch (e: Exception) { setStatus("تعذر قراءة ملف PKG: " + (e.message ?: "خطأ غير معروف")); stopTransferKeepAlive(); return }
 
         Thread {
             var server: LocalPkgHttpServer? = null
