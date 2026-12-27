@@ -1554,6 +1554,28 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave12_20261227", true).apply()
             if (changed) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave16_20261228", false)) {
+            // Additional open-source homebrew packages sourced from the maintained
+            // FPKGi+ homebrew list and each project's published release assets.
+            val newApps = listOf(
+                Ps4AppEntry("orbiscast", "OrbisCast", "بث لعبك مباشرة من PS4 إلى Twitch أو YouTube أو Bilibili أو خادم RTMP خاص. يتطلب GoldHEN واتصالاً مستقراً بالإنترنت.", "أدوات", "v01.00", 8192000L, "", "https://github.com/thedavidweng/orbiscast/releases/latest/download/orbiscast-ps4.pkg"),
+                Ps4AppEntry("devilutionx", "DevilutionX", "محرك مفتوح المصدر لتشغيل Diablo وHellfire على PS4. يتطلب ملفات اللعبة الأصلية التي تملكها؛ لا تتضمن الحزمة ملفات اللعبة.", "أخرى", "v1.5.5", 14614528L, "", "https://github.com/diasurgical/DevilutionX/releases/download/1.5.5/devilutionx-ps4.pkg"),
+                Ps4AppEntry("fallout2ce", "Fallout 2 Community Edition", "نسخة محسنة من محرك Fallout 2 مع تحكم يد PS4. تتطلب ملفات بيانات Fallout 2 الأصلية؛ لا تتضمنها الحزمة.", "أخرى", "build-20", 8519680L, "", "https://github.com/jaca772/fallout2-ce-ps4/releases/download/build-20/IV0001-FALL20002_00-FALL200020100000.pkg"),
+                Ps4AppEntry("sonic3air", "Sonic 3 A.I.R.", "نسخة Angel Island Revisited من Sonic 3 & Knuckles مع شاشة عريضة وتحسينات. تتطلب ملفات اللعبة الأصلية المتوافقة التي تملكها.", "أخرى", "26.08.15.0-r1", 62849024L, "", "https://github.com/orbis-ports/sonic3air/releases/download/sonic3air-ps4-v26.08.15.0-r1/Sonic3AIR-PS4-v26.08.15.0-r1.pkg"),
+                Ps4AppEntry("dolphinps4", "DolphinPS4", "محاكي ألعاب Nintendo GameCube وWii على PS4. التوافق والأداء يختلفان بشدة حسب اللعبة؛ استخدم نسخ الألعاب التي تملكها.", "مشغلات", "v04.19", 206831616L, "", "https://github.com/iHaiDeeZ/DolphinPS4/releases/download/v04.19/DolphinPS4-v04.19.pkg"),
+                Ps4AppEntry("retroarchv", "RetroArchV", "واجهة لتشغيل الألعاب الكلاسيكية عبر أنوية محاكاة Libretro المدعومة. يتطلب ملفات ROM وBIOS التي تملكها أنت؛ لا تتضمن الحزمة ألعاباً.", "مشغلات", "v0.1.8", 63897600L, "", "https://github.com/orbis-ports/RetroArch/releases/download/retroarch-ps4-v0.1.8/RetroArchV-PS4-v0.1.8.pkg"),
+                Ps4AppEntry("darkcloudchronicle", "Dark Cloud — Chronicle PS4", "إعادة تنفيذ لمحرك لعبة Dark Cloud لتشغيلها على PS4. يتطلب صورة القرص الأصلية التي تملكها؛ المشروع في مرحلة مبكرة.", "أخرى", "v0.1.1", 24051712L, "", "https://github.com/odiecay/chronicle-ps4/releases/download/v0.1.1/Chronicle-PS4-v0.1.1.pkg"),
+                Ps4AppEntry("opengothic", "OpenGothic", "محرك مفتوح المصدر لتشغيل Gothic II: Night of the Raven على PS4. يتطلب ملفات اللعبة الأصلية؛ الأداء والتوافق يعتمدان على الملفات والإصدار.", "أخرى", "v0.92-r1", 51249152L, "", "https://github.com/orbis-ports/OpenGothic/releases/download/opengothic-ps4-v0.92-r1/OpenGothic-PS4-v0.92-r1.pkg"),
+                Ps4AppEntry("ioquake3", "ioQuake3", "منفذ محرك Quake III Arena إلى PS4. يتطلب ملفات بيانات اللعبة الأصلية التي تملكها؛ لا تتضمن الحزمة ملفات اللعبة.", "أخرى", "v1.8", 13762560L, "", "https://github.com/Mayo1970/ioQuake3-PS4/releases/download/1.8/IV0000-QUAK03000_00-IOQ3PS4PORT00000.pkg"),
+                Ps4AppEntry("gmca", "Gamepad Media Center Aggregator", "مركز وسائط موحد لعرض وتشغيل مكتبات Plex وJellyfin وEmby وStremio من خوادمك وحساباتك. يتطلب إعداد مصدر وسائط متوافق على الشبكة أو الإنترنت.", "مشغلات", "v1.2.0", 62455808L, "", "https://github.com/thcolin/gamepad-media-center-aggregator/releases/download/v1.2.0/IV0001-GMCA00000_00-GMCA000000002700.pkg")
+            )
+            var changed = false
+            newApps.forEach { app ->
+                if (result.none { it.id == app.id }) { result.add(app); changed = true }
+            }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave16_20261228", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         // One-time migration: discard catalogue sizes that were embedded as estimates.
         // Resolve each downloadable PKG size from the actual HTTP resource instead.
         if (!catalogPrefs.getBoolean("ps4_catalog_verified_sizes_v1", false)) {
