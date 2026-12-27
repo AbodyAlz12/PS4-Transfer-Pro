@@ -4250,8 +4250,8 @@ runOnUiThread {
             startUrlDownloadToDownloads(pendingUrlDownload, pendingUrlDownloadName)
             return
         }
-        if (pendingLibraryDownloadId.isNotBlank()) {
-            val appId = pendingLibraryDownloadId
+        if (pendingLibraryDownloadId?.isNotBlank() == true) {
+            val appId = pendingLibraryDownloadId.orEmpty()
             pendingLibraryDownloadId = ""
             val entry = loadPs4Apps().firstOrNull { it.id == appId }
             if (entry != null) downloadPs4AppToDownloads(entry, true)
