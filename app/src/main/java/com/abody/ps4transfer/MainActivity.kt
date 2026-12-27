@@ -694,22 +694,29 @@ class MainActivity : Activity() {
         tile.orientation = LinearLayout.VERTICAL
         tile.gravity = Gravity.CENTER
         tile.background = rounded(cardColor, 18f)
-        // Keep the existing tile design; reserve a little more vertical room for
-        // Arabic glyph descenders and diacritics so the caption is not clipped.
+        // Preserve the tile appearance while giving Arabic captions enough
+        // measured height for two complete lines, including descenders.
         tile.clipChildren = false
         tile.clipToPadding = false
-        tile.setPadding(6, 8, 6, 16)
+        tile.setPadding(6, 8, 6, 8)
         val icon = text(symbol, 25f, color, true)
         icon.gravity = Gravity.CENTER
+        icon.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 48
+        )
         tile.addView(icon)
-        val caption = text(label, 12f, Color.WHITE, true)
+        val caption = text(label, 13f, Color.WHITE, true)
         caption.gravity = Gravity.CENTER
         caption.maxLines = 2
+        caption.minLines = 2
         caption.includeFontPadding = true
-        caption.setLineSpacing(2f, 1.08f)
-        caption.setPadding(4, 4, 4, 10)
+        caption.setLineSpacing(4f, 1.15f)
+        caption.setPadding(4, 2, 4, 4)
+        caption.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 60
+        )
         tile.addView(caption)
-        val lp = LinearLayout.LayoutParams(0, 128, 1f)
+        val lp = LinearLayout.LayoutParams(0, 148, 1f)
         lp.setMargins(5, 5, 5, 5)
         tile.layoutParams = lp
         tile.isClickable = true
