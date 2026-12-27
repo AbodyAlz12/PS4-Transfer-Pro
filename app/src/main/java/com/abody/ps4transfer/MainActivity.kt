@@ -1638,6 +1638,17 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave18_20261228", true).apply()
             if (changed) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave19_20261228", false)) {
+            val newApps = listOf(
+                Ps4AppEntry("nexox4", "Nexo X4 — Xbox Cloud Gaming", "عميل مستقل لبث Xbox Cloud Gaming على PS4 معدل. يتطلب اشتراك Game Pass Ultimate صالحاً واتصالاً مستقراً؛ لا يتضمن اشتراكاً ولا يرتبط رسمياً بمايكروسوفت.", "مشغلات", "v0.2.2", 13565952L, "", "https://github.com/giruai/nexo-x4/releases/download/v0.2.2/Nexo-X4-v0.2.2-ps4.pkg"),
+                Ps4AppEntry("jkiv", "JKIV — GTA IV / Vice City Nextgen", "مشغل تجريبي لتشغيل نسخ PC من GTA IV وVice City Nextgen على PS4 عبر Wine وDXVK. الحزمة ضخمة (نحو 889MB) وتتطلب ملفات الألعاب الأصلية؛ الأداء والتوافق غير مضمونين.", "ألعاب وبث", "v1.00", 888995840L, "", "https://github.com/Salru13/JKIV/releases/download/v1.00/JKIV-1.00.pkg"),
+                Ps4AppEntry("shatteredpixel", "Shattered Pixel Dungeon", "نسخة PS4 أصلية من لعبة Shattered Pixel Dungeon مع دعم يد DualShock 4 ودقة 1080p. لعبة مستقلة؛ تحقق من متطلبات الإصدار قبل التثبيت.", "ألعاب وبث", "v01.03", 111804416L, "", "https://github.com/iHaiDeeZ/shattered-pixel-dungeon-ps4/releases/download/v01.03/ShatteredPixelDungeon-v01.03.pkg")
+            )
+            var changed = false
+            newApps.forEach { app -> if (result.none { it.id == app.id }) { result.add(app); changed = true } }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave19_20261228", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         // One-time migration: discard catalogue sizes that were embedded as estimates.
         // Resolve each downloadable PKG size from the actual HTTP resource instead.
         if (!catalogPrefs.getBoolean("ps4_catalog_verified_sizes_v1", false)) {
@@ -1731,6 +1742,9 @@ class MainActivity : Activity() {
                     "calizaps4" to "felipebasurto/caliza",
                     "v7playerlite" to "realityofai32-stack/PS4-IPTV-STREMIO",
                     "xcloud4ps4" to "asp11edgr/XCloud4",
+                    "nexox4" to "giruai/nexo-x4",
+                    "jkiv" to "Salru13/JKIV",
+                    "shatteredpixel" to "iHaiDeeZ/shattered-pixel-dungeon-ps4",
                     "ioquake3q00" to "Mayo1970/ioQuake3-PS4",
                     "vcfg" to "vcfg-labs/vcfg"
                 )
