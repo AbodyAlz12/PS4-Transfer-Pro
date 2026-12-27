@@ -490,7 +490,12 @@ class MainActivity : Activity() {
         sourceTabs.setPadding(5, 3, 5, 3)
         files.addView(sourceTabs)
         // PS4_TRANSFER_PRO_FILE_TOOLBAR: file-specific actions are available by long-press.
-        val pathCard = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(6, 2, 6, 2) }
+        val pathCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(6, 2, 6, 2)
+        }
         pathText = text("📂 " + currentPath, 12f, Color.WHITE, true).apply {
             maxLines = 1; includeFontPadding = true; gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, 50, 1f)
@@ -566,7 +571,7 @@ class MainActivity : Activity() {
             setPadding(10, 0, 10, 0)
             layoutParams = LinearLayout.LayoutParams(84, 48).apply { setMargins(4, 0, 4, 0) }
         }
-        pathCard.addView(filesFloatingBackButton)
+        pathCard.addView(filesFloatingBackButton, 0)
         filesFloatingPasteButton = Button(this).apply {
             text = "📋"; textSize = 19f; isAllCaps = false; setTextColor(Color.WHITE)
             background = rounded(Color.parseColor("#252A32"), 24f); elevation = 9f
