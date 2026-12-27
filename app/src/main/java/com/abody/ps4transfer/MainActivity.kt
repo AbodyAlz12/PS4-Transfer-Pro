@@ -26,7 +26,6 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -1304,6 +1303,9 @@ class MainActivity : Activity() {
                         if (offset > 0L && response != HttpURLConnection.HTTP_PARTIAL) {
                             offset = 0L
                             total = -1L
+                            lastSampleBytes = 0L
+                            lastSampleTime = System.currentTimeMillis()
+                            speedBytes = 0.0
                             setStatus("الخادم لا يدعم الاستئناف الجزئي؛ سيُعاد التنزيل من البداية.")
                         }
                         val contentLength = connection.getHeaderFieldLong("Content-Length", -1L)
@@ -1329,6 +1331,7 @@ class MainActivity : Activity() {
                                     }
                                     val count = source.read(buffer)
                                     if (count < 0) {
+                                        if (total > 0L && offset < total) throw Exception("انقطع الاتصال قبل اكتمال تنزيل الملف.")
                                         completed = true
                                         break
                                     }
@@ -1369,7 +1372,8 @@ class MainActivity : Activity() {
                     }
                 }
                 if (urlDownloadCancelled) {
-                    try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) {
+                    val deleted = try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) { 0 }
+                    if (deleted <= 0) {
                         try { DocumentsContract.deleteDocument(contentResolver, targetUri) } catch (_: Exception) {}
                     }
                     setStatus("تم إلغاء تنزيل الرابط وحذف الملف الجزئي إن سمح مزود الملفات بذلك.")
@@ -1447,7 +1451,7 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             progress.max = 1000
                             progress.progress = ((sent.toDouble() / total.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
-                            val eta = if (speed > 1.0) formatEta(kotlin.math.ceil((total - sent).coerceAtLeast(0L) / speed).toLong()) else "جارٍ حساب الوقت..."
+                            val eta = if (speed > 0.000001) formatEta(kotlin.math.ceil((total - sent).coerceAtLeast(0L) / (speed * 1_000_000.0)).toLong()) else "جارٍ حساب الوقت..."
                             speedText.text = name + "\n" + fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed) + "\nالوقت المتبقي: " + eta
                             updateTransferNotification(name, ((sent * 100L) / total).toInt(), fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed))
                         }
