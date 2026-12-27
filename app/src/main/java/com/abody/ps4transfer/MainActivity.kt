@@ -3865,7 +3865,9 @@ runOnUiThread {
                     while (!success && task.attempts <= 3) {
                         try {
                             awaitQueueResume(task)
-                            val digest = MessageDigest.getInstance("SHA-256")
+                            // Hashing is skipped in maximum-speed mode so CPU time stays available for FTP streaming.
+                            val maxSpeedMode = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("max_speed", true)
+                            val digest = if (maxSpeedMode) null else MessageDigest.getInstance("SHA-256")
                             ftp { f ->
                                 val base = destPath()
                                 val remoteName = safeRemoteName(task.name)
@@ -3903,7 +3905,7 @@ runOnUiThread {
                                             if (count < 0) break
                                             if (count == 0) continue
                                             out.write(buffer, 0, count)
-                                            digest.update(buffer, 0, count)
+                                            digest?.update(buffer, 0, count)
                                             sent += count
                                             synchronized(queueLock) { task.sent = sent }
                                             val now = System.currentTimeMillis()
@@ -3965,8 +3967,7 @@ runOnUiThread {
                                 }
                                 val done = f.readReply()
                                 if (!done.startsWith("2")) throw Exception("فشل إنهاء النقل: " + done)
-                                val localHash = digest.digest().joinToString("") { "%02x".format(it) }
-                                task.sha256 = localHash
+                                task.sha256 = digest?.digest()?.joinToString("") { "%02x".format(it) } ?: ""
                                 val sizeReply = f.send("SIZE " + dest)
                                 if (sizeReply.startsWith("213")) {
                                     val remoteSize = sizeReply.substringAfter("213").trim().toLongOrNull()
