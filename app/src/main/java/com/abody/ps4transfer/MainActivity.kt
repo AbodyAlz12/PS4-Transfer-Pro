@@ -2075,7 +2075,7 @@ class MainActivity : Activity() {
         } catch (_: Exception) { null }
     }
 
-    private fun loadGameCover(titleId: String, target: ImageView) {
+    private fun loadGameCover(titleId: String, target: ImageView, tryPs4Icon: Boolean = true) {
         val cached = gameCoverCache[titleId]
         if (cached != null) {
             runOnUiThread { if (!isFinishing && !isDestroyed) target.setImageBitmap(cached) }
@@ -2090,31 +2090,34 @@ class MainActivity : Activity() {
         }
         Thread {
             var bitmap: Bitmap? = null
-            // First try the installed game's own icon on the PS4.
-            try {
-                ftp { f ->
-                    val data = f.data()
-                    try {
-                        val reply = f.send("RETR /user/appmeta/" + titleId + "/icon0.png")
-                        if (!reply.startsWith("1")) throw Exception(reply)
-                        val bytes = data.getInputStream().use { input ->
-                            val output = java.io.ByteArrayOutputStream()
-                            val buffer = ByteArray(16 * 1024)
-                            var total = 0
-                            while (true) {
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                total += count
-                                if (total > 3 * 1024 * 1024) throw Exception("Cover too large")
-                                output.write(buffer, 0, count)
+            // For remote files, first try the installed game's own icon on the PS4.
+            // Phone-local files skip this FTP request and go straight to the Store catalog.
+            if (tryPs4Icon) {
+                try {
+                    ftp { f ->
+                        val data = f.data()
+                        try {
+                            val reply = f.send("RETR /user/appmeta/" + titleId + "/icon0.png")
+                            if (!reply.startsWith("1")) throw Exception(reply)
+                            val bytes = data.getInputStream().use { input ->
+                                val output = java.io.ByteArrayOutputStream()
+                                val buffer = ByteArray(16 * 1024)
+                                var total = 0
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    total += count
+                                    if (total > 3 * 1024 * 1024) throw Exception("Cover too large")
+                                    output.write(buffer, 0, count)
+                                }
+                                output.toByteArray()
                             }
-                            output.toByteArray()
-                        }
-                        bitmap = decodeCoverBitmap(bytes)
-                    } finally { try { data.close() } catch (_: Exception) {} }
-                    f.readReply()
-                }
-            } catch (_: Exception) { }
+                            bitmap = decodeCoverBitmap(bytes)
+                        } finally { try { data.close() } catch (_: Exception) {} }
+                        f.readReply()
+                    }
+                } catch (_: Exception) { }
+            }
 
             // PKG files are often not installed yet, so their appmeta icon may not exist.
             // Fall back to the public PlayStation Store catalog using the package Title ID.
@@ -2238,7 +2241,7 @@ class MainActivity : Activity() {
                 }
             } catch (_: Exception) {}
             remoteCoverLoading.remove(key)
-            if (titleId != null) loadGameCover(titleId!!, target)
+            if (titleId != null) loadGameCover(titleId!!, target, false)
         }.start()
     }
 
