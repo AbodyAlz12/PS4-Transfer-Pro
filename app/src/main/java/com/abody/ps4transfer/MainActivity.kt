@@ -694,7 +694,7 @@ class MainActivity : Activity() {
         t.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         r.addView(t)
         val s = Switch(this)
-        s.isChecked = prefs.getBoolean(key, false)
+        s.isChecked = prefs.getBoolean(key, key == "auto_connect" || key == "auto_retry" || key == "battery_alert" || key == "notification_controls")
         if (key == "awake" && s.isChecked) {
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
@@ -1052,7 +1052,7 @@ class MainActivity : Activity() {
                             progress.max = 1000
                             progress.progress = ((sent.toDouble() / total.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
                             speedText.text = name + "\n" + fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed)
-                            updateTransferNotification(name, ((sent * 100L) / total).toInt(), String.format(Locale.US, "%.2f MB/s", speed))
+                            updateTransferNotification(name, ((sent * 100L) / total).toInt(), fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed))
                         }
                     },
                     {
@@ -1096,6 +1096,7 @@ class MainActivity : Activity() {
                 }
                 setStatus("قبل PS4 طلب التثبيت. جارٍ إرسال " + name + " من الهاتف؛ اترك التطبيق مفتوحاً حتى يكتمل الإرسال.")
                 runOnUiThread { progress.progress = 0; speedText.text = name + "\n" + fmt(0L) + " / " + fmt(size) }
+                updateTransferNotification(name, 0, fmt(0L) + " / " + fmt(size) + " • Starting")
                 updateTransferNotification(name, 0, "Starting direct install")
             } catch (e: Exception) {
                 server?.close()
@@ -1690,7 +1691,7 @@ class MainActivity : Activity() {
                                                         }
                                                     }
                                                 }
-                                                updateTransferNotification(task.name, percent, String.format(Locale.US, "%.2f MB/s", displayedSpeed / 1048576.0))
+                                                updateTransferNotification(task.name, percent, fmt(sent) + " / " + fmt(task.size) + " • " + String.format(Locale.US, "%.2f MB/s", displayedSpeed / 1048576.0))
                                             }
                                         }
                                         out.flush()
