@@ -1993,9 +1993,10 @@ class MainActivity : Activity() {
                                 directInstallServer = null
                                 stopTransferKeepAlive()
                                 if (::progress.isInitialized) {
-                                    progress.max = 100
-                                    progress.progress = 100
+                                    progress.max = 1000
+                                    progress.progress = if (TransferRuntime.cancelRequested) 0 else 1000
                                 }
+                                if (::speedText.isInitialized && TransferRuntime.cancelRequested) speedText.text = ""
                                 if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
                             }
                         }
