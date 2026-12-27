@@ -710,7 +710,7 @@ class MainActivity : Activity() {
             "البحث في المجلد الحالي" to "Search this folder",
             "مسح البحث" to "Clear search",
             "اضغط على المجلد لفتحه، أو اضغط مطولاً على الملف لعرض خياراته." to "Tap a folder to open it, or long-press a file for its actions.",
-            "اضغط «تحديث» لعرض محتويات المجلد هنا." to "Tap Refresh to view this folder."
+            "اضغط «تحديث» لعرض محتويات المجلد هنا." to "Tap Refresh to view this folder.",
             "تم إيقاف قائمة النقل مؤقتاً." to "Transfer queue paused.",
             "تم إيقاف التثبيت المباشر مؤقتاً." to "Direct installation paused.",
             "تم استئناف التثبيت المباشر." to "Direct installation resumed.",
