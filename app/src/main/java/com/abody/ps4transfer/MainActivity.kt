@@ -4359,7 +4359,7 @@ runOnUiThread {
                                             ?: throw Exception("تعذر قراءة الملف من الهاتف"),
                                         1024 * 1024
                                     )
-                                    val out = BufferedOutputStream(ds.getOutputStream(), 1024 * 1024)
+                                    val out = ds.getOutputStream()
                                     val buffer = ByteArray(512 * 1024)
                                     var sent = 0L
                                     val startTime = System.currentTimeMillis()
