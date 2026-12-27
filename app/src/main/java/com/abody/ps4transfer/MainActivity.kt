@@ -476,7 +476,7 @@ class MainActivity : Activity() {
                 setOnClickListener { action() }
             }
         filesBackButton = Button(this).apply {
-            text = "↑"; textSize = 25f; isAllCaps = false; setTextColor(Color.WHITE)
+            text = "←"; textSize = 25f; isAllCaps = false; setTextColor(Color.WHITE)
             background = rounded(surfaceAlt, 12f); minimumWidth = 0; minimumHeight = 0; minHeight = 0
             includeFontPadding = true; setPadding(0, 0, 0, 0); layoutParams = LinearLayout.LayoutParams(0, 56, 1f).apply { setMargins(3, 2, 3, 2) }
             visibility = View.GONE; contentDescription = tr("الرجوع للمجلد السابق")
@@ -504,7 +504,7 @@ class MainActivity : Activity() {
         fileToolbar.addView(fileViewModeButton)
         fileToolbar.addView(fileIcon("⋮", "أدوات مدير الملفات") { showFileManagerTools() })
         pasteButton = Button(this).apply {
-            text = "لصق"; textSize = 12f; isAllCaps = false
+            text = "📋 لصق"; textSize = 18f; isAllCaps = false
             setTextColor(Color.WHITE); background = rounded(blue, 12f)
             minimumWidth = 0; minimumHeight = 0; minHeight = 0
             layoutParams = LinearLayout.LayoutParams(0, 56, 1.15f).apply { setMargins(3, 2, 3, 2) }
@@ -556,15 +556,17 @@ class MainActivity : Activity() {
         // ===== الإعدادات: أقسام منفصلة وخيارات مرتبطة بوظائف فعلية =====
         val settings = page()
         settings.addView(text("الإعدادات والميزات", 19f, Color.WHITE, true))
+        val supportCard = settingCard()
+        supportCard.addView(text("💙 ادعمنا", 16f, Color.WHITE, true))
+        supportCard.addView(text("دعمك يساعدنا على مواصلة التطوير وتحسين السرعة وإضافة ميزات جديدة. أي مساهمة اختيارية محل تقدير كبير.", 13f, gray, false))
+        supportCard.addView(smallBtn("💙 ادعم عبر Keeper") { openSupportWallet() })
+        settings.addView(supportCard)
 
-        val feedbackCard = settingCard()
-        feedbackCard.addView(text("💡 اقتراحاتك تهمنا", 16f, Color.WHITE, true))
-        feedbackCard.addView(text("أرسل اقتراحاً لتطوير التطبيق أو بلّغ عن مشكلة واجهتك.", 12f, gray, false))
-        val feedbackActions = row()
+        val feedbackCard = settingCard().apply { setPadding(12, 8, 12, 8) }
+        val feedbackActions = row().apply { gravity = Gravity.CENTER }
         feedbackActions.addView(smallBtn("إرسال اقتراح") { openFeedbackForm("اقتراح تطوير") })
         feedbackActions.addView(smallBtn("الإبلاغ عن خطأ") { openFeedbackForm("بلاغ عن خطأ") })
         feedbackCard.addView(feedbackActions)
-        feedbackCard.addView(smallBtn("⭐ قيّم التطبيق") { showRatingDialog() })
         settings.addView(feedbackCard)
         val transferSettings = settingCard()
         transferSettings.addView(text("🚀 النقل والأداء", 16f, Color.WHITE, true))
@@ -629,11 +631,6 @@ class MainActivity : Activity() {
         val aboutText = if (prefs.getString("language", "ar") == "en") "PS4 Transfer Pro\\nTransfer PKG files from your phone to PS4 over FTP\\nDefault port: 2121" else "PS4 Transfer Pro\\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\\nالمنفذ الافتراضي 2121"
         info.addView(text(aboutText, 13f, gray, false))
         settings.addView(info)
-        val supportCard = settingCard()
-        supportCard.addView(text("💙 ادعمنا", 16f, Color.WHITE, true))
-        supportCard.addView(text("دعمك يساعدنا على مواصلة التطوير وتحسين السرعة وإضافة ميزات جديدة. أي مساهمة اختيارية محل تقدير كبير.", 13f, gray, false))
-        supportCard.addView(smallBtn("💙 ادعم عبر Keeper") { openSupportWallet() })
-        settings.addView(supportCard)
         val usageCard = settingCard()
         usageCard.addView(text("📘 طريقة الاستخدام", 16f, Color.WHITE, true))
         usageCard.addView(text("دليل مقسّم حسب أقسام التطبيق يشرح الأزرار وخطوات الاستخدام وحلول المشكلات.", 12f, gray, false))
@@ -642,15 +639,6 @@ class MainActivity : Activity() {
 
         // ===== مكتبة تطبيقات PS4 =====
         val apps = page()
-        val appsHeader = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        val appsTitle = text("تطبيقات PS4", 19f, Color.WHITE, true).apply {
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        appsHeader.addView(appsTitle)
-        appsHeader.addView(smallBtn("📚 المكتبات") { showOfficialPs4Libraries() }.apply {
-            layoutParams = LinearLayout.LayoutParams(112, 44).apply { setMargins(4, 2, 4, 2) }
-        })
-        apps.addView(appsHeader)
         val appsSearch = input("").apply {
             hint = tr("ابحث باسم التطبيق")
             setSingleLine(true)
@@ -664,14 +652,14 @@ class MainActivity : Activity() {
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
         }
-        val appsSearchRow = FrameLayout(this).apply { setPadding(24, 0, 24, 0); layoutParams = LinearLayout.LayoutParams(-1, 50) }
-        appsSearch.layoutParams = FrameLayout.LayoutParams(-1, 46, Gravity.CENTER)
-        appsSearch.setPadding(16, 8, 52, 8)
+        val appsSearchRow = FrameLayout(this).apply { setPadding(8, 0, 8, 0); layoutParams = LinearLayout.LayoutParams(-1, 58) }
+        appsSearch.layoutParams = FrameLayout.LayoutParams(-1, 54, Gravity.CENTER)
+        appsSearch.setPadding(56, 8, 16, 8)
         appsSearch.textSize = 13f
         appsSearchRow.addView(appsSearch)
         appsSearchRow.addView(text("⋮", 23f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
-            layoutParams = FrameLayout.LayoutParams(44, 42, Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = 28 }
+            layoutParams = FrameLayout.LayoutParams(44, 48, Gravity.LEFT or Gravity.CENTER_VERTICAL).apply { leftMargin = 12 }
             contentDescription = "خيارات العرض والترتيب والتصفية"
             setOnClickListener { showPs4AppsOptions() }
         })
@@ -1214,6 +1202,7 @@ class MainActivity : Activity() {
                     o.optLong("size", 0L), o.optString("uri"), o.optString("url"), o.optLong("updatedAt", 0L)))
             }
         } catch (_: Exception) {}
+        result.removeAll { it.id == "chordwave" }
         val builtInApps = listOf(
             Ps4AppEntry("apollo", "Apollo Save Tool", "إدارة وحفظ ونسخ واستعادة ملفات حفظ الألعاب. المصدر الرسمي: bucanero/apollo-ps4.", "أدوات", "v2.5.0", 23330816L, "", "https://github.com/bucanero/apollo-ps4/releases/latest/download/IV0000-APOL00004_00-APOLLO0000000PS4.pkg"),
             Ps4AppEntry("sspi", "SSPI Package Installer", "مدير حزم homebrew مع تنزيلات قابلة للاستئناف. يتطلب PS4 مفعلاً لتشغيل homebrew.", "متاجر", "v5.11.7", 157351936L, "", "https://github.com/Xyhlo/SSPI/releases/latest/download/sspi5.11.7.pkg"),
@@ -1356,8 +1345,7 @@ class MainActivity : Activity() {
             val newApps = listOf(
                 Ps4AppEntry("rommps", "RommPS — مزامنة مكتبة المحاكيات", "عميل لخادم RomM لتصفح مكتبتك وتنزيل ملفات الألعاب وBIOS إلى مجلدات المحاكيات ومزامنة ملفات الحفظ. يتطلب خادم RomM 5.2+ وGoldHEN 2.4b18.5+؛ المطور يصف نسخة PS4 بأنها تجريبية.", "أدوات", "v1.5.1", 12687769L, "", "https://store.brewology.com/dl/32039/romm-sync-ps4.pkg"),
                 Ps4AppEntry("orbisrpc", "orbisRPC — Discord Rich Presence", "يعرض اللعبة والغلاف ووقت اللعب في Discord مباشرة من PS4 دون كمبيوتر. يدعم Firmware حتى 13.52 حسب المطور، لكنه يحتاج إعداد payload ورمز جلسة Discord؛ استخدام الرمز مخالف لشروط Discord ويحمل مخاطرة أمنية. لا تشارك الرمز.", "أدوات", "v1.1", 10800333L, "", "https://store.brewology.com/dl/16376/orbisRPC-setup-1.1.pkg"),
-                Ps4AppEntry("chordwave", "Chordwave — آلة موسيقية", "يحوّل يد DualShock 4 إلى آلة موسيقية: تختار الأوتار وتعزف بلمس لوحة اللمس مع إيقاعات وباس. إصدار تطوير تجريبي، وبعض الإعدادات لا تُحفظ بعد إغلاق التطبيق.", "أخرى", "v0.22 تجريبي", 6606029L, "", "https://store.brewology.com/dl/16505/IV0000-CHWV00001_00-CHORDWAVE0000000.pkg"),
-                Ps4AppEntry("emusuni", "EmuSuNi — مشغل المحاكيات", "واجهة واحدة لمحاكاة أنظمة كثيرة مثل NES وSNES وN64 وPS1 وPSP وDreamcast وأجهزة أخرى. لا يتضمن ألعاباً أو BIOS أو مفاتيح؛ بعض الأنظمة تجريبية وقد تكون بطيئة. حجم PKG كبير.", "مشغلات", "v00.27", 219571200L, "", "https://store.brewology.com/dl/29039/EmuSuNi-v00.27.pkg")
+                    Ps4AppEntry("emusuni", "EmuSuNi — مشغل المحاكيات", "واجهة واحدة لمحاكاة أنظمة كثيرة مثل NES وSNES وN64 وPS1 وPSP وDreamcast وأجهزة أخرى. لا يتضمن ألعاباً أو BIOS أو مفاتيح؛ بعض الأنظمة تجريبية وقد تكون بطيئة. حجم PKG كبير.", "مشغلات", "v00.27", 219571200L, "", "https://store.brewology.com/dl/29039/EmuSuNi-v00.27.pkg")
             )
             var changed = false
             newApps.forEach { app -> if (result.none { it.id == app.id }) { result.add(app.copy(updatedAt = System.currentTimeMillis())); changed = true } }
@@ -1732,7 +1720,7 @@ class MainActivity : Activity() {
                     line.addView(info)
                     val sourceOnly = isPs4AppSourceOnly(entry)
                     line.addView(TextView(this@MainActivity).apply {
-                        text = if (sourceOnly) "المصدر" else "تثبيت"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
+                        text = "تثبيت"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
                         setTextColor(Color.WHITE); gravity = Gravity.CENTER
                         background = rounded(if (sourceOnly) blue else green, 11f)
                         setPadding(if (ps4AppsGridMode) 4 else 15, if (ps4AppsGridMode) 4 else 10, if (ps4AppsGridMode) 4 else 15, if (ps4AppsGridMode) 4 else 10)
