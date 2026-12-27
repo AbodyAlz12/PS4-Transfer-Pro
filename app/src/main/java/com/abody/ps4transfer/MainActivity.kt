@@ -101,7 +101,7 @@ class MainActivity : Activity() {
     private val periodicDiscovery = object : Runnable {
         override fun run() {
             if (isFinishing) return
-            if (::ipInput.isInitialized && !discoveryRunning) discover()
+            if (::ipInput.isInitialized && !discoveryRunning && !queueRunning && !urlDownloadRunning && directInstallServer == null && phoneCopyDataSocket == null) discover()
             discoveryHandler.postDelayed(this, 45000L)
         }
     }
@@ -3927,7 +3927,7 @@ runOnUiThread {
                                             }
                                             val averageSpeed = sent / ((now - startTime).coerceAtLeast(1L) / 1000.0)
                                             val percent = (sent * 100 / task.size).toInt().coerceIn(0, 100)
-                                            if (now - lastUiUpdate >= 250L || sent == task.size) {
+                                            if (now - lastUiUpdate >= 500L || sent == task.size) {
                                                 lastUiUpdate = now
                                                 runOnUiThread {
                                                     progress.progress = percent
