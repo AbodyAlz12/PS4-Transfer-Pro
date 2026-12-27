@@ -4397,6 +4397,7 @@ runOnUiThread {
                                     var sent = 0L
                                     val startTime = android.os.SystemClock.elapsedRealtime()
                                     var lastUiUpdate = 0L
+                                    var lastQueueCardUpdate = 0L
                                     var lastSpeedSampleTime = startTime
                                     var lastSpeedSampleBytes = 0L
                                     var displayedSpeed = 0.0
@@ -4465,6 +4466,21 @@ runOnUiThread {
                                                     // Keep the live speed label lightweight; queue cards are refreshed separately.
                                                 }
                                                 updateTransferNotification(task.name, percent, fmt(sent) + " / " + fmt(task.size) + " • " + String.format(Locale.US, "%.2f MB/s", displayedSpeed / 1048576.0))
+                                            }
+                                            if (now - lastQueueCardUpdate >= 1000L) {
+                                                lastQueueCardUpdate = now
+                                                runOnUiThread {
+                                                    for (i in 0 until queueBox.childCount) {
+                                                        val cardView = queueBox.getChildAt(i) as? LinearLayout ?: continue
+                                                        val nameView = cardView.getChildAt(0) as? LinearLayout ?: continue
+                                                        val label = nameView.getChildAt(0) as? TextView
+                                                        if (label?.text?.toString() == task.name) {
+                                                            (cardView.getChildAt(1) as? TextView)?.text =
+                                                                fmt(sent) + " / " + fmt(task.size) + "  •  " + percent + "%"
+                                                            break
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     } finally {
