@@ -553,15 +553,6 @@ class MainActivity : Activity() {
         val settings = page()
         settings.addView(text("الإعدادات والميزات", 19f, Color.WHITE, true))
 
-        val transferSettings = settingCard()
-        transferSettings.addView(text("🚀 النقل والأداء", 16f, Color.WHITE, true))
-        transferSettings.addView(switchRow("إعادة محاولة الملفات المتعثرة تلقائياً", "auto_retry"))
-        transferSettings.addView(text("عدد محاولات إعادة النقل", 13f, gray, false))
-        settingAction(transferSettings, "تحديد عدد المحاولات") { chooseRetryLimit() }
-        transferSettings.addView(switchRow("إبقاء الشاشة مضاءة أثناء استخدام التطبيق", "awake"))
-        transferSettings.addView(switchRow("وضع السرعة القصوى للنقل", "max_speed"))
-        transferSettings.addView(switchRow("وضع الاستقرار للاتصالات البطيئة", "stable"))
-        settings.addView(transferSettings)
         val feedbackCard = settingCard()
         feedbackCard.addView(text("💡 اقتراحاتك تهمنا", 16f, Color.WHITE, true))
         feedbackCard.addView(text("أرسل اقتراحاً لتطوير التطبيق أو بلّغ عن مشكلة واجهتك.", 12f, gray, false))
@@ -571,6 +562,15 @@ class MainActivity : Activity() {
         feedbackCard.addView(feedbackActions)
         feedbackCard.addView(smallBtn("⭐ قيّم التطبيق") { showRatingDialog() })
         settings.addView(feedbackCard)
+        val transferSettings = settingCard()
+        transferSettings.addView(text("🚀 النقل والأداء", 16f, Color.WHITE, true))
+        transferSettings.addView(switchRow("إعادة محاولة الملفات المتعثرة تلقائياً", "auto_retry"))
+        transferSettings.addView(text("عدد محاولات إعادة النقل", 13f, gray, false))
+        settingAction(transferSettings, "تحديد عدد المحاولات") { chooseRetryLimit() }
+        transferSettings.addView(switchRow("إبقاء الشاشة مضاءة أثناء استخدام التطبيق", "awake"))
+        transferSettings.addView(switchRow("وضع السرعة القصوى للنقل", "max_speed"))
+        transferSettings.addView(switchRow("وضع الاستقرار للاتصالات البطيئة", "stable"))
+        settings.addView(transferSettings)
 
         val connectionSettings = settingCard()
         connectionSettings.addView(text("🔌 الاتصال بجهاز PS4", 16f, Color.WHITE, true))
