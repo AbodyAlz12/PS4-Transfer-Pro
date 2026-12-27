@@ -101,12 +101,15 @@ class TransferKeepAliveService : Service() {
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setProgress(100, TransferRuntime.progressPercent, false)
             .setContentIntent(launchPending)
-        if (TransferRuntime.paused) {
-            builder.addAction(Notification.Action.Builder(null, "Resume", actionPending(ACTION_RESUME, 3)).build())
-        } else {
-            builder.addAction(Notification.Action.Builder(null, "Pause", actionPending(ACTION_PAUSE, 2)).build())
+        val controlsEnabled = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("notification_controls", true)
+        if (controlsEnabled) {
+            if (TransferRuntime.paused) {
+                builder.addAction(Notification.Action.Builder(null, "Resume", actionPending(ACTION_RESUME, 3)).build())
+            } else {
+                builder.addAction(Notification.Action.Builder(null, "Pause", actionPending(ACTION_PAUSE, 2)).build())
+            }
+            builder.addAction(Notification.Action.Builder(null, "Cancel", actionPending(ACTION_CANCEL, 4)).build())
         }
-        builder.addAction(Notification.Action.Builder(null, "Cancel", actionPending(ACTION_CANCEL, 4)).build())
         return builder.build()
     }
 
