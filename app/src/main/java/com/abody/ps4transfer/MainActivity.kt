@@ -114,6 +114,7 @@ class MainActivity : Activity() {
     @Volatile private var directInstallServer: LocalPkgHttpServer? = null
     private val gameCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
     private val gameCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val gameCoverTargets = java.util.concurrent.ConcurrentHashMap<String, MutableSet<ImageView>>()
     private var lastNotificationUpdate = 0L
     private val transferCommandReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -1976,7 +1977,18 @@ class MainActivity : Activity() {
     }
 
     private fun loadGameCover(titleId: String, target: ImageView) {
-        if (!gameCoverLoading.add(titleId)) return
+        val cached = gameCoverCache[titleId]
+        if (cached != null) {
+            runOnUiThread { if (!isFinishing && !isDestroyed) target.setImageBitmap(cached) }
+            return
+        }
+        synchronized(gameCoverLoading) {
+            val targets = gameCoverTargets.computeIfAbsent(titleId) {
+                java.util.concurrent.ConcurrentHashMap.newKeySet<ImageView>()
+            }
+            targets.add(target)
+            if (!gameCoverLoading.add(titleId)) return
+        }
         Thread {
             var bitmap: Bitmap? = null
             // First try the installed game's own icon on the PS4.
@@ -2008,16 +2020,18 @@ class MainActivity : Activity() {
             // PKG files are often not installed yet, so their appmeta icon may not exist.
             // Fall back to the public PlayStation Store catalog using the package Title ID.
             if (bitmap == null) bitmap = downloadPlayStationStoreCover(titleId)
-
-            gameCoverLoading.remove(titleId)
             val result = bitmap
+            val waitingViews = synchronized(gameCoverLoading) {
+                if (result != null) gameCoverCache[titleId] = result
+                val views = gameCoverTargets.remove(titleId)?.toList() ?: listOf(target)
+                gameCoverLoading.remove(titleId)
+                views
+            }
             runOnUiThread {
                 if (!isFinishing && !isDestroyed) {
-                    if (result != null) {
-                        gameCoverCache[titleId] = result
-                        target.setImageBitmap(result)
-                    } else {
-                        target.setImageResource(android.R.drawable.ic_menu_gallery)
+                    waitingViews.forEach { view ->
+                        if (result != null) view.setImageBitmap(result)
+                        else view.setImageResource(android.R.drawable.ic_menu_gallery)
                     }
                 }
             }
