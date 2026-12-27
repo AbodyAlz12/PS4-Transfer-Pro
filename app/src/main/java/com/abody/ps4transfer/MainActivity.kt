@@ -329,7 +329,7 @@ class MainActivity : Activity() {
                         .remove("awake").remove("check").remove("retry").remove("show_speed")
                         .remove("history_enabled").remove("confirm_delete").remove("auto_test").apply()
                     window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                    AlertDialog.Builder(this).setMessage("أعد فتح صفحة الإعدادات لتحديث القيم الافتراضية.").setPositiveButton("حسناً", null).show()
+                    recreate()
                 }.setNegativeButton("إلغاء", null).show()
         })
         settings.addView(toolsCard)
@@ -359,6 +359,7 @@ class MainActivity : Activity() {
 
         setContentView(root)
         showPage(0)
+        speedText.visibility = if (prefs.getBoolean("show_speed", true)) View.VISIBLE else View.GONE
         if (prefs.getBoolean("awake", false)) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (prefs.getBoolean("auto_test", false)) testConnection()
     }
@@ -385,7 +386,8 @@ class MainActivity : Activity() {
         t.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         r.addView(t)
         val s = Switch(this)
-        s.isChecked = prefs.getBoolean(key, false)
+        val defaultOn = key == "history_enabled" || key == "confirm_delete" || key == "show_speed"
+        s.isChecked = prefs.getBoolean(key, defaultOn)
         s.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(key, checked).apply()
             when (key) {
@@ -915,11 +917,7 @@ class MainActivity : Activity() {
                                 }
                             }
                             c.setOnLongClickListener {
-                                AlertDialog.Builder(this@MainActivity)
-                                    .setTitle("حذف " + entryName + "؟")
-                                    .setPositiveButton("حذف") { _, _ -> requestDeleteRemote(entryName) }
-                                    .setNegativeButton("إلغاء", null)
-                                    .show()
+                                requestDeleteRemote(entryName)
                                 true
                             }
                             filesBox.addView(c)
