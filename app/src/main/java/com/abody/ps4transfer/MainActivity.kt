@@ -4019,7 +4019,7 @@ runOnUiThread {
         return try {
             val header = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.BIG_ENDIAN)
             val entryCount = header.getInt(0x10).toLong() and 0xffffffffL
-            val tableOffset = header.getLong(0x18)
+            val tableOffset = header.getInt(0x18).toLong() and 0xffffffffL
             if (entryCount <= 0L || entryCount > 4096L || tableOffset < 0L) return null
             val tableEnd = tableOffset + entryCount * 0x20L
             if (tableEnd > bytes.size.toLong()) return null
