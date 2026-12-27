@@ -51,7 +51,7 @@ import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-class MainActivity : Activity() {
+class MainActivity : Activity() {\n    // PS4_TRANSFER_PRO_UI_FIXES_2026_12_27
 
     private var bg = Color.parseColor("#0B1220")
     private var cardColor = Color.parseColor("#16213A")
@@ -384,23 +384,47 @@ class MainActivity : Activity() {
         sourceTabs.addView(phoneSourceTab)
         sourceTabs.addView(ps4SourceTab)
         files.addView(sourceTabs)
-        val pathCard = card()
-        pathText = text("📂 " + currentPath, 15f, Color.WHITE, true)
-        pathCard.addView(pathText)
-        pathCard.addView(text("اضغط على المجلد لفتحه، أو اضغط مطولاً على الملف لعرض خياراته.", 12f, gray, false))
-        files.addView(pathCard)
-        val r4 = row()
-        r4.addView(smallBtn("🔄 تحديث") { if (showingPhoneFiles) showPhoneFiles() else showFiles() })
-        fileViewModeButton = smallBtn(if (fileGridMode) "☰ قائمة" else "▦ مربعات") {
-            fileGridMode = !fileGridMode
-            getSharedPreferences("ps4", MODE_PRIVATE).edit().putBoolean("file_grid_mode", fileGridMode).apply()
-            fileViewModeButton?.text = tr(if (fileGridMode) "☰ قائمة" else "▦ مربعات")
-            if (showingPhoneFiles) showPhoneFiles() else showFiles()
+        // PS4_TRANSFER_PRO_FILE_TOOLBAR: compact icon-only controls.
+        val pathCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(8, 3, 8, 3)
         }
-        r4.addView(fileViewModeButton)
-        files.addView(r4)
-        val r5 = row()
-        r5.addView(smallBtn("المجلد الرئيسي") {
+        pathText = text("📂 " + currentPath, 12f, Color.WHITE, true).apply {
+            maxLines = 1
+            includeFontPadding = true
+        }
+        pathCard.addView(pathText)
+        files.addView(pathCard)
+
+        val fileToolbar = row().apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 2, 0, 4)
+        }
+        fun fileIcon(symbol: String, description: String, action: () -> Unit): TextView {
+            return text(symbol, 22f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                contentDescription = tr(description)
+                layoutParams = LinearLayout.LayoutParams(0, 42, 1f)
+                setPadding(1, 0, 1, 0)
+                setOnClickListener { action() }
+            }
+        }
+        filesBackButton = Button(this).apply {
+            text = "↑"
+            textSize = 18f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(Color.TRANSPARENT, 0f)
+            minimumWidth = 0
+            minimumHeight = 0
+            setPadding(0, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, 42, 1f)
+            visibility = View.GONE
+            contentDescription = tr("الرجوع للمجلد السابق")
+            setOnClickListener { goUp() }
+        }
+        fileToolbar.addView(filesBackButton)
+        fileToolbar.addView(fileIcon("⌂", "المجلد الرئيسي") {
             if (showingPhoneFiles) {
                 val tree = phoneTreeUri
                 if (tree != null) {
@@ -414,45 +438,67 @@ class MainActivity : Activity() {
                 showFiles()
             }
         })
-        val addFolder = TextView(this).apply {
-            text = "+"
-            textSize = 28f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
+        fileToolbar.addView(fileIcon("↻", "تحديث") { if (showingPhoneFiles) showPhoneFiles() else showFiles() })
+        fileViewModeButton = Button(this).apply {
+            text = if (fileGridMode) "▦" else "☰"
+            textSize = 19f
+            isAllCaps = false
             setTextColor(Color.WHITE)
-            background = rounded(surfaceAlt, 14f)
-            layoutParams = LinearLayout.LayoutParams(54, 48).apply { setMargins(7, 7, 7, 7) }
-            setOnClickListener { askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) } }
-            contentDescription = tr("مجلد جديد")
+            background = rounded(Color.TRANSPARENT, 0f)
+            minimumWidth = 0
+            minimumHeight = 0
+            setPadding(0, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, 42, 1f)
+            contentDescription = tr("تغيير طريقة عرض الملفات")
+            setOnClickListener {
+                fileGridMode = !fileGridMode
+                getSharedPreferences("ps4", MODE_PRIVATE).edit().putBoolean("file_grid_mode", fileGridMode).apply()
+                text = if (fileGridMode) "▦" else "☰"
+                if (showingPhoneFiles) showPhoneFiles() else showFiles()
+            }
         }
-        r5.addView(addFolder)
-        phoneFolderSelectButton = smallBtn("اختيار مجلد") { pickPhoneFolder() }.apply {
+        fileToolbar.addView(fileViewModeButton)
+        fileToolbar.addView(fileIcon("🔍", "بحث") { showFileSearchDialog() })
+        fileToolbar.addView(fileIcon("↕", "ترتيب") { chooseFileSort() })
+        fileToolbar.addView(fileIcon("+", "مجلد جديد") {
+            askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) }
+        })
+        phoneFolderSelectButton = Button(this).apply {
+            text = "📂"
+            textSize = 16f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(Color.TRANSPARENT, 0f)
+            minimumWidth = 0
+            minimumHeight = 0
+            setPadding(0, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, 42, 1f)
+            contentDescription = tr("اختيار مجلد الهاتف")
             visibility = View.GONE
+            setOnClickListener { pickPhoneFolder() }
         }
-        r5.addView(phoneFolderSelectButton)
-        files.addView(r5)
-        val r6 = row()
-        r6.addView(smallBtn("⌕ بحث") { showFileSearchDialog() })
-        r6.addView(smallBtn("↕ ترتيب") { chooseFileSort() })
-        files.addView(r6)
-        val pasteRow = row()
-        pasteButton = smallBtn("📋 لصق الملف المنسوخ") {
-            if (showingPhoneFiles) pastePhoneCopy() else pasteRemoteCopy()
-        }.apply { visibility = View.GONE }
-        pasteRow.addView(pasteButton)
-        files.addView(pasteRow)
+        fileToolbar.addView(phoneFolderSelectButton)
+        pasteButton = Button(this).apply {
+            text = "📋"
+            textSize = 16f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(Color.TRANSPARENT, 0f)
+            minimumWidth = 0
+            minimumHeight = 0
+            setPadding(0, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, 42, 1f)
+            contentDescription = tr("لصق الملف المنسوخ")
+            visibility = View.GONE
+            setOnClickListener { if (showingPhoneFiles) pastePhoneCopy() else pasteRemoteCopy() }
+        }
+        fileToolbar.addView(pasteButton)
+        files.addView(fileToolbar)
+
         filesBox = LinearLayout(this)
         filesBox.orientation = LinearLayout.VERTICAL
-        filesBox.addView(text("اختر تبويب الهاتف أو PS4 لعرض الملفات.", 13f, gray, false))
         files.addView(filesBox)
-        files.setPadding(20, 14, 20, 88)
-        filesBackButton = smallBtn("↑ الرجوع إلى المجلد السابق") { goUp() }
-        val backParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM
-        )
-        backParams.setMargins(20, 0, 20, 10)
+        files.setPadding(16, 8, 16, 88)
 
         fun settingAction(target: LinearLayout, label: String, action: () -> Unit) {
             val actionRow = row()
@@ -537,12 +583,13 @@ class MainActivity : Activity() {
         appsHeader.addView(appsTitle)
         val appsAdd = TextView(this).apply {
             text = "+"
-            textSize = 30f
+            textSize = 28f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            background = rounded(surfaceAlt, 14f)
-            layoutParams = LinearLayout.LayoutParams(50, 46)
+            background = null
+            includeFontPadding = true
+            layoutParams = LinearLayout.LayoutParams(44, 48)
             setOnClickListener { showAddPs4AppOptions() }
             contentDescription = tr("إضافة تطبيق")
         }
@@ -561,12 +608,22 @@ class MainActivity : Activity() {
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
         }
-        apps.addView(appsSearch)
+        val appsSearchRow = row().apply {
+            gravity = Gravity.CENTER
+            setPadding(24, 0, 24, 0)
+        }
+        appsSearch.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 46).apply {
+            setMargins(0, 2, 0, 4)
+        }
+        appsSearch.textSize = 13f
+        appsSearchRow.addView(appsSearch)
+        apps.addView(appsSearchRow)
         ps4AppsCategoryBar = row().apply { gravity = Gravity.CENTER }
         apps.addView(ps4AppsCategoryBar)
         ps4AppsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         apps.addView(ps4AppsBox)
         renderPs4Apps()
+        refreshPs4AppCatalog()
 
         // ===== شريط القوائم تحت =====
         val nav = LinearLayout(this)
@@ -576,16 +633,18 @@ class MainActivity : Activity() {
         navBtns = mutableListOf()
         val labels = listOf("🏠\nالرئيسية", "🔌\nالاتصال", "📁\nالملفات", "⚙\nالإعدادات", "🎮\nتطبيقات PS4")
         for (i in labels.indices) {
-            val b = text(labels[i], 13f, gray, false)
+            val b = text(labels[i], 9.5f, gray, false)
             b.gravity = Gravity.CENTER
-            b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            b.setPadding(0, 8, 0, 8)
+            b.includeFontPadding = true
+            b.maxLines = 2
+            b.minLines = 2
+            b.layoutParams = LinearLayout.LayoutParams(0, 54, 1f)
+            b.setPadding(1, 4, 1, 4)
             val index = i
             b.setOnClickListener { showPage(index) }
             navBtns.add(b)
             nav.addView(b)
         }
-        frame.addView(filesBackButton, backParams)
         root.addView(nav)
 
         window.statusBarColor = bg
@@ -605,7 +664,10 @@ class MainActivity : Activity() {
         root.requestApplyInsets()
         showPage(0)
         renderQueue()
-        if (prefs.getBoolean("auto_connect", true) && prefs.getString("ip", "").orEmpty().isNotBlank()) {
+        // Automatic LAN discovery starts on launch; no need to open the connection tab.
+        if (prefs.getBoolean("auto_discover_ps4", true)) {
+            window.decorView.postDelayed({ if (!isFinishing && !discoveryRunning) discover() }, 900L)
+        } else if (prefs.getBoolean("auto_connect", true) && prefs.getString("ip", "").orEmpty().isNotBlank()) {
             window.decorView.postDelayed({ if (!isFinishing) testConnection() }, 450L)
         }
     }
@@ -1042,7 +1104,71 @@ class MainActivity : Activity() {
                     o.optLong("size", 0L), o.optString("uri"), o.optString("url")))
             }
         } catch (_: Exception) {}
+        if (result.isEmpty()) {
+            result.addAll(listOf(
+                Ps4AppEntry("apollo", "Apollo Save Tool", "إدارة وحفظ ونسخ واستعادة ملفات حفظ الألعاب. المصدر الرسمي: bucanero/apollo-ps4.", "أدوات", "v2.5.0", 23330816L, "", "https://github.com/bucanero/apollo-ps4/releases/latest/download/IV0000-APOL00004_00-APOLLO0000000PS4.pkg"),
+                Ps4AppEntry("sspi", "SSPI Package Installer", "مدير حزم homebrew مع تنزيلات قابلة للاستئناف. يتطلب PS4 مفعلاً لتشغيل homebrew.", "متاجر", "v5.11.7", 157351936L, "", "https://github.com/Xyhlo/SSPI/releases/latest/download/sspi5.11.7.pkg"),
+                Ps4AppEntry("orbiskit", "OrbisKit", "أدوات إدارة الملفات والخدمات والنسخ الاحتياطي على PS4.", "أدوات", "v1.04", 6619136L, "", "https://github.com/hiya1985/OrbisKit/releases/latest/download/OrbisKit-v1.04.pkg")
+            ))
+            savePs4Apps(result)
+        }
         return result
+    }
+
+    @Volatile private var catalogRefreshRunning = false
+    @Volatile private var lastCatalogRefreshAt = 0L
+
+    private fun refreshPs4AppCatalog(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (catalogRefreshRunning || (!force && now - lastCatalogRefreshAt < TimeUnit.HOURS.toMillis(6))) return
+        catalogRefreshRunning = true
+        Thread {
+            try {
+                val repos = mapOf(
+                    "apollo" to "bucanero/apollo-ps4",
+                    "sspi" to "Xyhlo/SSPI",
+                    "orbiskit" to "hiya1985/OrbisKit"
+                )
+                val current = loadPs4Apps().toMutableList()
+                for ((id, repository) in repos) {
+                    var connection: HttpURLConnection? = null
+                    try {
+                        connection = (URL("https://api.github.com/repos/" + repository + "/releases/latest").openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 8000
+                            readTimeout = 10000
+                            setRequestProperty("Accept", "application/vnd.github+json")
+                            setRequestProperty("User-Agent", "PS4-Transfer-Pro")
+                        }
+                        if (connection.responseCode !in 200..299) continue
+                        val release = connection.inputStream.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
+                        val assets = release.optJSONArray("assets") ?: continue
+                        var pkg: JSONObject? = null
+                        for (i in 0 until assets.length()) {
+                            val asset = assets.optJSONObject(i) ?: continue
+                            if (asset.optString("name").endsWith(".pkg", true)) { pkg = asset; break }
+                        }
+                        val asset = pkg ?: continue
+                        val index = current.indexOfFirst { it.id == id }
+                        if (index >= 0) {
+                            val old = current[index]
+                            current[index] = old.copy(
+                                version = release.optString("tag_name", old.version),
+                                size = asset.optLong("size", old.size),
+                                url = asset.optString("browser_download_url", old.url)
+                            )
+                        }
+                    } catch (_: Exception) {
+                    } finally {
+                        connection?.disconnect()
+                    }
+                }
+                savePs4Apps(current)
+                lastCatalogRefreshAt = System.currentTimeMillis()
+                runOnUiThread { if (::ps4AppsBox.isInitialized) renderPs4Apps() }
+            } finally {
+                catalogRefreshRunning = false
+            }
+        }.start()
     }
 
     private fun savePs4Apps(items: List<Ps4AppEntry>) {
@@ -1060,10 +1186,12 @@ class MainActivity : Activity() {
         runOnUiThread {
             ps4AppsCategoryBar.removeAllViews()
             listOf("الكل", "أدوات", "متاجر", "مشغلات", "إعدادات", "أخرى").forEach { category ->
-                val tab = text(category, 12f, if (ps4AppsCategory == category) Color.WHITE else gray, ps4AppsCategory == category)
+                val tab = text(category, 10.5f, if (ps4AppsCategory == category) Color.WHITE else gray, ps4AppsCategory == category)
                 tab.gravity = Gravity.CENTER
-                tab.setPadding(4, 12, 4, 12)
-                tab.layoutParams = LinearLayout.LayoutParams(0, 44, 1f)
+                tab.includeFontPadding = true
+                tab.minHeight = 52
+                tab.setPadding(2, 8, 2, 8)
+                tab.layoutParams = LinearLayout.LayoutParams(0, 52, 1f)
                 if (ps4AppsCategory == category) tab.paintFlags = tab.paintFlags or Paint.UNDERLINE_TEXT_FLAG
                 tab.setOnClickListener { ps4AppsCategory = category; renderPs4Apps() }
                 ps4AppsCategoryBar.addView(tab)
@@ -1073,8 +1201,14 @@ class MainActivity : Activity() {
             val visible = all.filter { (ps4AppsCategory == "الكل" || it.category == ps4AppsCategory) &&
                 (ps4AppsSearchTerm.isBlank() || it.name.contains(ps4AppsSearchTerm, true)) }
             if (visible.isEmpty()) {
-                ps4AppsBox.addView(text(if (all.isEmpty()) "لا توجد تطبيقات، اضغط + لإضافة أول تطبيق" else "لا توجد نتائج مطابقة",
-                    14f, gray, false).apply { setPadding(8, 24, 8, 24) })
+                ps4AppsBox.addView(text(if (all.isEmpty()) "لا توجد تطبيقات" else "لا توجد نتائج مطابقة",
+                    14f, gray, false).apply {
+                    gravity = Gravity.CENTER
+                    textAlignment = View.TEXT_ALIGNMENT_CENTER
+                    includeFontPadding = true
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 260)
+                    setPadding(8, 40, 8, 40)
+                })
                 return@runOnUiThread
             }
             visible.forEach { entry ->
@@ -1337,7 +1471,10 @@ class MainActivity : Activity() {
             if (showingPhoneFiles) {
                 if (phoneTreeUri == null) pickPhoneFolder() else showPhoneFiles()
             } else showFiles()
-        } else if (index == 4) renderPs4Apps()
+        } else if (index == 4) {
+            renderPs4Apps()
+            refreshPs4AppCatalog()
+        }
     }
 
     private fun saveAll() {
@@ -1605,14 +1742,20 @@ class MainActivity : Activity() {
 
     private fun testConnection() {
         saveAll()
+        val host = try { ps4Ip() } catch (e: Exception) { setConnectionStatus(e.message ?: "عنوان IP غير صالح", false); return }
+        val port = try { ftpPort() } catch (e: Exception) { setConnectionStatus(e.message ?: "منفذ FTP غير صالح", false); return }
+        TransferRuntime.cancelRequested = false
+        TransferRuntime.paused = false
         setConnectionStatus("جارٍ اختبار الاتصال...")
         Thread {
             try {
-                ftp { f ->
-                    val reply = f.send("PWD")
+                val client = Ftp(host, port)
+                try {
+                    client.connect()
+                    val reply = client.send("PWD")
                     if (!reply.startsWith("2")) throw Exception(reply.ifBlank { "لم يستجب خادم FTP للأمر PWD" })
-                    setConnectionStatus("✓ الاتصال ناجح • " + ps4Ip() + ":" + ftpPort(), true)
-                }
+                    setConnectionStatus("✓ الاتصال ناجح • " + host + ":" + port, true)
+                } finally { client.close() }
             } catch (e: Exception) {
                 val reason = (e.message?.takeIf { it.isNotBlank() } ?: "تعذر الوصول إلى خادم FTP").take(120)
                 setConnectionStatus("✕ فشل الاتصال: " + reason, false)
@@ -2723,8 +2866,11 @@ class MainActivity : Activity() {
     }
 
     private fun cancelAllTransfers() {
-        directInstallServer?.close()
+        val activeDirectServer = directInstallServer
         directInstallServer = null
+        activeDirectServer?.close()
+        TransferRuntime.paused = false
+        queuePaused = false
         synchronized(queueLock) {
             activeTaskId?.let { cancelledTaskIds.add(it) }
             try { activeDataSocket?.close() } catch (_: Exception) {}
@@ -2738,6 +2884,7 @@ class MainActivity : Activity() {
         if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
         if (::progress.isInitialized) { progress.max = 1000; progress.progress = 0 }
         if (::speedText.isInitialized) speedText.text = ""
+        if (::statusText.isInitialized) statusText.text = tr("الحالة: جاهز")
         renderQueue()
         stopTransferKeepAlive()
         setStatus("تم إلغاء العملية الحالية ومسح قائمة النقل. لم يتم حذف ملفات الهاتف أو PS4.")
@@ -3418,9 +3565,9 @@ class MainActivity : Activity() {
     private fun showPhoneFileActions(entry: PhoneFileEntry) {
         val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
         val actions = when {
-            entry.isDirectory -> if (english) arrayOf("Open folder", "Rename", "Delete") else arrayOf("فتح المجلد", "إعادة تسمية", "حذف")
-            else -> if (english) arrayOf("Send to PS4", "Copy in phone", "Calculate MD5", "Rename", "Delete")
-                else arrayOf("إرسال إلى PS4", "نسخ داخل الهاتف", "حساب MD5", "إعادة تسمية", "حذف")
+            entry.isDirectory -> if (english) arrayOf("Open folder", "Rename", "Delete", "Information") else arrayOf("فتح المجلد", "إعادة تسمية", "حذف", "معلومات")
+            else -> if (english) arrayOf("Move to PS4", "Copy in phone", "Rename", "Delete", "Information")
+                else arrayOf("نقل إلى PS4", "نسخ داخل الهاتف", "إعادة تسمية", "حذف", "معلومات")
         }
         AlertDialog.Builder(this).setTitle(entry.name)
             .setMessage((if (english) "Size: " else "الحجم: ") + fmt(entry.size) +
@@ -3435,6 +3582,7 @@ class MainActivity : Activity() {
                         }
                         1 -> askName("الاسم الجديد") { renamePhoneFile(entry, it) }
                         2 -> requestDeletePhoneFile(entry)
+                        3 -> showPhoneFileInformation(entry)
                     }
                 } else {
                     when (which) {
@@ -3450,12 +3598,21 @@ class MainActivity : Activity() {
                             pasteButton?.visibility = View.VISIBLE
                             setStatus("تم نسخ الملف إلى حافظة الهاتف. انتقل إلى المجلد المطلوب ثم اضغط لصق.")
                         }
-                        2 -> calculatePhoneMd5(entry)
-                        3 -> askName("الاسم الجديد") { renamePhoneFile(entry, it) }
-                        4 -> requestDeletePhoneFile(entry)
+                        2 -> askName("الاسم الجديد") { renamePhoneFile(entry, it) }
+                        3 -> requestDeletePhoneFile(entry)
+                        4 -> showPhoneFileInformation(entry)
                     }
                 }
             }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun showPhoneFileInformation(entry: PhoneFileEntry) {
+        val date = if (entry.modified > 0L) java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(java.util.Date(entry.modified)) else "غير متاح"
+        showDarkDialog(AlertDialog.Builder(this)
+            .setTitle("معلومات الملف")
+            .setMessage("الاسم: " + entry.name + "\\nالنوع: " + (if (entry.isDirectory) "مجلد" else entry.mimeType) +
+                "\\nالحجم: " + (if (entry.isDirectory) "—" else fmt(entry.size)) + "\\nآخر تعديل: " + date)
+            .setPositiveButton("إغلاق", null))
     }
 
     private fun pastePhoneCopy() {
