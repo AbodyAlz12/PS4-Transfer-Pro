@@ -1088,7 +1088,7 @@ class MainActivity : Activity() {
                     },
                     {
                         runOnUiThread {
-                            if (directInstallServer === currentServer) {
+                            if (directInstallServer === server) {
                                 directInstallServer = null
                                 stopTransferKeepAlive()
                                 if (::progress.isInitialized) {
