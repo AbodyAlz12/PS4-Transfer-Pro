@@ -551,8 +551,8 @@ class MainActivity : Activity() {
             visibility = View.GONE; contentDescription = tr("الرجوع للمجلد السابق")
             setOnClickListener { goUp() }
         }
-        fileToolbar.setPadding(0, 5, 0, 7)
-        fileToolbar.minimumHeight = 64
+        fileToolbar.setPadding(0, 3, 0, 3)
+        fileToolbar.minimumHeight = 62
         filesBackButton.visibility = View.GONE
         fileToolbar.addView(fileIcon("+", "مجلد جديد") {
             askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) }
