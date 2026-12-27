@@ -1110,14 +1110,21 @@ class MainActivity : Activity() {
                     o.optLong("size", 0L), o.optString("uri"), o.optString("url")))
             }
         } catch (_: Exception) {}
-        if (result.isEmpty()) {
-            result.addAll(listOf(
-                Ps4AppEntry("apollo", "Apollo Save Tool", "إدارة وحفظ ونسخ واستعادة ملفات حفظ الألعاب. المصدر الرسمي: bucanero/apollo-ps4.", "أدوات", "v2.5.0", 23330816L, "", "https://github.com/bucanero/apollo-ps4/releases/latest/download/IV0000-APOL00004_00-APOLLO0000000PS4.pkg"),
-                Ps4AppEntry("sspi", "SSPI Package Installer", "مدير حزم homebrew مع تنزيلات قابلة للاستئناف. يتطلب PS4 مفعلاً لتشغيل homebrew.", "متاجر", "v5.11.7", 157351936L, "", "https://github.com/Xyhlo/SSPI/releases/latest/download/sspi5.11.7.pkg"),
-                Ps4AppEntry("orbiskit", "OrbisKit", "أدوات إدارة الملفات والخدمات والنسخ الاحتياطي على PS4.", "أدوات", "v1.04", 6619136L, "", "https://github.com/hiya1985/OrbisKit/releases/latest/download/OrbisKit-v1.04.pkg")
-            ))
-            savePs4Apps(result)
+        val builtInApps = listOf(
+            Ps4AppEntry("apollo", "Apollo Save Tool", "إدارة وحفظ ونسخ واستعادة ملفات حفظ الألعاب. المصدر الرسمي: bucanero/apollo-ps4.", "أدوات", "v2.5.0", 23330816L, "", "https://github.com/bucanero/apollo-ps4/releases/latest/download/IV0000-APOL00004_00-APOLLO0000000PS4.pkg"),
+            Ps4AppEntry("sspi", "SSPI Package Installer", "مدير حزم homebrew مع تنزيلات قابلة للاستئناف. يتطلب PS4 مفعلاً لتشغيل homebrew.", "متاجر", "v5.11.7", 157351936L, "", "https://github.com/Xyhlo/SSPI/releases/latest/download/sspi5.11.7.pkg"),
+            Ps4AppEntry("orbiskit", "OrbisKit", "مدير ملفات وخدمات ونسخ احتياطي وخادم ويب على PS4.", "أدوات", "v1.04", 6619136L, "", "https://github.com/hiya1985/OrbisKit/releases/latest/download/OrbisKit-v1.04.pkg"),
+            Ps4AppEntry("ps4hub", "PS4Hub", "لوحة تحكم وملفات NTFS ومدير ألعاب وتثبيت PKG وكتالوج Homebrew. تم التحقق منه على PS4 Pro وFirmware 14.02؛ توافق 13.52 غير مؤكد.", "أدوات", "v1.29", 0L, "", "https://github.com/laroping/ps4hub/releases/download/v1.29/ps4hub.pkg"),
+            Ps4AppEntry("orbisfox", "OrbisFox Browser", "متصفح PS4 تجريبي Alpha؛ ليس إصداراً مستقراً، والأداء والتوافق غير مضمونين على كل الأجهزة.", "مشغلات", "v0.69-alpha", 290521088L, "", "https://github.com/Wkrotik/OrbisFox/releases/download/v0.69-alpha/OrbisFox-0.69-alpha-Homebrew.pkg")
+        )
+        var catalogChanged = false
+        builtInApps.forEach { builtIn ->
+            if (result.none { it.id == builtIn.id }) {
+                result.add(builtIn)
+                catalogChanged = true
+            }
         }
+        if (catalogChanged) savePs4Apps(result)
         return result
     }
 
@@ -1223,10 +1230,26 @@ class MainActivity : Activity() {
                     background = rounded(cardColor, 18f)
                     setPadding(14, 12, 14, 12)
                     val line = row().apply { gravity = Gravity.CENTER_VERTICAL }
-                    val glyph = when (entry.category) { "أدوات" -> "🧰"; "متاجر" -> "🛍"; "مشغلات" -> "▶"; "إعدادات" -> "⚙"; else -> "🎮" }
-                    line.addView(text(glyph, 28f, Color.WHITE, true).apply {
+                    val glyph = when (entry.id) {
+                        "apollo" -> "🪽"
+                        "sspi" -> "📦"
+                        "orbiskit" -> "🗂"
+                        "ps4hub" -> "🎮"
+                        "orbisfox" -> "🌐"
+                        else -> when (entry.category) { "أدوات" -> "🧰"; "متاجر" -> "🛍"; "مشغلات" -> "▶"; "إعدادات" -> "⚙"; else -> "🎮" }
+                    }
+                    val coverColors = when (entry.id) {
+                        "apollo" -> intArrayOf(Color.parseColor("#315B91"), Color.parseColor("#14243F"))
+                        "sspi" -> intArrayOf(Color.parseColor("#287C79"), Color.parseColor("#15333D"))
+                        "orbiskit" -> intArrayOf(Color.parseColor("#7251A1"), Color.parseColor("#29203F"))
+                        "ps4hub" -> intArrayOf(Color.parseColor("#2864B5"), Color.parseColor("#111F43"))
+                        "orbisfox" -> intArrayOf(Color.parseColor("#B66B32"), Color.parseColor("#3D2334"))
+                        else -> intArrayOf(blue, cardColor)
+                    }
+                    line.addView(text(glyph, 29f, Color.WHITE, true).apply {
                         gravity = Gravity.CENTER
-                        layoutParams = LinearLayout.LayoutParams(46, 46)
+                        background = GradientDrawable(GradientDrawable.Orientation.TL_BR, coverColors).apply { cornerRadius = 12f }
+                        layoutParams = LinearLayout.LayoutParams(58, 68)
                     })
                     val info = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL
