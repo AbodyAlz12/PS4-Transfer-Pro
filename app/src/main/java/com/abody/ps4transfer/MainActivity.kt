@@ -1273,6 +1273,21 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave7_20261227", true).apply()
             if (changed) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave8_20261227", false)) {
+            val newApps = listOf(
+                Ps4AppEntry("ps4iptv", "PS4 IPTV / V7 Player", "مشغل IPTV وStremio للقوائم والحسابات التي تملكها أنت: يدعم M3U/M3U8 وXtream Codes. لا يحتوي قنوات أو اشتراكات؛ أضف مصدرك بنفسك. يتطلب GoldHEN، وبعض روابط HTTPS قد لا تعمل في هذا الإصدار.", "مشغلات", "v1.2.0", 0L, "", "https://store.brewology.com/dl/32083/V7-Player-Lite-1.2.0.pkg"),
+                Ps4AppEntry("playfin", "Playfin — Jellyfin Client", "عميل Jellyfin لتشغيل الأفلام والمسلسلات والموسيقى والبث التلفزيوني المباشر والتسجيلات من خادمك الخاص. يحتاج خادم Jellyfin 10.10 أو أحدث. المطور ذكر تشغيله على PS4 Firmware 13.52.", "مشغلات", "v2.5.1", 0L, "", "https://store.brewology.com/dl/30673/IV0001-PLFN00000_00-PLFN000000100000.pkg"),
+                Ps4AppEntry("librarian", "Librarian — قارئ الكتب والملفات", "قارئ PS4 للكتب الإلكترونية والكوميكس وPDF وDOCX وWikipedia دون اتصال والكتب الصوتية. يدعم العربية واتجاه القراءة من اليمين إلى اليسار، ويذكر دعم 4K على PS4 Pro.", "أدوات", "v01.01", 0L, "", "https://store.brewology.com/dl/31007/IV0000-LIBR00001_00-LIBRARIANPS40000.pkg"),
+                Ps4AppEntry("savevault", "SaveVault — نسخ حفظ الألعاب", "نسخ احتياطي واستعادة ملفات حفظ الألعاب إلى USB أو القرص الداخلي أو خدمة المطور السحابية. راجع حدود الخدمة وسياسة الاحتفاظ قبل رفع ملفات الحفظ؛ لا ترفع ملفات لا تريد تخزينها خارج جهازك.", "أدوات", "v1.16", 0L, "", "https://store.brewology.com/dl/30680/IV0000-SAVV00001_00-SAVEVAULT0000000_brewology_com.pkg"),
+                Ps4AppEntry("ps4ambilight", "PS4 Ambilight", "يعرض ألوان أطراف صورة PS4 على شريط LED يعمل بنظام WLED عبر الشبكة. يحتاج شريطاً ووحدة WLED وGoldHEN أو HEN متوافقاً. تنبيه: إصدار 4.0.3 لم يخضع لاختبار تراجعي على PS4 Pro؛ التوافق على جهازك غير مضمون.", "أدوات", "v4.0.3", 0L, "", "https://store.brewology.com/dl/31839/ps4-ambilight-app.pkg")
+            )
+            var changed = false
+            newApps.forEach { app ->
+                if (result.none { it.id == app.id }) { result.add(app); changed = true }
+            }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave8_20261227", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         return result
     }
 
@@ -1299,7 +1314,12 @@ class MainActivity : Activity() {
                     "ezremote" to "cy33hc/ps4-ezremote-client",
                     "fpkgi" to "jw-notes/FPKGiPLUS-PS4",
                     "onefamily" to "ChiricoG/OneFamily",
-                    "ytadblock" to "FourZeroCode/PS4-YT-AdBlock-SponsorBlock-Installer"
+                    "ytadblock" to "FourZeroCode/PS4-YT-AdBlock-SponsorBlock-Installer",
+                    "ps4iptv" to "realityofai32-stack/PS4-IPTV-STREMIO",
+                    "playfin" to "LowganDev/PlayfinPS4",
+                    "librarian" to "jw-notes/Librarian",
+                    "savevault" to "jessyclement2026/SaveVault-PS4",
+                    "ps4ambilight" to "mitchshimy/PS4-Ambilight"
                 )
                 val current = loadPs4Apps().toMutableList()
                 for ((id, repository) in repos) {
@@ -1394,7 +1414,12 @@ class MainActivity : Activity() {
             "savesigner" to "https://store.brewology.com/v2/shots/ps4/5161/icon-c447df9173d0.png",
             "goldhencheats" to "https://raw.githubusercontent.com/GoldHEN/GoldHEN_Cheat_Manager/main/sce_sys/icon0.png",
             "itemzflow" to "https://raw.githubusercontent.com/LightningMods/Itemzflow/main/App-Media-Assets/sce_sys/icon0.png",
-            "ps4xplorer" to "https://raw.githubusercontent.com/Lapy055/PS4-Xplorer/master/Assets/Imagenes/Icono.png"
+            "ps4xplorer" to "https://raw.githubusercontent.com/Lapy055/PS4-Xplorer/master/Assets/Imagenes/Icono.png",
+            "ps4iptv" to "https://store.brewology.com/v2/shots/ps4/431/icon-ab1684de74fa.png",
+            "playfin" to "https://store.brewology.com/v2/shots/ps4/412/icon-5ef5cef80c61.png",
+            "librarian" to "https://store.brewology.com/v2/shots/ps4/5036/icon-8bf6e2091a12.png",
+            "savevault" to "https://store.brewology.com/v2/shots/ps4/5594/icon-2b619e4119f7.png",
+            "ps4ambilight" to "https://store.brewology.com/v2/shots/ps4/451/icon-f343bc0a20d3.png"
         )
         val key = urls[appId] ?: return
         ps4AppCoverCache[key]?.let { target.setImageBitmap(it); return }
@@ -1512,6 +1537,11 @@ class MainActivity : Activity() {
                         "goldhencheats" -> "https://raw.githubusercontent.com/GoldHEN/GoldHEN_Cheat_Manager/main/sce_sys/icon0.png"
                         "itemzflow" -> "https://raw.githubusercontent.com/LightningMods/Itemzflow/main/App-Media-Assets/sce_sys/icon0.png"
                         "ps4xplorer" -> "https://raw.githubusercontent.com/Lapy055/PS4-Xplorer/master/Assets/Imagenes/Icono.png"
+                        "ps4iptv" -> "https://store.brewology.com/v2/shots/ps4/431/icon-ab1684de74fa.png"
+                        "playfin" -> "https://store.brewology.com/v2/shots/ps4/412/icon-5ef5cef80c61.png"
+                        "librarian" -> "https://store.brewology.com/v2/shots/ps4/5036/icon-8bf6e2091a12.png"
+                        "savevault" -> "https://store.brewology.com/v2/shots/ps4/5594/icon-2b619e4119f7.png"
+                        "ps4ambilight" -> "https://store.brewology.com/v2/shots/ps4/451/icon-f343bc0a20d3.png"
                         else -> ""
                     }
                     cover.tag = coverUrl
