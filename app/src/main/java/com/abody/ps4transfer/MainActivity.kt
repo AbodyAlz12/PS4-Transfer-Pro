@@ -577,6 +577,7 @@ class MainActivity : Activity() {
         settings.addView(supportCard)
 
         val feedbackCard = settingCard().apply { setPadding(12, 8, 12, 8) }
+        feedbackCard.addView(text("💡 اقتراحاتك تهمنا", 14f, Color.WHITE, true))
         val feedbackActions = row().apply { gravity = Gravity.CENTER }
         feedbackActions.addView(smallBtn("إرسال اقتراح") { openFeedbackForm("اقتراح تطوير") })
         feedbackActions.addView(smallBtn("الإبلاغ عن خطأ") { openFeedbackForm("بلاغ عن خطأ") })
@@ -1717,8 +1718,10 @@ class MainActivity : Activity() {
                     } finally { connection?.disconnect() }
                 }
                 if (actualSize > 0L) {
-                    val current = loadPs4Apps().map { app -> if (app.id == entry.id) app.copy(size = actualSize) else app }
-                    savePs4Apps(current)
+                    synchronized(appSizeLookupAttempted) {
+                        val current = loadPs4Apps().map { app -> if (app.id == entry.id) app.copy(size = actualSize) else app }
+                        savePs4Apps(current)
+                    }
                     runOnUiThread { if (!isFinishing && !isDestroyed) renderPs4Apps() }
                 }
             }.start()
