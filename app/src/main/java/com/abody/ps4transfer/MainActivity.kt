@@ -1324,6 +1324,12 @@ class MainActivity : Activity() {
             navBtns[i].setTextColor(if (i == index) blue else gray)
         }
         filesBackButton.visibility = if (index == 2) View.VISIBLE else View.GONE
+        if (index == 2) {
+            updateFileSourceTabs()
+            if (showingPhoneFiles) {
+                if (phoneTreeUri == null) pickPhoneFolder() else showPhoneFiles()
+            } else showFiles()
+        } else if (index == 4) renderPs4Apps()
     }
 
     private fun saveAll() {
