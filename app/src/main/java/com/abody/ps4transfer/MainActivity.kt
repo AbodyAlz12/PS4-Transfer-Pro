@@ -690,7 +690,7 @@ class MainActivity : Activity() {
         fileSettings.addView(text("📁 مدير الملفات", 16f, Color.WHITE, true))
         fileSettings.addView(switchRow("تذكر آخر مجلد في مدير الملفات", "remember_path"))
         fileSettings.addView(switchRow("إظهار الملفات المخفية", "show_hidden_files"))
-        settingAction(fileSettings, "🔐 صلاحية الوصول إلى ملفات الهاتف") { requestPhoneStorageAccess() }
+        settingAction(fileSettings, "🔐 صلاحية ملفات الهاتف") { requestPhoneStorageAccess() }
         settings.addView(fileSettings)
 
         val safetySettings = settingCard()
