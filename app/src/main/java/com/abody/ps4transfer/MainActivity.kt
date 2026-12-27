@@ -362,15 +362,27 @@ class MainActivity : Activity() {
         // ===== الملفات =====
         val files = page()
         files.addView(text("مدير الملفات", 19f, Color.WHITE, true))
-        val sourceTabs = row()
-        sourceTabs.addView(smallBtn("📱 الهاتف") {
-            showingPhoneFiles = true
-            showPhoneFiles()
-        })
-        sourceTabs.addView(smallBtn("🎮 PS4") {
-            showingPhoneFiles = false
-            showFiles()
-        })
+        val sourceTabs = row().apply { gravity = Gravity.CENTER }
+        phoneSourceTab = text("الهاتف", 15f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, 44, 1f)
+            setOnClickListener {
+                showingPhoneFiles = true
+                updateFileSourceTabs()
+                if (phoneTreeUri == null) pickPhoneFolder() else showPhoneFiles()
+            }
+        }
+        ps4SourceTab = text("PS4", 15f, gray, false).apply {
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, 44, 1f)
+            setOnClickListener {
+                showingPhoneFiles = false
+                updateFileSourceTabs()
+                showFiles()
+            }
+        }
+        sourceTabs.addView(phoneSourceTab)
+        sourceTabs.addView(ps4SourceTab)
         files.addView(sourceTabs)
         val pathCard = card()
         pathText = text("📂 " + currentPath, 15f, Color.WHITE, true)
