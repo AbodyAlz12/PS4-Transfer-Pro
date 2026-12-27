@@ -162,6 +162,7 @@ class MainActivity : Activity() {
     private var pendingLibraryDownloadId: String? = null
     private data class Ps4AppEntry(val id: String, val name: String, val description: String, val category: String, val version: String, val size: Long, val uri: String, val url: String, val updatedAt: Long = 0L)
     private val remoteCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val coverExtractionTargets = java.util.concurrent.ConcurrentHashMap<String, MutableSet<ImageView>>()
     private val remoteDirectoryCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
     private val ps4AppCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
     private val ps4CoverExecutor = Executors.newFixedThreadPool(4)
@@ -4195,6 +4196,10 @@ runOnUiThread {
 
     private fun loadLocalGameCover(uri: Uri, target: ImageView) {
         val key = "local:" + uri.toString()
+        val targets = coverExtractionTargets.computeIfAbsent(key) {
+            java.util.concurrent.ConcurrentHashMap.newKeySet<ImageView>()
+        }
+        targets.add(target)
         if (!remoteCoverLoading.add(key)) return
         Thread {
             var titleId: String? = null
@@ -4213,14 +4218,24 @@ runOnUiThread {
                     }
                 }
             } catch (_: Exception) {}
+            val waitingViews = coverExtractionTargets.remove(key)?.toList() ?: listOf(target)
             remoteCoverLoading.remove(key)
             val embedded = pkgIcon
-            if (embedded != null) runOnUiThread { if (!isFinishing && !isDestroyed) target.setImageBitmap(embedded) }
-            else if (titleId != null) loadGameCover(titleId!!, target, false)
+            if (embedded != null) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) waitingViews.forEach { it.setImageBitmap(embedded) }
+                }
+            } else if (titleId != null) {
+                waitingViews.forEach { loadGameCover(titleId!!, it, false) }
+            }
         }.start()
     }
 
     private fun loadRemoteGameCover(remotePath: String, fileName: String, target: ImageView) {
+        val targets = coverExtractionTargets.computeIfAbsent(remotePath) {
+            java.util.concurrent.ConcurrentHashMap.newKeySet<ImageView>()
+        }
+        targets.add(target)
         if (!remoteCoverLoading.add(remotePath)) return
         Thread {
             var titleId = Regex("(?i)(CUSA[0-9]{5}|PPSA[0-9]{5})").find(fileName)?.value?.uppercase(Locale.US)
@@ -4241,7 +4256,6 @@ runOnUiThread {
                                 if (pkgIcon == null && iconLocation != null &&
                                     iconLocation.first + iconLocation.second > prefix.size.toLong()) {
                                     val (iconOffset, iconSize) = iconLocation
-                                    // Open PASV first; then REST must be immediately followed by RETR.
                                     val iconData = f.data()
                                     try {
                                         val restartReply = f.send("REST " + iconOffset)
@@ -4268,10 +4282,16 @@ runOnUiThread {
                     }
                 }
             } catch (_: Exception) {}
+            val waitingViews = coverExtractionTargets.remove(remotePath)?.toList() ?: listOf(target)
             remoteCoverLoading.remove(remotePath)
             val embedded = pkgIcon
-            if (embedded != null) runOnUiThread { if (!isFinishing && !isDestroyed) target.setImageBitmap(embedded) }
-            else if (titleId != null) loadGameCover(titleId!!, target, true)
+            if (embedded != null) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) waitingViews.forEach { it.setImageBitmap(embedded) }
+                }
+            } else if (titleId != null) {
+                waitingViews.forEach { loadGameCover(titleId!!, it, true) }
+            }
         }.start()
     }
 
@@ -5184,24 +5204,26 @@ runOnUiThread {
                 val targetName = (if (appLanguage() == "en") "Copy of " else "نسخة من ") + name
                 val input = if (source.scheme == "file") FileInputStream(File(source.path!!)) else contentResolver.openInputStream(source)
                     ?: throw Exception("تعذر قراءة الملف الأصلي.")
-                val output: OutputStream
-                if (phoneTreeUri == null) {
-                    targetFile = File(phoneCurrentPath, targetName)
-                    if (targetFile!!.exists()) throw Exception("يوجد ملف بالاسم نفسه في هذا المجلد.")
-                    output = FileOutputStream(targetFile!!)
-                    targetUri = Uri.fromFile(targetFile!!)
-                } else {
-                    val mime = contentResolver.getType(source) ?: "application/octet-stream"
-                    targetUri = DocumentsContract.createDocument(contentResolver, phoneParentUri(), mime, targetName)
-                        ?: throw Exception("تعذر إنشاء النسخة في المجلد الحالي.")
-                    output = contentResolver.openOutputStream(targetUri!!, "wt") ?: throw Exception("تعذر الكتابة إلى النسخة الجديدة.")
-                }
                 var copied = 0L
-                input.use { src -> output.use { dst ->
-                    val buffer = ByteArray(1024 * 1024)
-                    while (true) { val count = src.read(buffer); if (count < 0) break; dst.write(buffer, 0, count); copied += count }
-                    dst.flush()
-                } }
+                input.use { src ->
+                    val output: OutputStream
+                    if (phoneTreeUri == null) {
+                        targetFile = File(phoneCurrentPath, targetName)
+                        if (targetFile!!.exists()) throw Exception("يوجد ملف بالاسم نفسه في هذا المجلد.")
+                        output = FileOutputStream(targetFile!!)
+                        targetUri = Uri.fromFile(targetFile!!)
+                    } else {
+                        val mime = contentResolver.getType(source) ?: "application/octet-stream"
+                        targetUri = DocumentsContract.createDocument(contentResolver, phoneParentUri(), mime, targetName)
+                            ?: throw Exception("تعذر إنشاء النسخة في المجلد الحالي.")
+                        output = contentResolver.openOutputStream(targetUri!!, "wt") ?: throw Exception("تعذر الكتابة إلى النسخة الجديدة.")
+                    }
+                    output.use { dst ->
+                        val buffer = ByteArray(1024 * 1024)
+                        while (true) { val count = src.read(buffer); if (count < 0) break; dst.write(buffer, 0, count); copied += count }
+                        dst.flush()
+                    }
+                }
                 pendingPhoneCopyUri = null; pendingPhoneCopyName = null
                 runOnUiThread { pasteButton?.visibility = if (pendingRemoteCopyPath != null) View.VISIBLE else View.GONE; updateFloatingPasteButton() }
                 recordTransfer("نسخ داخل الهاتف", name)
