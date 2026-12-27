@@ -317,6 +317,22 @@ class MainActivity : Activity() {
 
         // ===== الرئيسية =====
         val home = page()
+        val brandPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            background = rounded(Color.parseColor("#12345A"), 20f)
+            elevation = 3f
+            setPadding(16, 10, 16, 10)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 66).apply { setMargins(0, 0, 0, 14) }
+            addView(text("🎮", 30f, Color.WHITE, false).apply { setPadding(0, 0, 12, 0) })
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(text("PS4 TRANSFER PRO", 15f, Color.WHITE, true))
+                addView(text("نقل وإدارة ملفات جهازك بسهولة", 11f, Color.parseColor("#C5D9F0"), false))
+            })
+        }
+        home.addView(brandPanel)
         home.addView(text("مركز النقل", 19f, Color.WHITE, true))
         val transferCard = card()
         statusText = text("الحالة: جاهز", 15f, Color.WHITE, false)
