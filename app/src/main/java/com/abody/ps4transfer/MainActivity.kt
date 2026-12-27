@@ -4124,7 +4124,7 @@ runOnUiThread {
         } catch (_: Exception) { null }
     }
 
-    private fun readPkgPrefix(input: InputStream, limit: Int = 4 * 1024 * 1024): ByteArray {
+    private fun readPkgPrefix(input: InputStream, limit: Int = 512 * 1024): ByteArray {
         val output = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(32 * 1024)
         while (output.size() < limit) {
