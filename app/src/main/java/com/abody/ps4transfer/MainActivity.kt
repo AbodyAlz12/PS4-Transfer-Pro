@@ -3987,14 +3987,22 @@ runOnUiThread {
                 val item = array.getJSONObject(i)
                 val uri = Uri.parse(item.getString("uri"))
                 val state = item.optString("state", "queued")
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+                // Older saved queue entries may not contain a usable size. Refresh it
+                // from the selected document before the transfer UI performs percentage/ETA math.
+                val restoredSize = item.optLong("size", 0L).takeIf { it > 0L }
+                    ?: try { fileSize(uri) } catch (_: Exception) { 0L }
+                if (restoredSize <= 0L) {
+                    setStatus("تم تجاهل مهمة محفوظة تعذر معرفة حجم ملفها أو الوصول إليه: " + item.optString("name", "file.pkg"))
+                    continue
+                }
                 transferQueue.add(TransferTask(
                     item.optString("id", UUID.randomUUID().toString()), uri,
-                    item.optString("name", "file.pkg"), item.optLong("size", 0L),
+                    item.optString("name", "file.pkg"), restoredSize,
                     if (state == "running") "queued" else state,
-                    item.optLong("sent", 0L), item.optString("error", ""),
+                    item.optLong("sent", 0L).coerceIn(0L, restoredSize), item.optString("error", ""),
                     item.optInt("attempts", 0), item.optString("sha256", "")
                 ))
-                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             }
         } catch (_: Exception) {
             transferQueue.clear()
