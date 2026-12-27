@@ -2504,6 +2504,9 @@ class MainActivity : Activity() {
                 val total = connection?.getHeaderFieldLong("Content-Length", entry.size) ?: entry.size
                 updateTransferNotification(safeName, 0, "Starting download")
                 var copied = 0L
+                var lastSampleTime = android.os.SystemClock.elapsedRealtime()
+                var lastSampleBytes = 0L
+                var speedBytes = 0.0
                 source.use { input ->
                     val output = contentResolver.openOutputStream(target!!, "w")
                         ?: throw Exception("تعذر فتح ملف Download للكتابة.")
@@ -2520,15 +2523,25 @@ class MainActivity : Activity() {
                             if (urlDownloadCancelled || TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل التطبيق.")
                             out.write(buffer, 0, count)
                             copied += count
+                            val elapsedNow = android.os.SystemClock.elapsedRealtime()
+                            if (elapsedNow - lastSampleTime >= 300L) {
+                                val measured = (copied - lastSampleBytes) / ((elapsedNow - lastSampleTime) / 1000.0)
+                                speedBytes = if (speedBytes <= 0.0) measured else speedBytes * 0.65 + measured * 0.35
+                                lastSampleTime = elapsedNow
+                                lastSampleBytes = copied
+                            }
                             val now = System.currentTimeMillis()
                             if (now - lastUi >= 250L) {
                                 lastUi = now
                                 val percent = if (total > 0L) (copied * 100L / total).toInt().coerceIn(0, 99) else 0
-                                updateTransferNotification(safeName, percent, fmt(copied) + (if (total > 0L) " / " + fmt(total) else ""))
+                                val speedLabel = String.format(Locale.US, "%.2f MB/s", speedBytes / 1048576.0)
+                                val eta = if (total > copied && speedBytes > 1.0) formatEta(kotlin.math.ceil((total - copied) / speedBytes).toLong()) else if (total > 0L && copied >= total) "0 ثانية" else "جارٍ حساب الوقت..."
+                                val detail = fmt(copied) + (if (total > 0L) " / " + fmt(total) else "") + " • " + speedLabel
+                                updateTransferNotification(safeName, percent, detail)
                                 runOnUiThread {
                                     progress.max = 1000
                                     progress.progress = if (total > 0L) (copied * 1000L / total).toInt().coerceIn(0, 1000) else 0
-                                    speedText.text = "تنزيل " + entry.name + " • " + fmt(copied)
+                                    speedText.text = "تنزيل " + entry.name + " • " + detail + "\n" + tr("الوقت المتبقي: ") + eta
                                 }
                             }
                         }
