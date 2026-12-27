@@ -1503,6 +1503,20 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave12_20261227", true).apply()
             if (changed) savePs4Apps(result)
         }
+        // One-time migration: discard catalogue sizes that were embedded as estimates.
+        // Resolve each downloadable PKG size from the actual HTTP resource instead.
+        if (!catalogPrefs.getBoolean("ps4_catalog_verified_sizes_v1", false)) {
+            var sizesChanged = false
+            for (index in result.indices) {
+                val entry = result[index]
+                if (entry.url.startsWith("http", true) && !isPs4AppSourceOnly(entry) && entry.size != 0L) {
+                    result[index] = entry.copy(size = 0L)
+                    sizesChanged = true
+                }
+            }
+            catalogPrefs.edit().putBoolean("ps4_catalog_verified_sizes_v1", true).apply()
+            if (sizesChanged) savePs4Apps(result)
+        }
         return result
     }
 
@@ -1733,6 +1747,9 @@ class MainActivity : Activity() {
                     if (connection.responseCode in 200..299) actualSize = connection.contentLengthLong
                 } catch (_: Exception) {
                 } finally { connection?.disconnect() }
+
+                // Some CDNs reject HEAD. A one-byte Range request is the fallback;
+                // never mistake the one-byte response length for the full PKG size.
                 if (actualSize <= 0L) {
                     connection = null
                     try {
@@ -1745,9 +1762,13 @@ class MainActivity : Activity() {
                             setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
                         }
                         val code = connection.responseCode
-                        val range = connection.getHeaderField("Content-Range")
-                        actualSize = Regex("/(\\d+)").find(range.orEmpty())?.groupValues?.getOrNull(1)?.toLongOrNull()
-                            ?: if (code in 200..299) connection.contentLengthLong else -1L
+                        actualSize = when (code) {
+                            HttpURLConnection.HTTP_PARTIAL ->
+                                Regex("/(\\d+)").find(connection.getHeaderField("Content-Range").orEmpty())
+                                    ?.groupValues?.getOrNull(1)?.toLongOrNull() ?: -1L
+                            HttpURLConnection.HTTP_OK -> connection.contentLengthLong
+                            else -> -1L
+                        }
                     } catch (_: Exception) {
                     } finally { connection?.disconnect() }
                 }
@@ -2242,7 +2263,7 @@ class MainActivity : Activity() {
                     if (parsed.protocol != "http" && parsed.protocol != "https") throw Exception("رابط PKG غير مدعوم.")
                     var pkgName = try { java.net.URLDecoder.decode(parsed.path.substringAfterLast('/'), "UTF-8") } catch (_: Exception) { "" }
                     if (pkgName.isBlank() || !pkgName.endsWith(".pkg", true)) pkgName = entry.id + ".pkg"
-                    val size = probeRemotePkgSize(entry.url, entry.size)
+                    val size = probeRemotePkgSize(entry.url)
                     runOnUiThread {
                         setStatus("تم الاتصال بمصدر الإنترنت. سيُرسل PS4 الحزمة مباشرة من اتصال الهاتف دون انتظار تنزيلها كاملة.")
                         startDirectInstallFromUrl(entry.url, pkgName, size)
@@ -2255,7 +2276,7 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun probeRemotePkgSize(sourceUrl: String, fallbackSize: Long): Long {
+    private fun probeRemotePkgSize(sourceUrl: String): Long {
         var connection: HttpURLConnection? = null
         try {
             connection = (URL(sourceUrl).openConnection() as HttpURLConnection).apply {
@@ -2265,6 +2286,7 @@ class MainActivity : Activity() {
             }
             if (connection.responseCode in 200..299 && connection.contentLengthLong > 0L) return connection.contentLengthLong
         } finally { connection?.disconnect() }
+
         connection = null
         try {
             connection = (URL(sourceUrl).openConnection() as HttpURLConnection).apply {
@@ -2274,14 +2296,16 @@ class MainActivity : Activity() {
                 setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
             }
             val code = connection.responseCode
-            if (code !in 200..299) throw Exception("مصدر PKG أعاد HTTP $code.")
-            val rangeTotal = Regex("/(\\d+)").find(connection.getHeaderField("Content-Range").orEmpty())
-                ?.groupValues?.getOrNull(1)?.toLongOrNull() ?: -1L
-            val size = if (rangeTotal > 0L) rangeTotal else if (code == HttpURLConnection.HTTP_OK) connection.contentLengthLong else fallbackSize
+            val size = when (code) {
+                HttpURLConnection.HTTP_PARTIAL ->
+                    Regex("/(\\d+)").find(connection.getHeaderField("Content-Range").orEmpty())
+                        ?.groupValues?.getOrNull(1)?.toLongOrNull() ?: -1L
+                HttpURLConnection.HTTP_OK -> connection.contentLengthLong
+                else -> -1L
+            }
             if (size > 0L) return size
+            throw Exception("مصدر PKG لا يعلن الحجم الكامل بصورة موثوقة (HTTP $code).")
         } finally { connection?.disconnect() }
-        if (fallbackSize > 0L) return fallbackSize
-        throw Exception("تعذر معرفة حجم ملف PKG من الخادم.")
     }
 
     private fun skipInputFully(input: InputStream, bytes: Long) {
@@ -2616,19 +2640,8 @@ class MainActivity : Activity() {
             }.setNegativeButton("ليس الآن", null).show()
     }
     private fun showUsageGuide() {
-        val sections = arrayOf("🏠 الرئيسية والنقل", "🔌 الاتصال", "📁 ملفات الهاتف وPS4", "🎮 تطبيقات PS4", "⏸️ الإيقاف والاستئناف والإلغاء", "⚡ السرعة والتثبيت المباشر", "🛡️ الأخطاء والحلول")
-        val details = arrayOf(
-            "اختيار الملفات يحدد ملفات الهاتف. بدء النقل يرسل قائمة الانتظار. تثبيت مباشر يرسل ملف PKG إلى خادم التثبيت على PS4. تابع النسبة والسرعة والوقت المتبقي.",
-            "أدخل IP جهاز PS4 والمنفذ الظاهر في خادم FTP (غالباً 2121)، ثم اختبر الاتصال. يجب أن يكون الهاتف وPS4 على الشبكة نفسها وأن يعمل FTP على الجهاز.",
-            "اختر الهاتف أو PS4. اضغط مطولاً على الملف لعرض الخيارات. لنسخ ملف من الهاتف: ضغط مطول ثم نسخ إلى الحافظة، انتقل إلى تبويب PS4 وافتح المجلد واضغط زر 📋 الأسود. يمكنك النسخ بين مجلدات PS4 بالطريقة نفسها.",
-            "ابحث باسم التطبيق واختر الفئة. زر ⋮ داخل مربع البحث يتيح تغيير العرض والترتيب والتصفية. اقرأ وصف التطبيق ومتطلباته قبل التثبيت؛ التوافق يختلف حسب إصدار النظام.",
-            "الإيقاف المؤقت يوقف الإرسال، والاستئناف يكمل إذا ظل الاتصال صالحاً. الإلغاء ينهي المهمة وقد يترك ملفاً جزئياً؛ افحص مجلد الوجهة واحذف الملف غير المكتمل قبل إعادة المحاولة.",
-            "استخدم Wi‑Fi 5 GHz إن توفر، قرّب الهاتف وPS4 من الراوتر وأوقف التنزيلات الأخرى. السرعة تتأثر بالراوتر وقراءة الهاتف وخادم FTP/التثبيت. لا تغلق التطبيق أثناء التثبيت المباشر.",
-            "عند فشل الاتصال تحقق من IP والمنفذ وتشغيل FTP. عند فشل التثبيت تحقق من خادم التثبيت وصحة PKG وتوافقه. احتفظ برسالة الخطأ لإرسال بلاغ."
-        )
-        AlertDialog.Builder(this).setTitle("📘 طريقة الاستخدام").setItems(sections) { _, which ->
-            AlertDialog.Builder(this).setTitle(sections[which]).setMessage(details[which]).setPositiveButton("رجوع للأقسام") { _, _ -> showUsageGuide() }.setNegativeButton("إغلاق", null).show()
-        }.setNegativeButton("إغلاق", null).show()
+        startActivity(Intent(this, UsageGuideActivity::class.java)
+            .putExtra(UsageGuideActivity.EXTRA_LANGUAGE, appLanguage()))
     }
 
     private fun saveAll() {
