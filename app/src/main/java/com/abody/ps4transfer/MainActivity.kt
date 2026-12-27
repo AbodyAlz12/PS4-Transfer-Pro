@@ -344,7 +344,7 @@ class MainActivity : Activity() {
         r4.addView(smallBtn("🔄 تحديث") { showFiles() })
         fileViewModeButton = smallBtn("☰ قائمة") {
             fileGridMode = !fileGridMode
-            fileViewModeButton?.text = if (fileGridMode) "☰ قائمة" else "▦ مربعات"
+            fileViewModeButton?.text = tr(if (fileGridMode) "☰ قائمة" else "▦ مربعات")
             showFiles()
         }
         r4.addView(fileViewModeButton)
@@ -679,6 +679,36 @@ class MainActivity : Activity() {
             "فشل" to "Failed",
             "لا توجد مهام نشطة. أضف ملفات PKG للبدء." to "No active tasks. Add PKG files to begin.",
             "متوسط " to "Avg. ",
+            "الوقت المتبقي: " to "Time remaining: ",
+            "جارٍ حساب الوقت..." to "Calculating time...",
+            "0 ثانية" to "0 seconds",
+            "التاريخ غير متاح" to "Date unavailable",
+            "☰ قائمة" to "☰ List",
+            "▦ مربعات" to "▦ Grid",
+            "🔗 رابط" to "🔗 URL",
+            "إلغاء التنزيل" to "Cancel download",
+            "تنزيل ملف من رابط" to "Download from URL",
+            "أدخل رابط تنزيل مباشر يبدأ بـ http أو https." to "Enter a direct HTTP or HTTPS download URL.",
+            "التالي" to "Next",
+            "الرابط غير صالح. استخدم رابط HTTP أو HTTPS مباشر." to "Invalid URL. Use a direct HTTP or HTTPS link.",
+            "يوجد تنزيل من رابط قيد التنفيذ بالفعل." to "A URL download is already running.",
+            "بدأ تنزيل الرابط:" to "Started URL download:",
+            "الخادم لا يدعم الاستئناف الجزئي؛ سيُعاد التنزيل من البداية." to "This server does not support ranged resume; the download will restart.",
+            "انقطع الاتصال قبل اكتمال تنزيل الملف." to "Connection ended before the file was fully downloaded.",
+            "تعذر فتح الملف الذي اخترته للكتابة." to "Could not open the selected file for writing.",
+            "التنزيل متوقف مؤقتاً عند " to "Download paused at ",
+            ". اضغط استئناف للمتابعة." to ". Press Resume to continue.",
+            "تم إلغاء تنزيل الرابط وحذف الملف الجزئي إن سمح مزود الملفات بذلك." to "URL download cancelled. The partial file was deleted if the storage provider allowed it.",
+            "اكتمل تنزيل " to "Downloaded ",
+            "فشل تنزيل الرابط:" to "URL download failed:",
+            "تم إيقاف تنزيل الرابط مؤقتاً." to "URL download paused.",
+            "جارٍ استئناف تنزيل الرابط..." to "Resuming URL download...",
+            "تنزيل إلى الهاتف" to "Download to phone",
+            "نسخ داخل PS4" to "Copy inside PS4",
+            "فتح المجلد" to "Open folder",
+            "حذف المجلد" to "Delete folder",
+            "البحث في المجلد الحالي" to "Search this folder",
+            "مسح البحث" to "Clear search"
             "تم إيقاف قائمة النقل مؤقتاً." to "Transfer queue paused.",
             "تم إيقاف التثبيت المباشر مؤقتاً." to "Direct installation paused.",
             "تم استئناف التثبيت المباشر." to "Direct installation resumed.",
@@ -1211,7 +1241,7 @@ class MainActivity : Activity() {
                                             progress.progress = if (total > 0L) ((received.toDouble() / total) * 1000.0).toInt().coerceIn(0, 1000) else 0
                                             speedText.text = "تنزيل: " + remoteName + "\n" + fmt(received) + (if (total > 0L) " / " + fmt(total) else "") +
                                                 " • " + String.format(Locale.US, "%.2f MB/s", speedBytes / 1048576.0) +
-                                                "\nالوقت المتبقي: " + eta
+                                                "\n" + tr("الوقت المتبقي: ") + eta
                                         }
                                     }
                                 }
@@ -1334,6 +1364,10 @@ class MainActivity : Activity() {
                                     }
                                     val count = source.read(buffer)
                                     if (count < 0) {
+                                        if (urlDownloadPaused) {
+                                            pausedDuringRead = true
+                                            break
+                                        }
                                         if (total > 0L && offset < total) throw Exception("انقطع الاتصال قبل اكتمال تنزيل الملف.")
                                         completed = true
                                         break
@@ -1356,7 +1390,7 @@ class MainActivity : Activity() {
                                             progress.progress = if (total > 0L) ((offset.toDouble() / total) * 1000.0).toInt().coerceIn(0, 1000) else 0
                                             speedText.text = name + "\n" + fmt(offset) + (if (total > 0L) " / " + fmt(total) else "") +
                                                 " • " + String.format(Locale.US, "%.2f MB/s", speedBytes / 1048576.0) +
-                                                "\nالوقت المتبقي: " + eta
+                                                "\n" + tr("الوقت المتبقي: ") + eta
                                         }
                                     }
                                 }
@@ -1455,7 +1489,7 @@ class MainActivity : Activity() {
                             progress.max = 1000
                             progress.progress = ((sent.toDouble() / total.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
                             val eta = if (speed > 0.000001) formatEta(kotlin.math.ceil((total - sent).coerceAtLeast(0L) / (speed * 1_000_000.0)).toLong()) else "جارٍ حساب الوقت..."
-                            speedText.text = name + "\n" + fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed) + "\nالوقت المتبقي: " + eta
+                            speedText.text = name + "\n" + fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed) + "\n" + tr("الوقت المتبقي: ") + eta
                             updateTransferNotification(name, ((sent * 100L) / total).toInt(), fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed))
                         }
                     },
