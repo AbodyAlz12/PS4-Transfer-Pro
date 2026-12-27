@@ -4183,10 +4183,11 @@ runOnUiThread {
                                 if (pkgIcon == null && iconLocation != null &&
                                     iconLocation.first + iconLocation.second > prefix.size.toLong()) {
                                     val (iconOffset, iconSize) = iconLocation
-                                    val restartReply = f.send("REST " + iconOffset)
-                                    if (restartReply.startsWith("3")) {
-                                        val iconData = f.data()
-                                        try {
+                                    // Open PASV first; then REST must be immediately followed by RETR.
+                                    val iconData = f.data()
+                                    try {
+                                        val restartReply = f.send("REST " + iconOffset)
+                                        if (restartReply.startsWith("3")) {
                                             val iconReply = f.send("RETR " + remotePath)
                                             if (iconReply.startsWith("1")) {
                                                 val iconBytes = ByteArray(iconSize)
@@ -4199,10 +4200,10 @@ runOnUiThread {
                                                     }
                                                 }
                                                 pkgIcon = decodeCoverBitmap(iconBytes)
+                                                try { f.readReply() } catch (_: Exception) {}
                                             }
-                                        } finally { try { iconData.close() } catch (_: Exception) {} }
-                                        try { f.readReply() } catch (_: Exception) {}
-                                    }
+                                        }
+                                    } finally { try { iconData.close() } catch (_: Exception) {} }
                                 }
                             }
                         } finally { try { data.close() } catch (_: Exception) {} }
