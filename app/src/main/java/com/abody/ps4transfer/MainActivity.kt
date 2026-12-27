@@ -2279,6 +2279,14 @@ class MainActivity : Activity() {
         try {
             val code = connection.responseCode
             if (code !in 200..299) throw Exception("مصدر PKG أعاد HTTP $code أثناء الإرسال.")
+            val rangeHeader = connection.getHeaderField("Content-Range").orEmpty()
+            if (code == HttpURLConnection.HTTP_PARTIAL) {
+                val match = Regex("bytes\\s+(\\d+)-(\\d+)/(\\d+|\\*)", RegexOption.IGNORE_CASE).find(rangeHeader)
+                val returnedStart = match?.groupValues?.getOrNull(1)?.toLongOrNull()
+                val returnedEnd = match?.groupValues?.getOrNull(2)?.toLongOrNull()
+                if (returnedStart != start || returnedEnd != end)
+                    throw Exception("مصدر PKG أعاد نطاقاً غير مطابق أثناء التثبيت المباشر.")
+            }
             val input = connection.inputStream
             if (code == HttpURLConnection.HTTP_OK && start > 0L) skipInputFully(input, start)
             return object : java.io.FilterInputStream(input) {
@@ -2304,6 +2312,11 @@ class MainActivity : Activity() {
         if (!startNow) {
             pendingLibraryDownloadId = entry.id
             setStatus("تم تجهيز تنزيل " + entry.name + ". اضغط «بدء النقل» لبدء تحميل ملف PKG إلى الهاتف.")
+            return
+        }
+        if (entry.uri.isBlank()) {
+            val title = if (entry.name.endsWith(".pkg", true)) entry.name else entry.name + ".pkg"
+            startUrlDownloadToDownloads(entry.url, title)
             return
         }
         if (Build.VERSION.SDK_INT < 29) {
@@ -3267,7 +3280,17 @@ runOnUiThread {
         val host = try { ps4Ip() } catch (e: Exception) { setStatus(e.message ?: "عنوان PS4 غير صالح"); stopTransferKeepAlive(); return }
         val localHost = try { localIpv4() } catch (e: Exception) { setStatus(e.message ?: "تعذر تحديد عنوان الهاتف على الشبكة"); stopTransferKeepAlive(); return }
         try {
-            openRange(0L, 0L).use { if (it.read() < 0) throw Exception("الملف فارغ أو غير قابل للقراءة") }
+            openRange(0L, 3L).use { input ->
+                val magic = ByteArray(4)
+                var read = 0
+                while (read < magic.size) {
+                    val count = input.read(magic, read, magic.size - read)
+                    if (count < 0) throw Exception("مصدر PKG انتهى قبل قراءة ترويسة الحزمة.")
+                    read += count
+                }
+                if (magic[0] != 0x7f.toByte() || magic[1] != 0x43.toByte() || magic[2] != 0x4e.toByte() || magic[3] != 0x54.toByte())
+                    throw Exception("الرابط أو الملف لا يحتوي على ترويسة PS4 PKG صحيحة.")
+            }
         } catch (e: Exception) { setStatus("تعذر قراءة مصدر PKG: " + (e.message ?: "خطأ غير معروف")); stopTransferKeepAlive(); return }
 
         Thread {
