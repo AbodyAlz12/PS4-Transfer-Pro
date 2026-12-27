@@ -632,17 +632,20 @@ class MainActivity : Activity() {
         val nav = LinearLayout(this)
         nav.orientation = LinearLayout.HORIZONTAL
         nav.setBackgroundColor(Color.parseColor("#0F1A2E"))
-        nav.setPadding(8, 8, 8, 8)
+        nav.setPadding(6, 5, 6, 5)
         navBtns = mutableListOf()
         val labels = listOf("🏠\nالرئيسية", "🔌\nالاتصال", "📁\nالملفات", "⚙\nالإعدادات", "🎮\nتطبيقات PS4")
         for (i in labels.indices) {
-            val b = text(labels[i], 9.5f, gray, false)
+            val b = text(labels[i], 10.5f, gray, true)
             b.gravity = Gravity.CENTER
             b.includeFontPadding = true
             b.maxLines = 2
             b.minLines = 2
-            b.layoutParams = LinearLayout.LayoutParams(0, 54, 1f)
-            b.setPadding(1, 4, 1, 4)
+            b.layoutParams = LinearLayout.LayoutParams(0, 64, 1f).apply {
+                setMargins(2, 2, 2, 2)
+            }
+            b.setPadding(2, 5, 2, 5)
+            b.background = rounded(Color.TRANSPARENT, 13f)
             val index = i
             b.setOnClickListener { showPage(index) }
             navBtns.add(b)
@@ -661,7 +664,7 @@ class MainActivity : Activity() {
         } catch (_: Exception) {}
         root.setOnApplyWindowInsetsListener { view, insets ->
             view.setPadding(0, insets.systemWindowInsetTop, 0, 0)
-            nav.setPadding(8, 8, 8, 8 + insets.systemWindowInsetBottom)
+            nav.setPadding(6, 5, 6, 5 + insets.systemWindowInsetBottom)
             insets
         }
         root.requestApplyInsets()
@@ -1466,7 +1469,9 @@ class MainActivity : Activity() {
         for (i in pages.indices) {
             val scroll = pages[i].parent as View
             scroll.visibility = if (i == index) View.VISIBLE else View.GONE
-            navBtns[i].setTextColor(if (i == index) blue else gray)
+            navBtns[i].setTextColor(if (i == index) Color.WHITE else gray)
+            navBtns[i].background = rounded(if (i == index) blue else Color.TRANSPARENT, 13f)
+            navBtns[i].elevation = if (i == index) 5f else 0f
         }
         filesBackButton.visibility = if (index == 2) View.VISIBLE else View.GONE
         if (index == 2) {
@@ -3579,7 +3584,7 @@ class MainActivity : Activity() {
             else -> if (english) arrayOf("Move to PS4", "Copy in phone", "Rename", "Delete", "Information")
                 else arrayOf("نقل إلى PS4", "نسخ داخل الهاتف", "إعادة تسمية", "حذف", "معلومات")
         }
-        AlertDialog.Builder(this).setTitle(entry.name)
+        showDarkDialog(AlertDialog.Builder(this).setTitle(entry.name)
             .setMessage((if (english) "Size: " else "الحجم: ") + fmt(entry.size) +
                 (if (entry.modified > 0L) "\n" + (if (english) "Modified: " else "التاريخ: ") + java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(java.util.Date(entry.modified)) else ""))
             .setItems(actions) { _, which ->
@@ -3613,7 +3618,7 @@ class MainActivity : Activity() {
                         4 -> showPhoneFileInformation(entry)
                     }
                 }
-            }.setNegativeButton("إلغاء", null).show()
+            }.setNegativeButton("إلغاء", null))
     }
 
     private fun showPhoneFileInformation(entry: PhoneFileEntry) {
