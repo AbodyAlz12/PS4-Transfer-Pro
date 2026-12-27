@@ -91,8 +91,13 @@ class TransferKeepAliveService : Service() {
         val launchPending = launchIntent?.let {
             PendingIntent.getActivity(this, 1, it, PendingIntent.FLAG_UPDATE_CURRENT or immutableFlag())
         }
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID)
-            else @Suppress("DEPRECATION") Notification.Builder(this)
+        val builder: Notification.Builder
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            builder = Notification.Builder(this, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            builder = Notification.Builder(this)
+        }
         builder.setSmallIcon(android.R.drawable.stat_sys_upload)
             .setContentTitle(TransferRuntime.currentName.ifBlank { "PS4 Transfer Pro" })
             .setContentText("${TransferRuntime.progressText} • ${TransferRuntime.progressPercent}%")
@@ -101,14 +106,16 @@ class TransferKeepAliveService : Service() {
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setProgress(100, TransferRuntime.progressPercent, false)
             .setContentIntent(launchPending)
-        val controlsEnabled = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("notification_controls", true)
+        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        val controlsEnabled = prefs.getBoolean("notification_controls", true)
+        val english = prefs.getString("language", "ar") == "en"
         if (controlsEnabled) {
             if (TransferRuntime.paused) {
-                builder.addAction(Notification.Action.Builder(null, "Resume", actionPending(ACTION_RESUME, 3)).build())
+                builder.addAction(Notification.Action.Builder(null, if (english) "Resume" else "استئناف", actionPending(ACTION_RESUME, 3)).build())
             } else {
-                builder.addAction(Notification.Action.Builder(null, "Pause", actionPending(ACTION_PAUSE, 2)).build())
+                builder.addAction(Notification.Action.Builder(null, if (english) "Pause" else "إيقاف مؤقت", actionPending(ACTION_PAUSE, 2)).build())
             }
-            builder.addAction(Notification.Action.Builder(null, "Cancel", actionPending(ACTION_CANCEL, 4)).build())
+            builder.addAction(Notification.Action.Builder(null, if (english) "Cancel" else "إلغاء", actionPending(ACTION_CANCEL, 4)).build())
         }
         return builder.build()
     }
