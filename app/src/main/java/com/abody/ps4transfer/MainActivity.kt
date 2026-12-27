@@ -1765,15 +1765,14 @@ class MainActivity : Activity() {
 
     private fun askName(title: String, action: (String) -> Unit) {
         val input = EditText(this)
-        AlertDialog.Builder(this)
+        showDarkDialog(AlertDialog.Builder(this)
             .setTitle(tr(title))
             .setView(input)
             .setPositiveButton(tr("موافق")) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isNotEmpty()) action(name)
             }
-            .setNegativeButton("إلغاء", null)
-            .show()
+            .setNegativeButton("إلغاء", null))
     }
 
     private fun discover() {
