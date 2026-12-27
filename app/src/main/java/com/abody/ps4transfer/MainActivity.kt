@@ -1052,6 +1052,7 @@ class MainActivity : Activity() {
         TransferRuntime.cancelRequested = false
         TransferRuntime.paused = false
         queuePaused = false
+        if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
         val host = try { ps4Ip() } catch (e: Exception) { setStatus(e.message ?: "عنوان PS4 غير صالح"); return }
         val localHost = try { localIpv4() } catch (e: Exception) { setStatus(e.message ?: "تعذر تحديد عنوان الهاتف على الشبكة"); return }
         try {
@@ -1078,6 +1079,7 @@ class MainActivity : Activity() {
                     {
                         runOnUiThread {
                             progress.progress = 1000
+                            updateTransferNotification(name, 100, "Data sent • verify installation on PS4")
                             setStatus("أرسل PS4 جميع بيانات الملف. تحقق من شاشة التنزيلات على الجهاز لاكتمال التثبيت.")
                         }
                     },
