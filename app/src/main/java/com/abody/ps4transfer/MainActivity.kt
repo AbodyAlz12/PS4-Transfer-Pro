@@ -4407,7 +4407,8 @@ runOnUiThread {
                                             val percent = (sent * 100 / task.size).toInt().coerceIn(0, 100)
                                             if (now - lastUiUpdate >= 250L || sent == task.size) {
                                                 lastUiUpdate = now
-                                                out.flush()
+                                                // Do not flush the FTP output buffer for every UI refresh.
+                                                // Frequent flushes force small writes and can throttle high-speed transfers.
                                                 runOnUiThread {
                                                     progress.progress = percent
                                                     activeProgressBar?.progress = percent
