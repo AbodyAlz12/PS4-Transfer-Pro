@@ -1658,6 +1658,10 @@ class MainActivity : Activity() {
     }
 
     private fun downloadPs4AppToDownloads(entry: Ps4AppEntry) {
+        if (queueRunning || urlDownloadRunning || directInstallServer != null) {
+            setStatus("أنه عملية النقل أو التثبيت الحالية أولاً ثم حاول تنزيل التطبيق.")
+            return
+        }
         if (Build.VERSION.SDK_INT < 29) {
             pendingLibraryDownloadId = entry.id
             val title = if (entry.name.endsWith(".pkg", true)) entry.name else entry.name + ".pkg"
@@ -2442,7 +2446,9 @@ class MainActivity : Activity() {
                                     if (now - lastUi >= 400L) {
                                         lastUi = now
                                         val eta = if (total > offset && speedBytes > 1.0) formatEta(kotlin.math.ceil((total - offset) / speedBytes).toLong()) else if (total > 0L && offset >= total) "0 ثانية" else "جارٍ حساب الوقت..."
-                                        runOnUiThread {
+                                                                                val percent = if (total > 0L) (offset * 100L / total).toInt().coerceIn(0, 99)
+                                        updateTransferNotification(name, percent, fmt(offset) + (if (total > 0L) " / " + fmt(total) else ""))
+runOnUiThread {
                                             progress.max = 1000
                                             progress.progress = if (total > 0L) ((offset.toDouble() / total) * 1000.0).toInt().coerceIn(0, 1000) else 0
                                             speedText.text = name + "\n" + fmt(offset) + (if (total > 0L) " / " + fmt(total) else "") +
