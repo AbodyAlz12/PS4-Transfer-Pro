@@ -1173,6 +1173,11 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave2_20261227", true).apply()
             if (changed) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave3_20261227", false)) {
+            val app = Ps4AppEntry("ps4plugins", "PS4 Plugins Manager", "إدارة إضافات GoldHEN: ربط الإضافات بالألعاب، ضبط الإضافات الافتراضية، وتحرير ونسخ احتياطي لملف plugins.ini. خذ نسخة احتياطية قبل التعديل.", "أدوات", "v2.02", 0L, "", "https://store.brewology.com/dl/30309/plugins.manager.pkg")
+            if (result.none { it.id == app.id }) { result.add(app); savePs4Apps(result) }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave3_20261227", true).apply()
+        }
         return result
     }
 
@@ -1278,7 +1283,8 @@ class MainActivity : Activity() {
             "ezremote" to "https://store.brewology.com/v2/shots/ps4/383/icon-df543f0f349a.png",
             "onefamily" to "https://store.brewology.com/v2/shots/ps4/447/icon-e2ef3f05d4b8.png",
             "fpkgi" to "https://store.brewology.com/v2/shots/ps4/5566/icon-9a4a5e996b32.png",
-            "ytadblock" to "https://store.brewology.com/v2/shots/ps4/5118/icon-27a5fcbb3a22.png"
+            "ytadblock" to "https://store.brewology.com/v2/shots/ps4/5118/icon-27a5fcbb3a22.png",
+            "ps4plugins" to "https://store.brewology.com/v2/shots/ps4/5131/icon-2b88c7e2e072.png"
         )
         val key = urls[appId] ?: return
         ps4AppCoverCache[key]?.let { target.setImageBitmap(it); return }
@@ -1350,6 +1356,7 @@ class MainActivity : Activity() {
                         "onefamily" -> intArrayOf(Color.parseColor("#315B91"), Color.parseColor("#14243F"))
                         "fpkgi" -> intArrayOf(Color.parseColor("#245DA8"), Color.parseColor("#132A52"))
                         "ytadblock" -> intArrayOf(Color.parseColor("#B02B34"), Color.parseColor("#45171D"))
+                        "ps4plugins" -> intArrayOf(Color.parseColor("#123B73"), Color.parseColor("#071A36"))
                         else -> intArrayOf(blue, cardColor)
                     }
                     val cover = ImageView(this@MainActivity).apply {
@@ -1372,6 +1379,7 @@ class MainActivity : Activity() {
                         "onefamily" -> "https://store.brewology.com/v2/shots/ps4/447/icon-e2ef3f05d4b8.png"
                         "fpkgi" -> "https://store.brewology.com/v2/shots/ps4/5566/icon-9a4a5e996b32.png"
                         "ytadblock" -> "https://store.brewology.com/v2/shots/ps4/5118/icon-27a5fcbb3a22.png"
+                        "ps4plugins" -> "https://store.brewology.com/v2/shots/ps4/5131/icon-2b88c7e2e072.png"
                         else -> ""
                     }
                     cover.tag = coverUrl
@@ -3726,10 +3734,14 @@ runOnUiThread {
 
     private fun goUp() {
         if (showingPhoneFiles) {
-            if (phoneFolderStack.isEmpty()) {
-                setStatus("أنت في المجلد الرئيسي للهاتف.")
+            if (phoneTreeUri == null) {
+                val root = Environment.getExternalStorageDirectory().absolutePath
+                val parent = File(phoneCurrentPath).parentFile
+                phoneCurrentPath = if (parent == null || !parent.absolutePath.startsWith(root) || parent.absolutePath == phoneCurrentPath) root else parent.absolutePath
+                showPhoneFiles()
                 return
             }
+            if (phoneFolderStack.isEmpty()) { setStatus("أنت في المجلد الرئيسي للهاتف."); return }
             val parent = phoneFolderStack.removeAt(phoneFolderStack.lastIndex)
             phoneCurrentDocId = parent.first
             showPhoneFiles()
@@ -3749,7 +3761,7 @@ runOnUiThread {
         choices.add("تحديث الملفات" to "إعادة قراءة محتويات المجلد.")
         choices.add("بحث" to "البحث داخل المجلد الحالي.")
         choices.add("ترتيب" to "ترتيب الملفات بالاسم أو الحجم أو التاريخ.")
-        if (showingPhoneFiles) choices.add("اختيار مجلد الهاتف" to "تغيير مساحة الهاتف التي يعرضها مدير الملفات.")
+        if (showingPhoneFiles) choices.add("صلاحية ملفات الهاتف" to "إدارة صلاحية الوصول إلى مساحة التخزين الداخلية.")
         if ((showingPhoneFiles && pendingPhoneCopyUri != null) || (!showingPhoneFiles && pendingRemoteCopyPath != null)) {
             choices.add("لصق الملف المنسوخ" to "لصق الملف في المجلد الحالي.")
         }
@@ -3771,7 +3783,7 @@ runOnUiThread {
                 "تحديث الملفات" -> if (showingPhoneFiles) showPhoneFiles() else showFiles()
                 "بحث" -> showFileSearchDialog()
                 "ترتيب" -> chooseFileSort()
-                "اختيار مجلد الهاتف" -> pickPhoneFolder()
+                "صلاحية ملفات الهاتف" -> requestPhoneStorageAccess()
                 "لصق الملف المنسوخ" -> if (showingPhoneFiles) pastePhoneCopy() else pasteRemoteCopy()
             }
         }
