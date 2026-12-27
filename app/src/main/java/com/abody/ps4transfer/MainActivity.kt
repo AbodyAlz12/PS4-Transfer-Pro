@@ -619,13 +619,22 @@ class MainActivity : Activity() {
         val supportCard = settingCard()
         supportCard.addView(text("💙 ادعمنا", 16f, Color.WHITE, true))
         supportCard.addView(text("ساهم في استمرار تطوير التطبيق وتحسينه.", 13f, gray, false))
-        val supportActionRow = row().apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        val supportButton = Button(this).apply {
+            text = "💙 ادعمنا الآن — فتح المحفظة"
+            textSize = 15f
+            isAllCaps = false
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            background = rounded(green, 16f)
+            gravity = Gravity.CENTER
+            includeFontPadding = true
+            minHeight = 60
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 64
+            ).apply { setMargins(0, 12, 0, 4) }
+            setOnClickListener { openSupportWallet() }
         }
-        supportActionRow.addView(smallBtn("💙 ادعمنا الآن") {
-            openSupportWallet()
-        })
-        supportCard.addView(supportActionRow)
+        supportCard.addView(supportButton)
         settings.addView(supportCard)
         val transferSettings = settingCard()
         transferSettings.addView(text("🚀 النقل والأداء", 16f, Color.WHITE, true))
@@ -1158,9 +1167,8 @@ class MainActivity : Activity() {
                 "تثبيت" to "Instalar", "الحجم" to "Tamaño", "الاسم" to "Nombre",
                 "لغة التطبيق" to "Idioma de la aplicación", "تلقائي حسب لغة الهاتف" to "Automático según el idioma del teléfono",
                 "فتح دليل الاستخدام" to "Abrir guía de uso", "📘 طريقة الاستخدام" to "📘 Guía de uso",
-                "💡 اقتراحاتك تهمنا" to "💡 Tus sugerencias importan", "إرسال اقتراح" to "Enviar sugerencia",
-                "الإبلاغ عن خطأ" to "Informar de un error", "💙 ادعمنا" to "💙 Apóyanos",
-                "💙 ادعم عبر Keeper" to "💙 Apoyar con Keeper", "إغلاق" to "Cerrar", "رجوع" to "Atrás",
+                "💙 ادعمنا" to "💙 Apóyanos",
+                "إغلاق" to "Cerrar", "رجوع" to "Atrás",
                 "نسخ" to "Copiar", "لصق" to "Pegar", "إيقاف مؤقت" to "Pausar", "استئناف" to "Reanudar",
                 "إلغاء النقل" to "Cancelar transferencia", "الوقت المتبقي: " to "Tiempo restante: ",
                 "جارٍ حساب الوقت..." to "Calculando tiempo...", "لا توجد تطبيقات" to "No hay aplicaciones",
@@ -2611,9 +2619,6 @@ class MainActivity : Activity() {
             if (ps4AppsBox.childCount == 0) renderPs4Apps()
             refreshPs4AppCatalog()
         }
-        if (!getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("rating_prompt_shown", false) && navigationCount >= 8 && System.currentTimeMillis() - sessionStartedAt >= 120000L) {
-            window.decorView.postDelayed({ if (!isFinishing) showRatingDialog() }, 700L)
-        }
     }
 
     private fun updateFloatingPasteButton() {
@@ -2629,41 +2634,7 @@ class MainActivity : Activity() {
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) { setStatus("تعذر فتح الرابط. تحقق من وجود متصفح أو Keeper.") }
     }
     private fun openSupportWallet() {
-        AlertDialog.Builder(this).setTitle("💙 ادعم PS4 Transfer Pro")
-            .setMessage("دعمك يساعدنا على الاستمرار في تطوير التطبيق وتحسين سرعته وإضافة ميزات جديدة. أي مساهمة اختيارية محل تقدير كبير. شكراً لك.")
-            .setPositiveButton("فتح Keeper للدعم") { _, _ -> openExternal("https://app.tonkeeper.com/transfer/UQAaudGJwDeqpZrgJH0YYhk7wVX_BYqV8fojCbBE-E6eRsGp") }
-            .setNegativeButton("لاحقاً", null).show()
-    }
-    private fun openFeedbackForm(kind: String) {
-        val title = java.net.URLEncoder.encode("PS4 Transfer Pro - " + kind, "UTF-8")
-        val body = java.net.URLEncoder.encode("نوع الرسالة: " + kind + "\nالإصدار: 1.1-BETA\n\nالتفاصيل:", "UTF-8")
-        val url = "https://github.com/AbodyAlz12/PS4-Transfer-Pro/issues/new?title=" + title + "&body=" + body
-        val webView = WebView(this).apply {
-            settings.javaScriptEnabled = true
-            settings.domStorageEnabled = true
-            webViewClient = WebViewClient()
-            webChromeClient = WebChromeClient()
-        }
-        val dialog = AlertDialog.Builder(this).setTitle(kind).setView(webView)
-            .setNegativeButton("إغلاق", null).create()
-        dialog.setOnDismissListener { try { webView.stopLoading(); webView.destroy() } catch (_: Exception) {} }
-        dialog.show()
-        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.96f).toInt(),
-            (resources.displayMetrics.heightPixels * 0.82f).toInt())
-        webView.loadUrl(url)
-    }
-    private fun showRatingDialog() {
-        if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("rating_prompted", false)) return
-        getSharedPreferences("ps4", MODE_PRIVATE).edit().putBoolean("rating_prompt_shown", true).apply()
-        val stars = arrayOf("⭐", "⭐⭐", "⭐⭐⭐", "⭐⭐⭐⭐", "⭐⭐⭐⭐⭐")
-        AlertDialog.Builder(this).setTitle("ما تقييمك للتطبيق؟").setMessage("اختر تقييماً من نجمة إلى خمس نجوم. يمكنك إرسال التقييم للمطور بعد الاختيار.")
-            .setItems(stars) { _, which ->
-                val rating = which + 1
-                getSharedPreferences("ps4", MODE_PRIVATE).edit().putBoolean("rating_prompted", true).putInt("last_rating", rating).apply()
-                val title = java.net.URLEncoder.encode("تقييم PS4 Transfer Pro: " + rating + "/5", "UTF-8")
-                val body = java.net.URLEncoder.encode("تقييمي: " + rating + " من 5 نجوم.\nملاحظاتي:", "UTF-8")
-                openExternal("https://github.com/AbodyAlz12/PS4-Transfer-Pro/issues/new?title=" + title + "&body=" + body)
-            }.setNegativeButton("ليس الآن", null).show()
+        openExternal("https://app.tonkeeper.com/transfer/UQAaudGJwDeqpZrgJH0YYhk7wVX_BYqV8fojCbBE-E6eRsGp")
     }
     private fun showUsageGuide() {
         startActivity(Intent(this, UsageGuideActivity::class.java)
