@@ -2598,7 +2598,8 @@ runOnUiThread {
                     {
                         runOnUiThread {
                             progress.progress = 1000
-                            updateTransferNotification(name, 100, "Data sent • verify installation on PS4")
+                            updateTransferNotification(name, 100, "Package sent to PS4 • verify installation on console")
+                            postDownloadCompleteNotification("تم إرسال " + name + " إلى PS4")
                             setStatus("أرسل PS4 جميع بيانات الملف. تحقق من شاشة التنزيلات على الجهاز لاكتمال التثبيت.")
                         }
                     },
