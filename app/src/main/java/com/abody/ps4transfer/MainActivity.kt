@@ -1119,14 +1119,18 @@ class MainActivity : Activity() {
             Ps4AppEntry("ps4hub", "PS4Hub", "لوحة تحكم وملفات NTFS ومدير ألعاب وتثبيت PKG وكتالوج Homebrew. تم التحقق منه على PS4 Pro وFirmware 14.02؛ توافق 13.52 غير مؤكد.", "أدوات", "v1.29", 0L, "", "https://github.com/laroping/ps4hub/releases/download/v1.29/ps4hub.pkg"),
             Ps4AppEntry("orbisfox", "OrbisFox Browser", "متصفح PS4 تجريبي Alpha؛ ليس إصداراً مستقراً، والأداء والتوافق غير مضمونين على كل الأجهزة.", "مشغلات", "v0.69-alpha", 290521088L, "", "https://github.com/Wkrotik/OrbisFox/releases/download/v0.69-alpha/OrbisFox-0.69-alpha-Homebrew.pkg")
         )
-        var catalogChanged = false
-        builtInApps.forEach { builtIn ->
-            if (result.none { it.id == builtIn.id }) {
-                result.add(builtIn)
-                catalogChanged = true
+        val catalogPrefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        if (!catalogPrefs.getBoolean("ps4_catalog_seed_20261227", false)) {
+            var catalogChanged = false
+            builtInApps.forEach { builtIn ->
+                if (result.none { it.id == builtIn.id }) {
+                    result.add(builtIn)
+                    catalogChanged = true
+                }
             }
+            catalogPrefs.edit().putBoolean("ps4_catalog_seed_20261227", true).apply()
+            if (catalogChanged) savePs4Apps(result)
         }
-        if (catalogChanged) savePs4Apps(result)
         return result
     }
 
