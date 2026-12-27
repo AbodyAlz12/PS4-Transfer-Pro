@@ -38,7 +38,7 @@ class LocalPkgHttpServer(
     @Volatile private var completedAt = 0L
     @Volatile private var completionReported = false
     @Volatile private var stoppedReported = false
-    private var lastProgressTime = System.currentTimeMillis()
+    private var lastProgressTime = android.os.SystemClock.elapsedRealtime()
     private var lastProgressBytes = 0L
     private val token = java.util.UUID.randomUUID().toString().replace("-", "")
     val requestPath: String = "/pkg/" + token + "/" +
@@ -218,7 +218,7 @@ class LocalPkgHttpServer(
             }
             coverage[mergedStart] = mergedEnd
             progressBytes = coverage.entries.sumOf { it.value - it.key + 1L }.coerceAtMost(fileSize)
-            val now = System.currentTimeMillis()
+            val now = android.os.SystemClock.elapsedRealtime()
             val elapsed = now - lastProgressTime
             if (elapsed >= 200L || progressBytes >= fileSize) {
                 speed = if (elapsed > 0L) ((progressBytes - lastProgressBytes).coerceAtLeast(0L) / 1_048_576.0) /
@@ -257,7 +257,7 @@ class LocalPkgHttpServer(
         synchronized(coverageLock) {
             if (paused && !value) {
                 // Exclude paused time from the next throughput sample and ETA.
-                lastProgressTime = System.currentTimeMillis()
+                lastProgressTime = android.os.SystemClock.elapsedRealtime()
                 lastProgressBytes = coverage.entries.sumOf { it.value - it.key + 1L }
             }
             paused = value
