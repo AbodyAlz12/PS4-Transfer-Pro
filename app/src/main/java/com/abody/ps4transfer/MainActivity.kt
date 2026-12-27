@@ -4308,6 +4308,12 @@ runOnUiThread {
     }
 
     private fun cancelAllTransfers() {
+        // Route cancellation through the active URL downloader so its HTTP stream is
+        // disconnected immediately and its partial Download file is removed by its finally path.
+        if (urlDownloadRunning) {
+            cancelUrlDownload()
+            return
+        }
         val activeDirectServer = directInstallServer
         directInstallServer = null
         activeDirectServer?.close()
