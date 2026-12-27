@@ -42,14 +42,16 @@ class TransferKeepAliveService : Service() {
             setReferenceCounted(false)
             acquire(6L * 60L * 60L * 1000L)
         }
-        try {
-            val wifiManager = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
-            @Suppress("DEPRECATION")
-            wifiLock = wifiManager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "$packageName:TransferWifi").apply {
-                setReferenceCounted(false)
-                acquire()
-            }
-        } catch (_: Exception) {}
+        try { acquireWifiLock() } catch (_: Exception) {}
+    }
+
+    @Suppress("DEPRECATION")
+    private fun acquireWifiLock() {
+        val wifiManager = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
+        wifiLock = wifiManager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "$packageName:TransferWifi").apply {
+            setReferenceCounted(false)
+            acquire()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -101,13 +103,7 @@ class TransferKeepAliveService : Service() {
         val launchPending = launchIntent?.let {
             PendingIntent.getActivity(this, 1, it, PendingIntent.FLAG_UPDATE_CURRENT or immutableFlag())
         }
-        val builder: Notification.Builder
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            builder = Notification.Builder(this, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            builder = Notification.Builder(this)
-        }
+        val builder = createNotificationBuilder()
         builder.setSmallIcon(android.R.drawable.stat_sys_upload)
             .setContentTitle(TransferRuntime.currentName.ifBlank { "PS4 Transfer Pro" })
             .setContentText("${TransferRuntime.progressText} • ${TransferRuntime.progressPercent}%")
@@ -128,6 +124,12 @@ class TransferKeepAliveService : Service() {
             builder.addAction(Notification.Action.Builder(null, if (english) "Cancel" else "إلغاء", actionPending(ACTION_CANCEL, 4)).build())
         }
         return builder.build()
+    }
+
+    private fun createNotificationBuilder(): Notification.Builder {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) return Notification.Builder(this, CHANNEL_ID)
+        @Suppress("DEPRECATION")
+        return Notification.Builder(this)
     }
 
     private fun actionPending(action: String, requestCode: Int): PendingIntent {
