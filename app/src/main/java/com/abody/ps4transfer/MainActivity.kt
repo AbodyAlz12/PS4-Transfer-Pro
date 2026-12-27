@@ -4270,6 +4270,7 @@ runOnUiThread {
                             } else {
                                 filesBox.addView(file)
                             }
+                            }
                             renderedCount = batchEnd
                             if (renderedCount < sorted.size) filesBox.postDelayed(renderBatch, 16L)
                         }
