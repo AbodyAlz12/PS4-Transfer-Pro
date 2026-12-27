@@ -4241,7 +4241,7 @@ runOnUiThread {
                     dst.flush()
                 } }
                 pendingPhoneCopyUri = null; pendingPhoneCopyName = null
-                runOnUiThread { pasteButton?.visibility = View.GONE }
+                runOnUiThread { pasteButton?.visibility = if (pendingRemoteCopyPath != null) View.VISIBLE else View.GONE }
                 recordTransfer("نسخ داخل الهاتف", name)
                 setStatus("تم نسخ الملف داخل الهاتف • " + fmt(copied))
                 showPhoneFiles()
@@ -4313,6 +4313,185 @@ runOnUiThread {
                 setStatus("MD5 • " + entry.name + " • " + md5)
             } catch (e: Exception) {
                 setStatus("تعذر حساب MD5: " + (e.message ?: "خطأ غير معروف"))
+            }
+        }.start()
+    }
+
+    private fun transferPhoneCopyToPs4() {
+        val source = pendingPhoneCopyUri
+        val originalName = pendingPhoneCopyName
+        if (source == null || originalName.isNullOrBlank()) { setStatus("انسخ ملفاً من الهاتف أولاً."); return }
+        if (queueRunning || urlDownloadRunning || directInstallServer != null || phoneCopyDataSocket != null) {
+            setStatus("انتظر انتهاء عملية النقل الحالية أولاً."); return
+        }
+        val targetName = try { safeRemoteName(originalName) } catch (e: Exception) {
+            setStatus(e.message ?: "اسم الملف غير صالح."); return
+        }
+        val targetPath = currentPath.trimEnd('/') + "/" + targetName
+        val totalSize = fileSize(source)
+        if (totalSize <= 0L) { setStatus("تعذر قراءة حجم الملف المنسوخ من الهاتف."); return }
+        phoneCopyCancelRequested = false
+        TransferRuntime.cancelRequested = false
+        TransferRuntime.paused = false
+        if (!startTransferKeepAlive()) return
+
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 12, 20, 14) }
+        val header = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        val title = text("نقل ملف من الهاتف إلى PS4", 16f, Color.WHITE, true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        header.addView(title)
+        val close = text("×", 30f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(44, 44)
+            setOnClickListener {
+                phoneCopyDialog?.dismiss()
+                phoneCopyDialog = null
+                showPage(0)
+            }
+        }
+        header.addView(close)
+        panel.addView(header)
+        val detail = text(originalName + "\n" + fmt(0L) + " / " + fmt(totalSize) + " • 0%", 13f, gray, false)
+        panel.addView(detail)
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
+            progress = 0
+            layoutParams = LinearLayout.LayoutParams(-1, 12).apply { setMargins(0, 14, 0, 10) }
+        }
+        panel.addView(bar)
+        val speed = text("0.00 MB/s • جارٍ الاتصال...", 12f, Color.WHITE, true)
+        panel.addView(speed)
+        val cancel = smallBtn("إلغاء النقل") {
+            phoneCopyCancelRequested = true
+            try { phoneCopyDataSocket?.close() } catch (_: Exception) {}
+            setStatus("جارٍ إلغاء نقل الملف من الهاتف إلى PS4...")
+        }
+        cancel.layoutParams = LinearLayout.LayoutParams(-1, 48).apply { setMargins(0, 14, 0, 0) }
+        panel.addView(cancel)
+        val dialog = AlertDialog.Builder(this).setView(panel).setCancelable(false).create()
+        phoneCopyDialog = dialog
+        dialog.show()
+        dialog.window?.setBackgroundDrawable(rounded(cardColor, 20f))
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.90f).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
+        setStatus("جارٍ نقل " + originalName + " إلى مجلد PS4 الحالي...")
+
+        Thread {
+            var copied = 0L
+            var failed = false
+            var cancelled = false
+            try {
+                ftp { f ->
+                    val existing = f.send("SIZE " + targetPath)
+                    if (existing.startsWith("213")) throw Exception("يوجد ملف بالاسم نفسه في مجلد PS4 الحالي.")
+                    val dataSocket = f.data()
+                    phoneCopyDataSocket = dataSocket
+                    try {
+                        val response = f.send("STOR " + targetPath)
+                        if (!response.startsWith("1")) throw Exception("رفض PS4 استقبال الملف: " + response)
+                        val input = BufferedInputStream(contentResolver.openInputStream(source)
+                            ?: throw Exception("تعذر قراءة الملف من الهاتف."), 4 * 1024 * 1024)
+                        val output = BufferedOutputStream(dataSocket.getOutputStream(), 4 * 1024 * 1024)
+                        val buffer = ByteArray(4 * 1024 * 1024)
+                        val started = System.currentTimeMillis()
+                        var lastUi = started
+                        var lastSample = started
+                        var lastSampleBytes = 0L
+                        var speedBytes = 0.0
+                        input.use { src ->
+                            output.use { dst ->
+                                while (true) {
+                                    if (phoneCopyCancelRequested || TransferRuntime.cancelRequested) throw InterruptedException("ألغيت عملية النقل.")
+                                    val count = src.read(buffer)
+                                    if (count < 0) break
+                                    if (count == 0) continue
+                                    dst.write(buffer, 0, count)
+                                    copied += count
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastSample >= 300L) {
+                                        val measured = (copied - lastSampleBytes) / ((now - lastSample) / 1000.0)
+                                        speedBytes = if (speedBytes <= 0.0) measured else speedBytes * 0.55 + measured * 0.45
+                                        lastSample = now
+                                        lastSampleBytes = copied
+                                    }
+                                    if (now - lastUi >= 250L || copied >= totalSize) {
+                                        lastUi = now
+                                        val percent = (copied * 100L / totalSize).toInt().coerceIn(0, 100)
+                                        val speedMb = speedBytes / 1048576.0
+                                        val eta = if (speedBytes > 1.0) formatEta(kotlin.math.ceil((totalSize - copied).coerceAtLeast(0L) / speedBytes).toLong()) else "جارٍ حساب الوقت..."
+                                        runOnUiThread {
+                                            val message = fmt(copied) + " / " + fmt(totalSize) + " • " + percent + "%"
+                                            detail.text = originalName + "\n" + message
+                                            bar.progress = (copied * 1000L / totalSize).toInt().coerceIn(0, 1000)
+                                            speed.text = String.format(Locale.US, "%.2f MB/s", speedMb) + " • " + tr("الوقت المتبقي: ") + eta
+                                            if (::progress.isInitialized) { progress.max = 1000; progress.progress = bar.progress }
+                                            if (::speedText.isInitialized) speedText.text = originalName + "\n" + message + "\n" + speed.text
+                                        }
+                                        updateTransferNotification(originalName, percent, fmt(copied) + " / " + fmt(totalSize) + " • " + String.format(Locale.US, "%.2f MB/s", speedMb))
+                                    }
+                                }
+                                dst.flush()
+                            }
+                        }
+                        dataSocket.close()
+                        val finalReply = f.readReply()
+                        if (!finalReply.startsWith("2")) throw Exception("لم يؤكد PS4 اكتمال استقبال الملف: " + finalReply)
+                        val remoteSizeReply = f.send("SIZE " + targetPath)
+                        if (remoteSizeReply.startsWith("213")) {
+                            val remoteSize = remoteSizeReply.substringAfter("213").trim().toLongOrNull()
+                            if (remoteSize != null && remoteSize != totalSize) throw Exception("حجم الملف على PS4 لا يطابق حجم الملف الأصلي.")
+                        }
+                    } finally {
+                        phoneCopyDataSocket = null
+                        try { dataSocket.close() } catch (_: Exception) {}
+                    }
+                }
+                pendingPhoneCopyUri = null
+                pendingPhoneCopyName = null
+                recordTransfer("نقل من الهاتف إلى PS4", originalName)
+                updateTransferNotification(originalName, 100, "Transfer complete • " + fmt(copied))
+                runOnUiThread {
+                    pasteButton?.visibility = if (pendingRemoteCopyPath != null) View.VISIBLE else View.GONE
+                    progress.max = 1000
+                    progress.progress = 1000
+                    speedText.text = originalName + " • اكتمل النقل بنجاح"
+                    detail.text = originalName + "\n" + fmt(copied) + " / " + fmt(totalSize) + " • 100%"
+                    bar.progress = 1000
+                    speed.text = "اكتمل النقل بنجاح"
+                    cancel.visibility = View.GONE
+                    setStatus("اكتمل نقل " + originalName + " إلى PS4 بنجاح.")
+                    Handler(Looper.getMainLooper()).postDelayed({
+                        if (phoneCopyDialog === dialog) {
+                            dialog.dismiss()
+                            phoneCopyDialog = null
+                        }
+                        if (!showingPhoneFiles) showFiles()
+                    }, 1600L)
+                }
+            } catch (e: InterruptedException) {
+                cancelled = true
+                try { ftp { it.send("DELE " + targetPath) } } catch (_: Exception) {}
+                setStatus("تم إلغاء نقل الملف من الهاتف إلى PS4.")
+            } catch (e: Exception) {
+                failed = true
+                setStatus("فشل نقل الملف إلى PS4: " + (e.message ?: "خطأ غير معروف"))
+            } finally {
+                phoneCopyDataSocket = null
+                stopTransferKeepAlive()
+                runOnUiThread {
+                    if (cancelled || failed) {
+                        cancel.visibility = View.GONE
+                        speed.text = if (cancelled) "تم إلغاء النقل" else "فشل النقل"
+                        if (phoneCopyDialog === dialog) {
+                            Handler(Looper.getMainLooper()).postDelayed({
+                                if (phoneCopyDialog === dialog) {
+                                    dialog.dismiss()
+                                    phoneCopyDialog = null
+                                }
+                            }, 1300L)
+                        }
+                    }
+                }
             }
         }.start()
     }
