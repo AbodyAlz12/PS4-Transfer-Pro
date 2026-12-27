@@ -2736,24 +2736,28 @@ class MainActivity : Activity() {
     }
 
     private fun showRemoteFileActions(name: String, size: Long) {
-        val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
-        val actions = if (english) arrayOf("Download to phone", "Copy inside PS4", "Rename", "Delete")
-            else arrayOf("تنزيل إلى الهاتف", "نسخ داخل PS4", "إعادة تسمية", "حذف")
-        showDarkDialog(AlertDialog.Builder(this@MainActivity).setTitle(name)
-            .setMessage(tr("الحجم: ") + fmt(size) + "\n" + tr("المسار: ") + currentPath)
-            .setItems(actions) { _, which ->
-                when (which) {
-                    0 -> startDownload(name)
-                    1 -> {
-                        pendingRemoteCopyPath = currentPath.trimEnd('/') + "/" + name
-                        pendingRemoteCopyName = name
-                        pasteButton?.visibility = View.VISIBLE
-                        setStatus("تم نسخ الملف إلى الحافظة. انتقل إلى المجلد المطلوب ثم اضغط لصق الملف المنسوخ.")
-                    }
-                    2 -> askName("الاسم الجديد") { newName -> renameRemote(name, newName) }
-                    3 -> requestDeleteRemote(name)
+        val path = currentPath.trimEnd('/') + "/" + name
+        showModernChoiceDialog(
+            name,
+            "الحجم: " + fmt(size) + "\nالمسار: " + currentPath,
+            listOf(
+                "تنزيل إلى الهاتف" to "حفظ الملف في الهاتف.",
+                "نسخ داخل PS4" to "نسخ الملف إلى مجلد آخر على جهاز PS4.",
+                "إعادة تسمية" to "تغيير اسم الملف.",
+                "حذف" to "حذف الملف من جهاز PS4."
+            )
+        ) { which ->
+            when (which) {
+                0 -> startDownload(name)
+                1 -> {
+                    pendingRemoteCopyPath = path
+                    pendingRemoteCopyName = name
+                    setStatus("تم نسخ الملف إلى الحافظة. افتح أدوات مدير الملفات ثم اختر لصق.")
                 }
-            }.setNegativeButton("إلغاء", null))
+                2 -> askName("الاسم الجديد") { newName -> renameRemote(name, newName) }
+                3 -> requestDeleteRemote(name)
+            }
+        }
     }
 
     private fun fileName(uri: Uri): String {
@@ -3713,6 +3717,41 @@ class MainActivity : Activity() {
     }
 
 
+    private fun showFileManagerTools() {
+        val choices = mutableListOf<Pair<String, String>>()
+        choices.add("المجلد الرئيسي" to "الانتقال إلى بداية مساحة التخزين الحالية.")
+        choices.add("تحديث الملفات" to "إعادة قراءة محتويات المجلد.")
+        choices.add("بحث" to "البحث داخل المجلد الحالي.")
+        choices.add("ترتيب" to "ترتيب الملفات بالاسم أو الحجم أو التاريخ.")
+        if (showingPhoneFiles) choices.add("اختيار مجلد الهاتف" to "تغيير مساحة الهاتف التي يعرضها مدير الملفات.")
+        if ((showingPhoneFiles && pendingPhoneCopyUri != null) || (!showingPhoneFiles && pendingRemoteCopyPath != null)) {
+            choices.add("لصق الملف المنسوخ" to "لصق الملف في المجلد الحالي.")
+        }
+        showModernChoiceDialog("أدوات مدير الملفات", "عمليات الملفات نفسها تظهر عند الضغط المطوّل على الملف.", choices) { which ->
+            when (choices[which].first) {
+                "المجلد الرئيسي" -> {
+                    if (showingPhoneFiles) {
+                        val tree = phoneTreeUri
+                        if (tree != null) {
+                            phoneCurrentDocId = DocumentsContract.getTreeDocumentId(tree)
+                            phoneFolderStack.clear()
+                            showPhoneFiles()
+                        } else showPhoneFiles()
+                    } else {
+                        currentPath = "/"
+                        pathText.text = "📂 " + currentPath
+                        showFiles()
+                    }
+                }
+                "تحديث الملفات" -> if (showingPhoneFiles) showPhoneFiles() else showFiles()
+                "بحث" -> showFileSearchDialog()
+                "ترتيب" -> chooseFileSort()
+                "اختيار مجلد الهاتف" -> pickPhoneFolder()
+                "لصق الملف المنسوخ" -> if (showingPhoneFiles) pastePhoneCopy() else pasteRemoteCopy()
+            }
+        }
+    }
+
     private fun chooseFileSort() {
         val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
         val labels = if (english) arrayOf("Name A-Z", "Name Z-A", "Largest to smallest", "Smallest to largest", "Newest to oldest", "Oldest to newest")
@@ -4026,46 +4065,56 @@ class MainActivity : Activity() {
 
     private fun showPhoneFileActions(entry: PhoneFileEntry) {
         val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
-        val actions = when {
-            entry.isDirectory -> if (english) arrayOf("Open folder", "Rename", "Delete", "Information") else arrayOf("فتح المجلد", "إعادة تسمية", "حذف", "معلومات")
-            else -> if (english) arrayOf("Move to PS4", "Copy in phone", "Rename", "Delete", "Information")
-                else arrayOf("نقل إلى PS4", "نسخ داخل الهاتف", "إعادة تسمية", "حذف", "معلومات")
+        val date = if (entry.modified > 0L) java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(java.util.Date(entry.modified)) else ""
+        val subtitle = (if (english) "Size: " else "الحجم: ") + (if (entry.isDirectory) "—" else fmt(entry.size)) +
+            (if (date.isBlank()) "" else "\n" + (if (english) "Modified: " else "التاريخ: ") + date)
+        val choices = if (entry.isDirectory) {
+            listOf(
+                (if (english) "Open folder" else "فتح المجلد") to "الدخول إلى هذا المجلد.",
+                (if (english) "Rename" else "إعادة تسمية") to "تغيير اسم المجلد.",
+                (if (english) "Delete" else "حذف") to "حذف المجلد من الهاتف.",
+                (if (english) "Information" else "معلومات") to "عرض تفاصيل المجلد."
+            )
+        } else {
+            listOf(
+                (if (english) "Move to PS4" else "نقل إلى PS4") to "إضافة الملف إلى قائمة الرفع ثم نقله إلى جهاز PS4.",
+                (if (english) "Copy in phone" else "نسخ داخل الهاتف") to "نسخ الملف إلى مجلد آخر في الهاتف.",
+                (if (english) "Rename" else "إعادة تسمية") to "تغيير اسم الملف.",
+                (if (english) "Delete" else "حذف") to "حذف الملف من الهاتف.",
+                (if (english) "Information" else "معلومات") to "عرض تفاصيل الملف."
+            )
         }
-        showDarkDialog(AlertDialog.Builder(this).setTitle(entry.name)
-            .setMessage((if (english) "Size: " else "الحجم: ") + fmt(entry.size) +
-                (if (entry.modified > 0L) "\n" + (if (english) "Modified: " else "التاريخ: ") + java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(java.util.Date(entry.modified)) else ""))
-            .setItems(actions) { _, which ->
-                if (entry.isDirectory) {
-                    when (which) {
-                        0 -> {
-                            phoneFolderStack.add((phoneCurrentDocId ?: DocumentsContract.getTreeDocumentId(phoneTreeUri!!)) to entry.name)
-                            phoneCurrentDocId = entry.documentId
-                            showPhoneFiles()
-                        }
-                        1 -> askName("الاسم الجديد") { renamePhoneFile(entry, it) }
-                        2 -> requestDeletePhoneFile(entry)
-                        3 -> showPhoneFileInformation(entry)
+        showModernChoiceDialog(entry.name, subtitle, choices) { which ->
+            if (entry.isDirectory) {
+                when (which) {
+                    0 -> {
+                        phoneFolderStack.add((phoneCurrentDocId ?: DocumentsContract.getTreeDocumentId(phoneTreeUri!!)) to entry.name)
+                        phoneCurrentDocId = entry.documentId
+                        showPhoneFiles()
                     }
-                } else {
-                    when (which) {
-                        0 -> {
-                            try { contentResolver.takePersistableUriPermission(entry.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
-                            enqueueFiles(listOf(entry.uri))
-                            showPage(0)
-                            upload()
-                        }
-                        1 -> {
-                            pendingPhoneCopyUri = entry.uri
-                            pendingPhoneCopyName = entry.name
-                            pasteButton?.visibility = View.VISIBLE
-                            setStatus("تم نسخ الملف إلى حافظة الهاتف. انتقل إلى المجلد المطلوب ثم اضغط لصق.")
-                        }
-                        2 -> askName("الاسم الجديد") { renamePhoneFile(entry, it) }
-                        3 -> requestDeletePhoneFile(entry)
-                        4 -> showPhoneFileInformation(entry)
-                    }
+                    1 -> askName("الاسم الجديد") { renamePhoneFile(entry, it) }
+                    2 -> requestDeletePhoneFile(entry)
+                    3 -> showPhoneFileInformation(entry)
                 }
-            }.setNegativeButton("إلغاء", null))
+            } else {
+                when (which) {
+                    0 -> {
+                        try { contentResolver.takePersistableUriPermission(entry.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+                        enqueueFiles(listOf(entry.uri))
+                        showPage(0)
+                        upload()
+                    }
+                    1 -> {
+                        pendingPhoneCopyUri = entry.uri
+                        pendingPhoneCopyName = entry.name
+                        setStatus("تم نسخ الملف إلى الحافظة. افتح أدوات مدير الملفات ثم اختر لصق.")
+                    }
+                    2 -> askName("الاسم الجديد") { renamePhoneFile(entry, it) }
+                    3 -> requestDeletePhoneFile(entry)
+                    4 -> showPhoneFileInformation(entry)
+                }
+            }
+        }
     }
 
     private fun showPhoneFileInformation(entry: PhoneFileEntry) {
