@@ -698,7 +698,7 @@ class MainActivity : Activity() {
 
         val info = settingCard()
         info.addView(text("ℹ عن التطبيق", 16f, Color.WHITE, true))
-        val aboutText = if (appLanguage() == "en") "PS4 Transfer Pro\\nTransfer PKG files from your phone to PS4 over FTP\\nDefault port: 2121" else "PS4 Transfer Pro\\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\\nالمنفذ الافتراضي 2121"
+        val aboutText = if (appLanguage() == "en") "PS4 Transfer Pro\nTransfer PKG files from your phone to PS4 over FTP\nDefault port: 2121" else "PS4 Transfer Pro\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\nالمنفذ الافتراضي 2121"
         info.addView(text(aboutText, 13f, gray, false))
         settings.addView(info)
         val usageAction = row()
@@ -5158,8 +5158,8 @@ runOnUiThread {
         val date = if (entry.modified > 0L) java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(java.util.Date(entry.modified)) else "غير متاح"
         showDarkDialog(AlertDialog.Builder(this)
             .setTitle("معلومات الملف")
-            .setMessage("الاسم: " + entry.name + "\\nالنوع: " + (if (entry.isDirectory) "مجلد" else entry.mimeType) +
-                "\\nالحجم: " + (if (entry.isDirectory) "—" else fmt(entry.size)) + "\\nآخر تعديل: " + date)
+            .setMessage("الاسم: " + entry.name + "\nالنوع: " + (if (entry.isDirectory) "مجلد" else entry.mimeType) +
+                "\nالحجم: " + (if (entry.isDirectory) "—" else fmt(entry.size)) + "\nآخر تعديل: " + date)
             .setPositiveButton("إغلاق", null))
     }
 
