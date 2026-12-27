@@ -31,7 +31,9 @@ class LocalPkgHttpServer(
     }
     private val coverage = TreeMap<Long, Long>()
     private val coverageLock = Any()
+    private val activeSockets = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
     @Volatile private var running = false
+    @Volatile private var paused = false
     @Volatile private var lastActivity = System.currentTimeMillis()
     @Volatile private var completedAt = 0L
     @Volatile private var completionReported = false
@@ -58,6 +60,7 @@ class LocalPkgHttpServer(
                 try {
                     val socket = server.accept()
                     lastActivity = System.currentTimeMillis()
+                    activeSockets.add(socket)
                     try {
                         workers.execute { handle(socket) }
                     } catch (_: Exception) {
@@ -141,6 +144,10 @@ class LocalPkgHttpServer(
                     var remaining = length
                     var position = start
                     while (remaining > 0L && running) {
+                        synchronized(coverageLock) {
+                            while (paused && running) coverageLock.wait(500L)
+                        }
+                        if (!running) break
                         val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
                         if (count < 0) throw IllegalStateException("Source PKG ended before expected size")
                         output.write(buffer, 0, count)
@@ -153,6 +160,8 @@ class LocalPkgHttpServer(
                 }
             } catch (_: Exception) {
                 // A client may close a range request early; a later range can retry it.
+            } finally {
+                activeSockets.remove(client)
             }
         }
     }
@@ -242,8 +251,18 @@ class LocalPkgHttpServer(
         }
     }
 
+    fun setPaused(value: Boolean) {
+        synchronized(coverageLock) {
+            paused = value
+            coverageLock.notifyAll()
+        }
+    }
+
     override fun close() {
         running = false
+        synchronized(coverageLock) { paused = false; coverageLock.notifyAll() }
+        activeSockets.forEach { try { it.close() } catch (_: Exception) {} }
+        activeSockets.clear()
         try { server.close() } catch (_: Exception) {}
         workers.shutdownNow()
         if (!stoppedReported) {
