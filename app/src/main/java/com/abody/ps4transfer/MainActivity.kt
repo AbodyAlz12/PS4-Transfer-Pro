@@ -1196,6 +1196,20 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_extra_apps_20261227", true).apply()
             if (changed) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave2_20261227", false)) {
+            val newApps = listOf(
+                Ps4AppEntry("ezremote", "ezRemote Client", "مدير ملفات متقدم يدعم FTP وSFTP وSMB وNFS وWebDAV وGoogle Drive، ويمكنه تثبيت PKG من المصادر البعيدة. يحتاج تفعيل BinLoader في GoldHEN لميزات الخلفية.", "أدوات", "v2.16", 64290816L, "", "https://github.com/cy33hc/ps4-ezremote-client/releases/download/2.16/ezremote_client.pkg"),
+                Ps4AppEntry("fpkgi", "FPKGi+", "متصفح Homebrew مع أغلفة ومعلومات وقائمة تنزيل وتثبيت وتحديث التطبيقات. لا يتضمن ألعاباً أو ملفات PKG؛ يعرض مصادر المحتوى التي تضيفها.", "متاجر", "v01.08", 47054848L, "", "https://github.com/jw-notes/FPKGiPLUS-PS4/releases/download/v01.08/IV0000-FPKP00001_00-FPKGIPLUS0000000.pkg"),
+                Ps4AppEntry("onefamily", "OneFamily", "أداة توافق وحدات التحكم USB غير المدعومة مع PS4، مع معايرة وتحويل أزرار. الإصدار يذكر جداول Firmware تشمل 13.52؛ التوافق الفعلي يتأثر بنوع اليد وبيئة GoldHEN.", "أدوات", "v1.2.4", 8847360L, "", "https://github.com/ChiricoG/OneFamily/releases/download/v1.2.4/onefamily_companion.pkg"),
+                Ps4AppEntry("ytadblock", "YouTube AdBlock + SponsorBlock", "مثبّت إضافة تخطي الإعلانات والمقاطع المعلّمة في YouTube، ويتطلب YouTube 02.32 (CUSA01015) ومحمّل إضافات GoldHEN.", "أدوات", "v01.04", 6619136L, "", "https://github.com/FourZeroCode/PS4-YT-AdBlock-SponsorBlock-Installer/releases/download/v01.04/IV0000-SBCK00001_00-SPONSORBLOCKCF01.pkg")
+            )
+            var changed = false
+            newApps.forEach { app ->
+                if (result.none { it.id == app.id }) { result.add(app); changed = true }
+            }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave2_20261227", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         return result
     }
 
