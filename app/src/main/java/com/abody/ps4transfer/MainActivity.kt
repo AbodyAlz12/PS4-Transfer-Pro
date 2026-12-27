@@ -4479,8 +4479,14 @@ runOnUiThread {
                 try { ftp { it.send("DELE " + targetPath) } } catch (_: Exception) {}
                 setStatus("تم إلغاء نقل الملف من الهاتف إلى PS4.")
             } catch (e: Exception) {
-                failed = true
-                setStatus("فشل نقل الملف إلى PS4: " + (e.message ?: "خطأ غير معروف"))
+                if (phoneCopyCancelRequested || TransferRuntime.cancelRequested) {
+                    cancelled = true
+                    try { ftp { it.send("DELE " + targetPath) } } catch (_: Exception) {}
+                    setStatus("تم إلغاء نقل الملف من الهاتف إلى PS4.")
+                } else {
+                    failed = true
+                    setStatus("فشل نقل الملف إلى PS4: " + (e.message ?: "خطأ غير معروف"))
+                }
             } finally {
                 phoneCopyDataSocket = null
                 stopTransferKeepAlive()
