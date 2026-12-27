@@ -1604,7 +1604,7 @@ class MainActivity : Activity() {
             "https://github.com/Lapy055/PS4-Xplorer",
             "https://lapygames.wordpress.com/apps/",
             "https://www.gamebrew.org/wiki/Category:PlayStation_4_homebrew",
-            "https://www.psx-place.com/resources/categories/ps4.ಿಸ/",
+            "https://www.psx-place.com/resources/",
             "https://github.com/CaptainTuckerRvB/PS4-Native-Ports-Recomps-Emulators-Apps-Directory"
         )
         showDarkDialog(AlertDialog.Builder(this)
