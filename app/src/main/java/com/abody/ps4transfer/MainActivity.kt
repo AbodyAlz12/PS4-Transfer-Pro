@@ -528,13 +528,53 @@ class MainActivity : Activity() {
         info.addView(text(aboutText, 13f, gray, false))
         settings.addView(info)
 
+        // ===== مكتبة تطبيقات PS4 =====
+        val apps = page()
+        val appsHeader = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        val appsTitle = text("تطبيقات PS4", 19f, Color.WHITE, true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        appsHeader.addView(appsTitle)
+        val appsAdd = TextView(this).apply {
+            text = "+"
+            textSize = 30f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rounded(surfaceAlt, 14f)
+            layoutParams = LinearLayout.LayoutParams(50, 46)
+            setOnClickListener { showAddPs4AppOptions() }
+            contentDescription = tr("إضافة تطبيق")
+        }
+        appsHeader.addView(appsAdd)
+        apps.addView(appsHeader)
+        val appsSearch = input("").apply {
+            hint = tr("ابحث باسم التطبيق")
+            setSingleLine(true)
+            setPadding(16, 8, 16, 8)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    ps4AppsSearchTerm = s?.toString()?.trim().orEmpty()
+                    renderPs4Apps()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
+        apps.addView(appsSearch)
+        ps4AppsCategoryBar = row().apply { gravity = Gravity.CENTER }
+        apps.addView(ps4AppsCategoryBar)
+        ps4AppsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        apps.addView(ps4AppsBox)
+        renderPs4Apps()
+
         // ===== شريط القوائم تحت =====
         val nav = LinearLayout(this)
         nav.orientation = LinearLayout.HORIZONTAL
         nav.setBackgroundColor(Color.parseColor("#0F1A2E"))
         nav.setPadding(8, 8, 8, 8)
         navBtns = mutableListOf()
-        val labels = listOf("🏠\nالرئيسية", "🔌\nالاتصال", "📁\nالملفات", "⚙\nالإعدادات")
+        val labels = listOf("🏠\nالرئيسية", "🔌\nالاتصال", "📁\nالملفات", "⚙\nالإعدادات", "🎮\nتطبيقات PS4")
         for (i in labels.indices) {
             val b = text(labels[i], 13f, gray, false)
             b.gravity = Gravity.CENTER
