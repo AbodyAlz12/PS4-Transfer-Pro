@@ -1140,7 +1140,8 @@ class MainActivity : Activity() {
                 val repos = mapOf(
                     "apollo" to "bucanero/apollo-ps4",
                     "sspi" to "Xyhlo/SSPI",
-                    "orbiskit" to "hiya1985/OrbisKit"
+                    "orbiskit" to "hiya1985/OrbisKit",
+                    "ps4hub" to "laroping/ps4hub"
                 )
                 val current = loadPs4Apps().toMutableList()
                 for ((id, repository) in repos) {
@@ -1264,7 +1265,13 @@ class MainActivity : Activity() {
                         text = "تثبيت"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD
                         setTextColor(Color.WHITE); gravity = Gravity.CENTER
                         background = rounded(green, 10f); setPadding(12, 8, 12, 8)
-                        setOnClickListener { installPs4App(entry) }
+                        setOnClickListener {
+                            showDarkDialog(AlertDialog.Builder(this@MainActivity)
+                                .setTitle("تثبيت " + entry.name)
+                                .setMessage("سيتم تنزيل ملف PKG عند الحاجة ثم إرساله إلى PS4 عبر الشبكة. تأكد من تشغيل GoldHEN وRemote Package Installer على الجهاز.")
+                                .setPositiveButton("ابدأ التثبيت") { _, _ -> installPs4App(entry) }
+                                .setNegativeButton("إلغاء", null))
+                        }
                     })
                     addView(line)
                     if (entry.description.isNotBlank()) addView(text(entry.description, 12f, gray, false).apply {
