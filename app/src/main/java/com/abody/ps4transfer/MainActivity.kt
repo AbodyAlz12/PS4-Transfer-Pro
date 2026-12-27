@@ -1559,7 +1559,16 @@ class MainActivity : Activity() {
             "duckstation" to "https://store.brewology.com/v2/shots/ps4/5110/icon-fe77ca45b7d5.png",
             "ps4cloudsave" to "https://store.brewology.com/v2/shots/ps4/5141/icon-1835cad40530.png",
             "ps4hddtools" to "https://store.brewology.com/v2/shots/ps4/5112/icon-d2af0499ee38.png",
-            "wiliwili" to "https://store.brewology.com/v2/shots/ps4/446/icon-7398f658f03a.png"
+            "wiliwili" to "https://store.brewology.com/v2/shots/ps4/446/icon-7398f658f03a.png",
+            "ps4webaudio" to "https://store.brewology.com/v2/shots/ps4/5114/icon-6f50a783cd70.png",
+            "moonlightpro" to "https://store.brewology.com/v2/shots/ps4/5160/icon-af1b83642594.png",
+            "ps4torrent" to "https://store.brewology.com/v2/shots/ps4/436/icon-5a9ff3526c80.png",
+            "ps4airplay" to "https://store.brewology.com/v2/shots/ps4/5149/icon-24cbff65ac44.png",
+            "scratcheverywhere" to "https://store.brewology.com/v2/shots/ps4/435/icon-7d1222eb11f7.png",
+            "sysdvr" to "https://store.brewology.com/v2/shots/ps4/376/icon-325792744c86.png",
+            "stremiops4" to "https://store.brewology.com/v2/shots/ps4/5156/icon-e1d6fe4e3d60.png",
+            "screenmirror" to "https://store.brewology.com/v2/shots/ps4/452/icon-c14bb1870e26.png",
+            "steamlinkps4" to "https://store.brewology.com/v2/shots/ps4/5147/icon-314b2f57990c.png"
         )
         val key = urls[appId] ?: return
         ps4AppCoverCache[key]?.let { target.imageTintList = null; target.setImageBitmap(it); return }
@@ -3848,7 +3857,7 @@ runOnUiThread {
         } catch (_: Exception) { null }
     }
 
-    private fun readPkgPrefix(input: InputStream, limit: Int = 1024 * 1024): ByteArray {
+    private fun readPkgPrefix(input: InputStream, limit: Int = 512 * 1024): ByteArray {
         val output = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(32 * 1024)
         while (output.size() < limit) {
