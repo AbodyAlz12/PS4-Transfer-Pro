@@ -351,48 +351,71 @@ class MainActivity : Activity() {
         )
         backParams.setMargins(20, 0, 20, 10)
 
-        // ===== الإعدادات =====
+        // ===== الإعدادات: أقسام منفصلة وخيارات مرتبطة بوظائف فعلية =====
         val settings = page()
         settings.addView(text("الإعدادات والميزات", 19f, Color.WHITE, true))
-        val perf = card()
-        perf.addView(text("إعدادات النقل والاتصال", 16f, Color.WHITE, true))
-        perf.addView(switchRow("الاتصال تلقائياً بجهاز PS4 عند فتح التطبيق", "auto_connect"))
-        perf.addView(switchRow("إبقاء الشاشة مضاءة أثناء استخدام التطبيق", "awake"))
-        perf.addView(switchRow("إعادة محاولة الملفات المتعثرة تلقائياً", "auto_retry"))
-        perf.addView(switchRow("تنبيه عند انخفاض البطارية إلى 15%", "battery_alert"))
-        perf.addView(switchRow("أزرار التحكم في إشعار النقل", "notification_controls"))
-        perf.addView(switchRow("تذكر آخر مجلد في مدير الملفات", "remember_path"))
-        perf.addView(switchRow("تأكيد قبل حذف الملفات من PS4", "confirm_delete"))
-        perf.addView(switchRow("إظهار الملفات المخفية", "show_hidden_files"))
-        perf.addView(text("تُحفظ الإعدادات وتُطبّق على عمليات النقل التالية.", 12f, gray, false))
-        settings.addView(perf)
+
+        val transferSettings = card()
+        transferSettings.addView(text("🚀 النقل والأداء", 16f, Color.WHITE, true))
+        transferSettings.addView(switchRow("إعادة محاولة الملفات المتعثرة تلقائياً", "auto_retry"))
+        transferSettings.addView(text("عدد محاولات إعادة النقل", 13f, gray, false))
+        transferSettings.addView(smallBtn("تحديد عدد المحاولات") { chooseRetryLimit() })
+        transferSettings.addView(switchRow("إبقاء الشاشة مضاءة أثناء استخدام التطبيق", "awake"))
+        transferSettings.addView(text("تتحكم هذه الخيارات في سلوك النقل الفعلي، ولا تضمن استمرار النقل بعد إيقاف التطبيق قسرياً.", 12f, gray, false))
+        settings.addView(transferSettings)
+
+        val connectionSettings = card()
+        connectionSettings.addView(text("🔌 الاتصال بجهاز PS4", 16f, Color.WHITE, true))
+        connectionSettings.addView(switchRow("الاتصال تلقائياً بجهاز PS4 عند فتح التطبيق", "auto_connect"))
+        connectionSettings.addView(text("عنوان IP والمنفذ ومسار الوجهة تُدار من صفحة الاتصال وتُحفظ تلقائياً.", 12f, gray, false))
+        connectionSettings.addView(smallBtn("فتح إعدادات الاتصال") { showPage(1) })
+        settings.addView(connectionSettings)
+
+        val fileSettings = card()
+        fileSettings.addView(text("📁 مدير الملفات", 16f, Color.WHITE, true))
+        fileSettings.addView(switchRow("تذكر آخر مجلد في مدير الملفات", "remember_path"))
+        fileSettings.addView(switchRow("إظهار الملفات المخفية", "show_hidden_files"))
+        fileSettings.addView(smallBtn("فتح مدير الملفات") { showPage(2) })
+        settings.addView(fileSettings)
+
+        val safetySettings = card()
+        safetySettings.addView(text("🛡️ التنبيهات والحماية", 16f, Color.WHITE, true))
+        safetySettings.addView(switchRow("تأكيد قبل حذف الملفات من PS4", "confirm_delete"))
+        safetySettings.addView(switchRow("تأكيد قبل مسح المهام غير النشطة", "confirm_clear_queue"))
+        safetySettings.addView(switchRow("تنبيه عند انخفاض البطارية", "battery_alert"))
+        safetySettings.addView(text("حد تنبيه البطارية", 13f, gray, false))
+        safetySettings.addView(smallBtn("تغيير حد البطارية") { chooseBatteryThreshold() })
+        settings.addView(safetySettings)
+
+        val notificationSettings = card()
+        notificationSettings.addView(text("🔔 الإشعارات", 16f, Color.WHITE, true))
+        notificationSettings.addView(switchRow("أزرار التحكم في إشعار النقل", "notification_controls"))
+        notificationSettings.addView(text("عند إيقافها تختفي أزرار الإيقاف والاستئناف والإلغاء من إشعار خدمة النقل.", 12f, gray, false))
+        settings.addView(notificationSettings)
+
         val appearance = card()
-        appearance.addView(text("المظهر واللغة", 16f, Color.WHITE, true))
-        val themeRow = row()
-        themeRow.addView(smallBtn("🎨 تغيير سمة التطبيق") { chooseTheme() })
-        appearance.addView(themeRow)
-        val languageRow = row()
-        languageRow.addView(smallBtn("🌐 اللغة / Language") { chooseLanguage() })
-        appearance.addView(languageRow)
+        appearance.addView(text("🎨 المظهر واللغة", 16f, Color.WHITE, true))
+        appearance.addView(smallBtn("🎨 تغيير سمة التطبيق") { chooseTheme() })
+        appearance.addView(smallBtn("🌐 اللغة / Language") { chooseLanguage() })
         settings.addView(appearance)
-        val info = card()
-        info.addView(text("ℹ عن التطبيق", 16f, Color.WHITE, true))
-        val aboutText = if (prefs.getString("language", "ar") == "en") "PS4 Transfer Pro\nTransfer PKG files from your phone to PS4 over FTP\nDefault port: 2121" else "PS4 Transfer Pro\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\nالمنفذ الافتراضي 2121"
-        info.addView(text(aboutText, 13f, gray, false))
-        settings.addView(info)
-        val historyRow = row()
-        historyRow.addView(smallBtn("📜 سجل النقل") { showHistory() })
-        settings.addView(historyRow)
-        val stats = card()
-        stats.addView(text("إحصائيات النقل", 16f, Color.WHITE, true))
+
+        val history = card()
+        history.addView(text("📊 السجل والإحصائيات", 16f, Color.WHITE, true))
+        history.addView(smallBtn("📜 سجل النقل") { showHistory() })
         val statsPrefs = getSharedPreferences("ps4", MODE_PRIVATE)
         val statsEnglish = prefs.getString("language", "ar") == "en"
         statsBytesText = text((if (statsEnglish) "Data transferred: " else "البيانات المنقولة: ") + fmt(statsPrefs.getLong("stats_bytes", 0L)), 13f, gray, false)
         statsCountText = text((if (statsEnglish) "Successful: " else "عمليات ناجحة: ") + statsPrefs.getInt("stats_success", 0) +
             (if (statsEnglish) " • Failed: " else " • فاشلة: ") + statsPrefs.getInt("stats_failed", 0), 13f, gray, false)
-        stats.addView(statsBytesText)
-        stats.addView(statsCountText)
-        settings.addView(stats)
+        history.addView(statsBytesText)
+        history.addView(statsCountText)
+        settings.addView(history)
+
+        val info = card()
+        info.addView(text("ℹ عن التطبيق", 16f, Color.WHITE, true))
+        val aboutText = if (prefs.getString("language", "ar") == "en") "PS4 Transfer Pro\\nTransfer PKG files from your phone to PS4 over FTP\\nDefault port: 2121" else "PS4 Transfer Pro\\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\\nالمنفذ الافتراضي 2121"
+        info.addView(text(aboutText, 13f, gray, false))
+        settings.addView(info)
 
         // ===== شريط القوائم تحت =====
         val nav = LinearLayout(this)
@@ -482,6 +505,32 @@ class MainActivity : Activity() {
                 getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("theme", values[which]).apply()
                 dialog.dismiss()
                 recreate()
+            }.setNegativeButton(tr("إلغاء"), null).show()
+    }
+
+    private fun chooseRetryLimit() {
+        val values = intArrayOf(1, 2, 3, 5, 8)
+        val labels = values.map { "$it" }.toTypedArray()
+        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        val selected = values.indexOf(prefs.getInt("retry_limit", 3)).coerceAtLeast(0)
+        AlertDialog.Builder(this).setTitle(tr("عدد محاولات إعادة النقل"))
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                prefs.edit().putInt("retry_limit", values[which]).apply()
+                dialog.dismiss()
+                setStatus("تم حفظ عدد محاولات إعادة النقل: " + values[which])
+            }.setNegativeButton(tr("إلغاء"), null).show()
+    }
+
+    private fun chooseBatteryThreshold() {
+        val values = intArrayOf(5, 10, 15, 20, 25, 30)
+        val labels = values.map { "$it%" }.toTypedArray()
+        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        val selected = values.indexOf(prefs.getInt("battery_threshold", 15)).coerceAtLeast(0)
+        AlertDialog.Builder(this).setTitle(tr("حد تنبيه البطارية"))
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                prefs.edit().putInt("battery_threshold", values[which]).apply()
+                dialog.dismiss()
+                setStatus("تم حفظ حد تنبيه البطارية: " + values[which] + "%")
             }.setNegativeButton(tr("إلغاء"), null).show()
     }
 
@@ -699,10 +748,15 @@ class MainActivity : Activity() {
         tile.clipChildren = false
         tile.clipToPadding = false
         tile.setPadding(6, 8, 6, 8)
-        val icon = text(symbol, 25f, color, true)
+        val icon = text(symbol, 30f, color, true)
         icon.gravity = Gravity.CENTER
+        icon.includeFontPadding = true
+        icon.minHeight = 64
+        icon.setPadding(0, 8, 0, 12)
+        icon.clipChildren = false
+        icon.clipToPadding = false
         icon.layoutParams = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 48
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         )
         tile.addView(icon)
         val caption = text(label, 13f, Color.WHITE, true)
@@ -716,7 +770,7 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams.MATCH_PARENT, 60
         )
         tile.addView(caption)
-        val lp = LinearLayout.LayoutParams(0, 148, 1f)
+        val lp = LinearLayout.LayoutParams(0, 164, 1f)
         lp.setMargins(5, 5, 5, 5)
         tile.layoutParams = lp
         tile.isClickable = true
@@ -734,7 +788,7 @@ class MainActivity : Activity() {
         t.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         r.addView(t)
         val s = Switch(this)
-        s.isChecked = prefs.getBoolean(key, key == "auto_connect" || key == "auto_retry" || key == "battery_alert" || key == "notification_controls" || key == "show_hidden_files" || key == "confirm_delete")
+        s.isChecked = prefs.getBoolean(key, key == "auto_connect" || key == "auto_retry" || key == "battery_alert" || key == "notification_controls" || key == "show_hidden_files" || key == "confirm_delete" || key == "confirm_clear_queue")
         if (key == "awake" && s.isChecked) {
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
@@ -1881,7 +1935,8 @@ class MainActivity : Activity() {
                                             synchronized(queueLock) { task.sent = sent }
                                             val battery = getSystemService(BATTERY_SERVICE) as BatteryManager
                                             val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-                                            if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("battery_alert", true) && level in 1..15 && !lowBatteryWarned) {
+                                            val batteryThreshold = getSharedPreferences("ps4", MODE_PRIVATE).getInt("battery_threshold", 15)
+                                            if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("battery_alert", true) && level in 1..batteryThreshold && !lowBatteryWarned) {
                                                 lowBatteryWarned = true
                                                 setStatus("تنبيه: بطارية الهاتف منخفضة (" + level + "%).")
                                             }
@@ -1949,7 +2004,7 @@ class MainActivity : Activity() {
                         } catch (e: Exception) {
                             lastError = explainFtpError(e.message ?: "خطأ غير معروف")
                             if (cancelledTaskIds.contains(task.id)) break
-                            if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("auto_retry", true) && task.attempts < 3) {
+                            if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("auto_retry", true) && task.attempts < getSharedPreferences("ps4", MODE_PRIVATE).getInt("retry_limit", 3)) {
                                 setStatus("تعذرت المهمة، ستتم إعادة المحاولة: " + task.name)
                                 Thread.sleep(1200L)
                                 task.sent = 0L
@@ -2324,6 +2379,15 @@ class MainActivity : Activity() {
     }
 
     private fun confirmClearQueue() {
+        if (!getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("confirm_clear_queue", true)) {
+            synchronized(queueLock) {
+                transferQueue.removeAll { it.state != "running" }
+                persistQueueLocked()
+            }
+            renderQueue()
+            setStatus("تم تنظيف قائمة النقل.")
+            return
+        }
         AlertDialog.Builder(this).setTitle("مسح قائمة النقل")
             .setMessage("سيتم حذف المهام غير النشطة من القائمة. المهمة الجاري نقلها لن تُحذف.")
             .setPositiveButton("متابعة") { _, _ ->
