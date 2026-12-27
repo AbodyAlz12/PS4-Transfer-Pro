@@ -2,6 +2,11 @@ package com.abody.ps4transfer
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -21,6 +26,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Switch
@@ -87,6 +93,30 @@ class MainActivity : Activity() {
     private lateinit var statsBytesText: TextView
     private lateinit var statsCountText: TextView
     @Volatile private var directInstallServer: LocalPkgHttpServer? = null
+    private val gameCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    private val gameCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private var lastNotificationUpdate = 0L
+    private val transferCommandReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.getStringExtra(TransferKeepAliveService.EXTRA_COMMAND)) {
+                TransferKeepAliveService.ACTION_PAUSE -> {
+                    directInstallServer?.setPaused(true)
+                    queuePaused = true
+                    if (::pauseButton.isInitialized) pauseButton.text = tr("استئناف النقل")
+                    synchronized(queueLock) { queueLock.notifyAll() }
+                    setStatus("تم إيقاف النقل مؤقتاً من الإشعار.")
+                }
+                TransferKeepAliveService.ACTION_RESUME -> {
+                    directInstallServer?.setPaused(false)
+                    queuePaused = false
+                    if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
+                    synchronized(queueLock) { queueLock.notifyAll() }
+                    setStatus("تم استئناف النقل من الإشعار.")
+                }
+                TransferKeepAliveService.ACTION_CANCEL -> cancelAllTransfers()
+            }
+        }
+    }
 
     private fun rounded(color: Int, radius: Float): GradientDrawable {
         val d = GradientDrawable()
@@ -220,9 +250,9 @@ class MainActivity : Activity() {
         home.addView(transferCard)
 
         val r1 = row()
-        r1.addView(smallBtn("＋ اختيار ملفات") { pickFiles() })
-        r1.addView(smallBtn("↑ بدء النقل") { upload() })
-        r1.addView(smallBtn("تثبيت مباشر من ملف") { pickPkgForInstall() })
+        r1.addView(actionTile("📁", "اختيار الملفات", blue) { pickFiles() })
+        r1.addView(actionTile("▶", "بدء النقل", green) { upload() })
+        r1.addView(actionTile("📦", "تثبيت مباشر", amber) { pickPkgForInstall() })
         home.addView(r1)
 
         val queueCard = card()
@@ -321,9 +351,13 @@ class MainActivity : Activity() {
         val settings = page()
         settings.addView(text("الإعدادات والميزات", 19f, Color.WHITE, true))
         val perf = card()
-        perf.addView(text("إعدادات الشاشة", 16f, Color.WHITE, true))
-        perf.addView(switchRow("إبقاء الشاشة مضاءة أثناء استخدام التطبيق", "awake"))
-        perf.addView(text("عند تفعيل هذا الخيار، تبقى الشاشة مضاءة ولا تنطفئ تلقائياً أثناء استخدام التطبيق.", 12f, gray, false))
+        perf.addView(text("إعدادات النقل والاتصال", 16f, Color.WHITE, true))
+        perf.addView(switchRow("الاتصال تلقائياً بجهاز PS4 عند فتح التطبيق", "auto_connect"))
+        perf.addView(switchRow("إبقاء الشاشة مضاءة أثناء النقل", "awake"))
+        perf.addView(switchRow("إعادة محاولة الملفات المتعثرة تلقائياً", "auto_retry"))
+        perf.addView(switchRow("تنبيه عند انخفاض البطارية إلى 15%", "battery_alert"))
+        perf.addView(switchRow("أزرار التحكم في إشعار النقل", "notification_controls"))
+        perf.addView(text("تُحفظ الإعدادات وتُطبّق على عمليات النقل التالية.", 12f, gray, false))
         settings.addView(perf)
         val appearance = card()
         appearance.addView(text("المظهر واللغة", 16f, Color.WHITE, true))
@@ -376,6 +410,12 @@ class MainActivity : Activity() {
         window.statusBarColor = bg
         window.navigationBarColor = Color.parseColor("#0F1A2E")
         setContentView(root)
+        try {
+            if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 501)
+            val filter = IntentFilter(TransferKeepAliveService.ACTION_COMMAND)
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(transferCommandReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            else registerReceiver(transferCommandReceiver, filter)
+        } catch (_: Exception) {}
         root.setOnApplyWindowInsetsListener { view, insets ->
             view.setPadding(0, insets.systemWindowInsetTop, 0, 0)
             nav.setPadding(8, 8, 8, 8 + insets.systemWindowInsetBottom)
@@ -383,6 +423,9 @@ class MainActivity : Activity() {
         }
         root.requestApplyInsets()
         showPage(0)
+        if (prefs.getBoolean("auto_connect", true) && prefs.getString("ip", "").orEmpty().isNotBlank()) {
+            window.decorView.postDelayed({ if (!isFinishing) testConnection() }, 450L)
+        }
     }
 
     private fun applyTheme(theme: String) {
@@ -611,6 +654,27 @@ class MainActivity : Activity() {
             "✕ فشل الاتصال: " to "✕ Connection failed: "
         )
         return translations[value] ?: extraTranslations[value] ?: value
+    }
+
+    private fun actionTile(symbol: String, label: String, color: Int, action: () -> Unit): View {
+        val tile = LinearLayout(this)
+        tile.orientation = LinearLayout.VERTICAL
+        tile.gravity = Gravity.CENTER
+        tile.background = rounded(cardColor, 18f)
+        tile.setPadding(6, 12, 6, 12)
+        val icon = text(symbol, 25f, color, true)
+        icon.gravity = Gravity.CENTER
+        tile.addView(icon)
+        val caption = text(label, 12f, Color.WHITE, true)
+        caption.gravity = Gravity.CENTER
+        tile.addView(caption)
+        val lp = LinearLayout.LayoutParams(0, 104, 1f)
+        lp.setMargins(5, 5, 5, 5)
+        tile.layoutParams = lp
+        tile.isClickable = true
+        tile.isFocusable = true
+        tile.setOnClickListener { action() }
+        return tile
     }
 
     private fun switchRow(label: String, key: String): LinearLayout {
