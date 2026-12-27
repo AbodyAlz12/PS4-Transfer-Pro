@@ -153,6 +153,7 @@ class MainActivity : Activity() {
     private val remoteCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val remoteDirectoryCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
     private val ps4AppCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    private val ps4CoverExecutor = Executors.newFixedThreadPool(4)
     private val ps4AppCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private data class TransferTask(
         val id: String, val uri: Uri, val name: String, val size: Long,
@@ -1518,26 +1519,23 @@ class MainActivity : Activity() {
         val key = urls[appId] ?: return
         ps4AppCoverCache[key]?.let { target.imageTintList = null; target.setImageBitmap(it); return }
         if (!ps4AppCoverLoading.add(key)) return
-        Thread {
+        ps4CoverExecutor.execute {
             var bitmap: Bitmap? = null
             try {
                 val connection = (URL(key).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 8000
-                    readTimeout = 12000
+                    connectTimeout = 5000
+                    readTimeout = 8000
                     setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
+                    useCaches = true
                 }
                 try { connection.inputStream.use { bitmap = BitmapFactory.decodeStream(it) } }
                 finally { connection.disconnect() }
                 if (bitmap != null) ps4AppCoverCache[key] = bitmap!!
             } catch (_: Exception) {
-            } finally {
-                ps4AppCoverLoading.remove(key)
-            }
+            } finally { ps4AppCoverLoading.remove(key) }
             val result = bitmap
-            if (result != null) runOnUiThread {
-                if (target.tag == key) { target.imageTintList = null; target.setImageBitmap(result) }
-            }
-        }.start()
+            if (result != null) runOnUiThread { if (target.tag == key) { target.imageTintList = null; target.setImageBitmap(result) } }
+        }
     }
 
     private fun renderPs4Apps() {
@@ -1598,8 +1596,8 @@ class MainActivity : Activity() {
                 visible.subList(renderIndex, batchEnd).forEach { entry ->
                 val itemCard = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
-                    background = rounded(cardColor, 18f)
-                    setPadding(14, 12, 14, 12)
+                    background = rounded(cardColor, if (ps4AppsGridMode) 13f else 18f)
+                    setPadding(if (ps4AppsGridMode) 7 else 14, if (ps4AppsGridMode) 7 else 12, if (ps4AppsGridMode) 7 else 14, if (ps4AppsGridMode) 7 else 12)
                     val line = row().apply { gravity = Gravity.CENTER_VERTICAL }
                     val coverColors = when (entry.id) {
                         "apollo" -> intArrayOf(Color.parseColor("#315B91"), Color.parseColor("#14243F"))
@@ -1701,7 +1699,7 @@ class MainActivity : Activity() {
                         }
                     })
                     addView(line)
-                    if (entry.description.isNotBlank()) addView(text(entry.description, 12f, gray, false).apply {
+                    if (entry.description.isNotBlank() && !ps4AppsGridMode) addView(text(entry.description, 12f, gray, false).apply {
                         setPadding(56, 6, 0, 0); maxLines = 2
                     })
                     setOnClickListener { showPs4AppDetails(entry) }
@@ -1799,7 +1797,13 @@ class MainActivity : Activity() {
             "FPKGi Catalog Hub — Homebrew",
             "دليل Homebrew — تطبيقات النظام",
             "PS4 4PT — مدير مستودعات PKG",
-            "Jobee'sLair — متجر PS4 (تطبيقات وأدوات)"
+            "Jobee'sLair — متجر PS4 (تطبيقات وأدوات)",
+            "PS4 Homebrew — دليل المشاريع والمكتبات",
+            "EmuDeck Wiki — معلومات المحاكيات (مرجع)",
+            "RetroArch — المصدر الرسمي",
+            "Libretro Docs — قائمة الأنوية المدعومة",
+            "Internet Archive — ملفات قانونية ومجانية فقط",
+            "GitHub — مشاريع PS4 Emulator"
         )
         val urls = arrayOf(
             "https://github.com/LightningMods/PS4-Store",
@@ -1829,7 +1833,13 @@ class MainActivity : Activity() {
             "https://raw.githubusercontent.com/Dinos17/FPKGi-Catalog-Hub/main/ps4/homebrew.json",
             "https://github.com/CaptainTuckerRvB/PS4-Native-Ports-Recomps-Emulators-Apps-Directory/tree/main/docs",
             "https://github.com/victorrjimenezz/PS4-4PT",
-            "https://jobees.org/"
+            "https://jobees.org/",
+            "https://www.gamebrew.org/wiki/Category:PlayStation_4_homebrew",
+            "https://emudeck.github.io/",
+            "https://www.retroarch.com/",
+            "https://docs.libretro.com/",
+            "https://archive.org/details/software",
+            "https://github.com/topics/ps4-emulator"
         )
         showDarkDialog(AlertDialog.Builder(this)
             .setTitle("مكتبات ومصادر PS4 الرسمية")
