@@ -4196,11 +4196,14 @@ runOnUiThread {
 
     private fun loadLocalGameCover(uri: Uri, target: ImageView) {
         val key = "local:" + uri.toString()
-        val targets = coverExtractionTargets.computeIfAbsent(key) {
-            java.util.concurrent.ConcurrentHashMap.newKeySet<ImageView>()
+        val shouldStart = synchronized(remoteCoverLoading) {
+            val targets = coverExtractionTargets.computeIfAbsent(key) {
+                java.util.concurrent.ConcurrentHashMap.newKeySet<ImageView>()
+            }
+            targets.add(target)
+            remoteCoverLoading.add(key)
         }
-        targets.add(target)
-        if (!remoteCoverLoading.add(key)) return
+        if (!shouldStart) return
         Thread {
             var titleId: String? = null
             var pkgIcon: Bitmap? = null
@@ -4218,8 +4221,10 @@ runOnUiThread {
                     }
                 }
             } catch (_: Exception) {}
-            val waitingViews = coverExtractionTargets.remove(key)?.toList() ?: listOf(target)
-            remoteCoverLoading.remove(key)
+            val waitingViews = synchronized(remoteCoverLoading) {
+                remoteCoverLoading.remove(key)
+                coverExtractionTargets.remove(key)?.toList() ?: listOf(target)
+            }
             val embedded = pkgIcon
             if (embedded != null) {
                 runOnUiThread {
@@ -4232,11 +4237,14 @@ runOnUiThread {
     }
 
     private fun loadRemoteGameCover(remotePath: String, fileName: String, target: ImageView) {
-        val targets = coverExtractionTargets.computeIfAbsent(remotePath) {
-            java.util.concurrent.ConcurrentHashMap.newKeySet<ImageView>()
+        val shouldStart = synchronized(remoteCoverLoading) {
+            val targets = coverExtractionTargets.computeIfAbsent(remotePath) {
+                java.util.concurrent.ConcurrentHashMap.newKeySet<ImageView>()
+            }
+            targets.add(target)
+            remoteCoverLoading.add(remotePath)
         }
-        targets.add(target)
-        if (!remoteCoverLoading.add(remotePath)) return
+        if (!shouldStart) return
         Thread {
             var titleId = Regex("(?i)(CUSA[0-9]{5}|PPSA[0-9]{5})").find(fileName)?.value?.uppercase(Locale.US)
             var pkgIcon: Bitmap? = null
@@ -4282,8 +4290,10 @@ runOnUiThread {
                     }
                 }
             } catch (_: Exception) {}
-            val waitingViews = coverExtractionTargets.remove(remotePath)?.toList() ?: listOf(target)
-            remoteCoverLoading.remove(remotePath)
+            val waitingViews = synchronized(remoteCoverLoading) {
+                remoteCoverLoading.remove(remotePath)
+                coverExtractionTargets.remove(remotePath)?.toList() ?: listOf(target)
+            }
             val embedded = pkgIcon
             if (embedded != null) {
                 runOnUiThread {
@@ -5514,6 +5524,7 @@ runOnUiThread {
             val targetFtp = Ftp(ps4Ip(), ftpPort())
             var sourceData: Socket? = null
             var targetData: Socket? = null
+            var targetCreated = false
             try {
                 sourceFtp.connect()
                 targetFtp.connect()
@@ -5527,6 +5538,7 @@ runOnUiThread {
                 if (!readReply.startsWith("1")) throw Exception(readReply)
                 val writeReply = targetFtp.send("STOR " + targetPath)
                 if (!writeReply.startsWith("1")) throw Exception(writeReply)
+                targetCreated = true
                 val input = BufferedInputStream(sourceData.getInputStream(), 4 * 1024 * 1024)
                 val output = BufferedOutputStream(targetData.getOutputStream(), 4 * 1024 * 1024)
                 val buffer = ByteArray(4 * 1024 * 1024)
@@ -5561,6 +5573,15 @@ runOnUiThread {
                 val targetDone = targetFtp.readReply()
                 if (!sourceDone.startsWith("2")) throw Exception(sourceDone)
                 if (!targetDone.startsWith("2")) throw Exception(targetDone)
+                if (totalSize > 0L) {
+                    val copiedSizeReply = targetFtp.send("SIZE " + targetPath)
+                    if (copiedSizeReply.startsWith("213")) {
+                        val copiedSize = copiedSizeReply.substringAfter("213").trim().toLongOrNull()
+                        if (copiedSize != null && copiedSize != totalSize)
+                            throw Exception("حجم النسخة على PS4 لا يطابق حجم الملف الأصلي.")
+                    }
+                }
+                targetCreated = false
                 recordTransfer("نسخ داخل PS4", sourcePath + " → " + targetPath)
                 setStatus("تم نسخ الملف داخل PS4 بنجاح. لم يُحفظ على الهاتف.")
                 if (pendingRemoteCopyPath == sourcePath) {
@@ -5568,7 +5589,21 @@ runOnUiThread {
                     pendingRemoteCopyName = null
                 }
                 showFiles()
-            } catch (e: Exception) { setStatus("فشل نسخ الملف داخل PS4: " + (e.message ?: "خطأ غير معروف")) }
+            } catch (e: Exception) {
+                try { sourceData?.close() } catch (_: Exception) {}
+                try { targetData?.close() } catch (_: Exception) {}
+                if (targetCreated) {
+                    try {
+                        val cleanup = Ftp(ps4Ip(), ftpPort())
+                        cleanup.connect()
+                        cleanup.send("DELE " + targetPath)
+                        cleanup.readReply()
+                        cleanup.close()
+                    } catch (_: Exception) {}
+                }
+                setStatus("فشل نسخ الملف داخل PS4: " + (e.message ?: "خطأ غير معروف") +
+                    if (targetCreated) " • حُذفت النسخة غير المكتملة إن أمكن." else "")
+            }
             finally {
                 try { sourceData?.close() } catch (_: Exception) {}
                 try { targetData?.close() } catch (_: Exception) {}
