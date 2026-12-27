@@ -217,6 +217,9 @@ class MainActivity : Activity() {
     private lateinit var statsCountText: TextView
     @Volatile private var directInstallServer: LocalPkgHttpServer? = null
     private val gameCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    private val localPackageCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    private val remotePackageCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    private val gameCoverExecutor = Executors.newFixedThreadPool(4)
     private val gameCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val gameCoverTargets = java.util.concurrent.ConcurrentHashMap<String, MutableSet<ImageView>>()
     private var lastNotificationUpdate = 0L
@@ -530,13 +533,14 @@ class MainActivity : Activity() {
         }
         pathCard.addView(pathText)
         files.addView(pathCard)
-        val fileToolbar = row().apply { gravity = Gravity.CENTER; setPadding(0, 2, 0, 4) }
+        val fileToolbar = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, 3, 0, 3); minimumHeight = 62 }
         fun fileIcon(symbol: String, description: String, action: () -> Unit): TextView =
-            text(symbol, 26f, Color.WHITE, true).apply {
+            text(symbol, 25f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
-                includeFontPadding = true
+                includeFontPadding = false
+                setPadding(0, 0, 0, 2)
                 contentDescription = tr(description)
-                layoutParams = LinearLayout.LayoutParams(0, 56, 1f).apply { setMargins(3, 2, 3, 2) }
+                layoutParams = LinearLayout.LayoutParams(0, 52, 1f).apply { setMargins(3, 1, 3, 3) }
                 background = rounded(surfaceAlt, 12f)
                 setOnClickListener { action() }
             }
@@ -556,8 +560,8 @@ class MainActivity : Activity() {
         fileViewModeButton = Button(this).apply {
             text = if (fileGridMode) "▦" else "☰"; textSize = 25f; isAllCaps = false
             setTextColor(Color.WHITE); background = rounded(surfaceAlt, 12f)
-            minimumWidth = 0; minimumHeight = 0; minHeight = 0; includeFontPadding = true; setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, 56, 1f).apply { setMargins(3, 2, 3, 2) }
+            minimumWidth = 0; minimumHeight = 0; minHeight = 0; includeFontPadding = false; setPadding(0, 0, 0, 2)
+            layoutParams = LinearLayout.LayoutParams(0, 52, 1f).apply { setMargins(3, 1, 3, 3) }
             contentDescription = tr("تغيير طريقة عرض الملفات")
             setOnClickListener {
                 fileGridMode = !fileGridMode
@@ -654,9 +658,12 @@ class MainActivity : Activity() {
             background = rounded(green, 16f)
             gravity = Gravity.CENTER
             includeFontPadding = true
-            minHeight = 60
+            minimumWidth = 0
+            minimumHeight = 0
+            minHeight = 0
+            setPadding(12, 10, 12, 10)
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 64
+                LinearLayout.LayoutParams.MATCH_PARENT, 76
             ).apply { setMargins(0, 12, 0, 4) }
             setOnClickListener { openSupportWallet() }
         }
@@ -766,7 +773,7 @@ class MainActivity : Activity() {
         // ===== شريط القوائم تحت =====
         navContainer = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#0F1A2E"))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 82)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 94)
         }
         val indicator = View(this).apply {
             background = rounded(blue, 13f)
@@ -783,15 +790,16 @@ class MainActivity : Activity() {
         navBtns = mutableListOf()
         val labels = listOf("🏠\nالرئيسية", "🔌\nاتصال", "📁\nملفات", "🎮\nPS4")
         for (i in labels.indices) {
-            val b = text(labels[i], 12.5f, gray, true)
+            val b = text(labels[i], 11.5f, gray, true)
             b.gravity = Gravity.CENTER
             b.includeFontPadding = true
+            b.setLineSpacing(0f, 1.0f)
             b.maxLines = 2
             b.minLines = 2
             b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
                 setMargins(2, 2, 2, 2)
             }
-            b.setPadding(1, 4, 1, 4)
+            b.setPadding(1, 1, 1, 1)
             b.background = rounded(Color.TRANSPARENT, 13f)
             val index = i
             b.setOnClickListener { showPage(navPageIndices[index]) }
@@ -4107,7 +4115,7 @@ runOnUiThread {
             targets.add(target)
             if (!gameCoverLoading.add(titleId)) return
         }
-        Thread {
+        gameCoverExecutor.execute {
             var bitmap: Bitmap? = null
             // For remote files, first try the installed game's own icon on the PS4.
             // Phone-local files skip this FTP request and go straight to the Store catalog.
@@ -4156,7 +4164,7 @@ runOnUiThread {
                     }
                 }
             }
-        }.start()
+        }
     }
 
     private fun downloadPlayStationStoreCover(titleId: String): Bitmap? {
@@ -4375,6 +4383,10 @@ runOnUiThread {
 
     private fun loadLocalGameCover(uri: Uri, target: ImageView) {
         val key = "local:" + uri.toString()
+        localPackageCoverCache[key]?.let { cached ->
+            runOnUiThread { if (!isFinishing && !isDestroyed) target.setImageBitmap(cached) }
+            return
+        }
         val shouldStart = synchronized(remoteCoverLoading) {
             val targets = coverExtractionTargets.computeIfAbsent(key) {
                 java.util.concurrent.ConcurrentHashMap.newKeySet<ImageView>()
@@ -4383,7 +4395,7 @@ runOnUiThread {
             remoteCoverLoading.add(key)
         }
         if (!shouldStart) return
-        Thread {
+        gameCoverExecutor.execute {
             var titleId: String? = null
             var pkgIcon: Bitmap? = null
             try {
@@ -4406,16 +4418,21 @@ runOnUiThread {
             }
             val embedded = pkgIcon
             if (embedded != null) {
+                localPackageCoverCache[key] = embedded
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) waitingViews.forEach { it.setImageBitmap(embedded) }
                 }
             } else if (titleId != null) {
                 waitingViews.forEach { loadGameCover(titleId!!, it, false) }
             }
-        }.start()
+        }
     }
 
     private fun loadRemoteGameCover(remotePath: String, fileName: String, target: ImageView) {
+        remotePackageCoverCache[remotePath]?.let { cached ->
+            runOnUiThread { if (!isFinishing && !isDestroyed) target.setImageBitmap(cached) }
+            return
+        }
         val shouldStart = synchronized(remoteCoverLoading) {
             val targets = coverExtractionTargets.computeIfAbsent(remotePath) {
                 java.util.concurrent.ConcurrentHashMap.newKeySet<ImageView>()
@@ -4424,11 +4441,13 @@ runOnUiThread {
             remoteCoverLoading.add(remotePath)
         }
         if (!shouldStart) return
-        Thread {
+        gameCoverExecutor.execute {
             var titleId = Regex("(?i)(CUSA[0-9]{5}|PPSA[0-9]{5})").find(fileName)?.value?.uppercase(Locale.US)
             var pkgIcon: Bitmap? = null
             try {
-                synchronized(gameCoverFtpLock) {
+                // A filename that already contains a Title ID can go straight to the
+                // installed icon / Store lookup; avoid opening and probing the whole PKG first.
+                if (titleId == null) synchronized(gameCoverFtpLock) {
                     ftp { f ->
                         val data = f.data()
                         try {
@@ -4475,13 +4494,14 @@ runOnUiThread {
             }
             val embedded = pkgIcon
             if (embedded != null) {
+                remotePackageCoverCache[remotePath] = embedded
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) waitingViews.forEach { it.setImageBitmap(embedded) }
                 }
             } else if (titleId != null) {
                 waitingViews.forEach { loadGameCover(titleId!!, it, true) }
             }
-        }.start()
+        }
     }
 
     private fun confirmCancelTask(id: String, name: String) {
