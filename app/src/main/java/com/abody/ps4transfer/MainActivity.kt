@@ -51,7 +51,8 @@ import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-class MainActivity : Activity() {\n    // PS4_TRANSFER_PRO_UI_FIXES_2026_12_27
+class MainActivity : Activity() {
+    // PS4_TRANSFER_PRO_UI_FIXES_2026_12_27
 
     private var bg = Color.parseColor("#0B1220")
     private var cardColor = Color.parseColor("#16213A")
