@@ -129,7 +129,7 @@ class MainActivity : Activity() {
         val fill = when {
             key.contains("حذف") || key.contains("مسح") || key.contains("إلغاء") -> danger
             key.contains("مؤقت") || key.contains("pause") -> amber
-            key.contains("رفع") || key.contains("بدء") || key.contains("استئناف") || key.contains("resume") -> green
+            key.contains("رفع") || key.contains("بدء") || key.contains("تثبيت") || key.contains("استئناف") || key.contains("resume") -> green
             key.contains("اختيار") || key.contains("select") -> blue
             else -> surfaceAlt
         }
@@ -987,8 +987,15 @@ class MainActivity : Activity() {
                             progress.progress = 1000
                             setStatus("أرسل PS4 جميع بيانات الملف. تحقق من شاشة التنزيلات على الجهاز لاكتمال التثبيت.")
                         }
+                    },
+                    {
+                        runOnUiThread {
+                            stopTransferKeepAlive()
+                            if (directInstallServer === server) directInstallServer = null
+                        }
                     }
                 )
+                if (!startTransferKeepAlive()) throw IllegalStateException("تعذر تشغيل خدمة إبقاء خادم الملف متاحاً")
                 directInstallServer = server
                 val port = server.start()
                 val packageUrl = "http://" + localHost + ":" + port + server.requestPath
