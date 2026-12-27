@@ -9,6 +9,8 @@ import android.provider.MediaStore
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Path
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Paint
@@ -740,6 +742,14 @@ class MainActivity : Activity() {
         }
         root.requestApplyInsets()
         showPage(0)
+        val splashLayer = FrameLayout(this).apply { setBackgroundColor(bg); alpha = 1f }
+        val splashLogo = createBoxLogoView().apply { alpha = 0.32f; scaleX = 0.82f; scaleY = 0.82f }
+        splashLayer.addView(splashLogo, FrameLayout.LayoutParams(230, 230, Gravity.CENTER))
+        frame.addView(splashLayer, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        splashLogo.animate().alpha(0.58f).scaleX(1f).scaleY(1f).setDuration(1750L).start()
+        splashLayer.animate().alpha(0f).setStartDelay(2050L).setDuration(450L).withEndAction {
+            try { frame.removeView(splashLayer) } catch (_: Exception) {}
+        }.start()
         renderQueue()
         // Automatic LAN discovery starts on launch; no need to open the connection tab.
         if (prefs.getBoolean("auto_discover_ps4", false)) {
@@ -1668,6 +1678,46 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun createBoxLogoView(): View = object : View(this) {
+        private val shape = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(24, 39, 64); style = Paint.Style.FILL }
+        private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(24, 39, 64); style = Paint.Style.STROKE; strokeWidth = 1.8f
+            strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND
+        }
+        private fun polygon(canvas: Canvas, points: FloatArray, paint: Paint) {
+            val path = Path()
+            path.moveTo(points[0], points[1])
+            var i = 2
+            while (i < points.size) { path.lineTo(points[i], points[i + 1]); i += 2 }
+            path.close()
+            canvas.drawPath(path, paint)
+        }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val scale = minOf(width, height) / 120f
+            if (scale <= 0f) return
+            canvas.save()
+            canvas.translate((width - 120f * scale) / 2f, (height - 120f * scale) / 2f)
+            canvas.scale(scale, scale)
+            shape.alpha = 42
+            polygon(canvas, floatArrayOf(36f, 46f, 49f, 12f, 81f, 28f, 67f, 57f), shape)
+            shape.alpha = 48
+            polygon(canvas, floatArrayOf(36f, 46f, 65f, 61f, 96f, 44f, 66f, 29f), shape)
+            shape.alpha = 78
+            polygon(canvas, floatArrayOf(43f, 47f, 66f, 35f, 88f, 47f, 65f, 60f), shape)
+            shape.alpha = 72
+            polygon(canvas, floatArrayOf(36f, 46f, 65f, 61f, 65f, 99f, 36f, 82f), shape)
+            shape.alpha = 62
+            polygon(canvas, floatArrayOf(65f, 61f, 96f, 44f, 96f, 82f, 65f, 99f), shape)
+            outline.alpha = 92
+            polygon(canvas, floatArrayOf(36f, 46f, 49f, 12f, 81f, 28f, 67f, 57f), outline)
+            polygon(canvas, floatArrayOf(36f, 46f, 65f, 61f, 96f, 44f, 66f, 29f), outline)
+            polygon(canvas, floatArrayOf(36f, 46f, 65f, 61f, 65f, 99f, 36f, 82f), outline)
+            polygon(canvas, floatArrayOf(65f, 61f, 96f, 44f, 96f, 82f, 65f, 99f), outline)
+            canvas.restore()
+        }
+    }
+
     private fun renderPs4Apps() {
         if (!::ps4AppsBox.isInitialized || !::ps4AppsCategoryBar.isInitialized) return
         val renderGeneration = ++ps4AppsRenderGeneration
@@ -1712,9 +1762,10 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER
                     textAlignment = View.TEXT_ALIGNMENT_CENTER
                     includeFontPadding = true
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 260)
-                    setPadding(8, 40, 8, 40)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 72)
+                    setPadding(8, 12, 8, 4)
                 })
+                ps4AppsBox.addView(createBoxLogoView(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 220))
                 return@runOnUiThread
             }
             var renderIndex = 0
