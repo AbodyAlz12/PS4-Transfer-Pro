@@ -972,7 +972,7 @@ class MainActivity : Activity() {
             var connection: HttpURLConnection? = null
             try {
                 directInstallServer?.close()
-                server = LocalPkgHttpServer(
+                val currentServer = LocalPkgHttpServer(
                     name, size,
                     { contentResolver.openInputStream(uri) ?: throw IllegalStateException("تعذر إعادة فتح ملف PKG") },
                     { sent, total, speed ->
@@ -991,14 +991,15 @@ class MainActivity : Activity() {
                     {
                         runOnUiThread {
                             stopTransferKeepAlive()
-                            if (directInstallServer === server) directInstallServer = null
+                            directInstallServer = null
                         }
                     }
                 )
+                server = currentServer
                 if (!startTransferKeepAlive()) throw IllegalStateException("تعذر تشغيل خدمة إبقاء خادم الملف متاحاً")
-                directInstallServer = server
-                val port = server.start()
-                val packageUrl = "http://" + localHost + ":" + port + server.requestPath
+                directInstallServer = currentServer
+                val port = currentServer.start()
+                val packageUrl = "http://" + localHost + ":" + port + currentServer.requestPath
                 setStatus("تم تجهيز خادم الملف. جارٍ إرسال أمر التثبيت إلى PS4...")
                 val endpoint = URL("http://" + host + ":12800/api/install")
                 connection = (endpoint.openConnection() as HttpURLConnection).apply {
