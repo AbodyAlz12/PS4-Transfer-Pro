@@ -138,8 +138,12 @@ class MainActivity : Activity() {
     private lateinit var ps4AppsCategoryBar: LinearLayout
     private var ps4AppsSearchTerm = ""
     private var ps4AppsCategory = "الكل"
+    private var ps4AppsSortMode = "name_asc"
+    private var ps4AppsFilterMode = "all"
+    private var ps4AppsGridMode = false
+    private var ps4AppsRenderGeneration = 0
     private var pendingLibraryDownloadId: String? = null
-    private data class Ps4AppEntry(val id: String, val name: String, val description: String, val category: String, val version: String, val size: Long, val uri: String, val url: String)
+    private data class Ps4AppEntry(val id: String, val name: String, val description: String, val category: String, val version: String, val size: Long, val uri: String, val url: String, val updatedAt: Long = 0L)
     private val remoteCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val remoteDirectoryCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
     private val ps4AppCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
@@ -288,6 +292,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
         fileGridMode = prefs.getBoolean("file_grid_mode", true)
+        ps4AppsGridMode = prefs.getBoolean("ps4_apps_grid_mode", false)
         phoneTreeUri = null
         phoneCurrentDocId = null
         val sharedRoot = Environment.getExternalStorageDirectory().absolutePath
@@ -504,15 +509,15 @@ class MainActivity : Activity() {
         files.addView(fileToolbar)
 
         filesFloatingBackButton = Button(this).apply {
-            text = "↑"; textSize = 25f; isAllCaps = false; setTextColor(Color.WHITE)
+            text = "↶"; textSize = 25f; isAllCaps = false; setTextColor(Color.WHITE)
             background = rounded(blue, 28f); elevation = 10f
             minimumWidth = 0; minimumHeight = 0; minHeight = 0
             contentDescription = tr("الرجوع للمجلد السابق")
             visibility = View.GONE
             setOnClickListener { goUp() }
         }
-        frame.addView(filesFloatingBackButton, FrameLayout.LayoutParams(58, 58, Gravity.BOTTOM or Gravity.END).apply {
-            rightMargin = 20; bottomMargin = 18
+        frame.addView(filesFloatingBackButton, FrameLayout.LayoutParams(50, 50, Gravity.BOTTOM or Gravity.START).apply {
+            leftMargin = 16; bottomMargin = 10
         })
 
         filesBox = LinearLayout(this)
@@ -1165,7 +1170,7 @@ class MainActivity : Activity() {
                 val o = array.optJSONObject(i) ?: continue
                 result.add(Ps4AppEntry(o.optString("id"), o.optString("name"), o.optString("description"),
                     o.optString("category", "أخرى"), o.optString("version", "غير محدد"),
-                    o.optLong("size", 0L), o.optString("uri"), o.optString("url")))
+                    o.optLong("size", 0L), o.optString("uri"), o.optString("url"), o.optLong("updatedAt", 0L)))
             }
         } catch (_: Exception) {}
         val builtInApps = listOf(
@@ -1306,6 +1311,18 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave9_20261227", true).apply()
             if (changed) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave10_20261227", false)) {
+            val newApps = listOf(
+                Ps4AppEntry("rommps", "RommPS — مزامنة مكتبة المحاكيات", "عميل لخادم RomM لتصفح مكتبتك وتنزيل ملفات الألعاب وBIOS إلى مجلدات المحاكيات ومزامنة ملفات الحفظ. يتطلب خادم RomM 5.2+ وGoldHEN 2.4b18.5+؛ المطور يصف نسخة PS4 بأنها تجريبية.", "أدوات", "v1.5.1", 12687769L, "", "https://store.brewology.com/dl/32039/romm-sync-ps4.pkg"),
+                Ps4AppEntry("orbisrpc", "orbisRPC — Discord Rich Presence", "يعرض اللعبة والغلاف ووقت اللعب في Discord مباشرة من PS4 دون كمبيوتر. يدعم Firmware حتى 13.52 حسب المطور، لكنه يحتاج إعداد payload ورمز جلسة Discord؛ استخدام الرمز مخالف لشروط Discord ويحمل مخاطرة أمنية. لا تشارك الرمز.", "أدوات", "v1.1", 10800333L, "", "https://store.brewology.com/dl/16376/orbisRPC-setup-1.1.pkg"),
+                Ps4AppEntry("chordwave", "Chordwave — آلة موسيقية", "يحوّل يد DualShock 4 إلى آلة موسيقية: تختار الأوتار وتعزف بلمس لوحة اللمس مع إيقاعات وباس. إصدار تطوير تجريبي، وبعض الإعدادات لا تُحفظ بعد إغلاق التطبيق.", "أخرى", "v0.22 تجريبي", 6606029L, "", "https://store.brewology.com/dl/16505/IV0000-CHWV00001_00-CHORDWAVE0000000.pkg"),
+                Ps4AppEntry("emusuni", "EmuSuNi — مشغل المحاكيات", "واجهة واحدة لمحاكاة أنظمة كثيرة مثل NES وSNES وN64 وPS1 وPSP وDreamcast وأجهزة أخرى. لا يتضمن ألعاباً أو BIOS أو مفاتيح؛ بعض الأنظمة تجريبية وقد تكون بطيئة. حجم PKG كبير.", "مشغلات", "v00.27", 219571200L, "", "https://store.brewology.com/dl/29039/EmuSuNi-v00.27.pkg")
+            )
+            var changed = false
+            newApps.forEach { app -> if (result.none { it.id == app.id }) { result.add(app); changed = true } }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave10_20261227", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         return result
     }
 
@@ -1345,7 +1362,11 @@ class MainActivity : Activity() {
                     "hearbridge" to "X-F1REBALL-X/HearBridge-PS4",
                     "sleepless" to "reintse/sleepless",
                     "orbit" to "C2V4ZA/ORBIT",
-                    "tvhp" to "ps4-homebrew-dev/tvhp"
+                    "tvhp" to "ps4-homebrew-dev/tvhp",
+                    "rommps" to "s0liton/romm-sync-ps4",
+                    "orbisrpc" to "SirHumza/orbisRPC",
+                    "chordwave" to "viktor23423512/Chordwave",
+                    "emusuni" to "arturofuentes1988/EmuSuNi"
                 )
                 val current = loadPs4Apps().toMutableList()
                 for ((id, repository) in repos) {
@@ -1384,7 +1405,8 @@ class MainActivity : Activity() {
                             current[index] = old.copy(
                                 version = release.optString("tag_name", old.version),
                                 size = asset.optLong("size", old.size),
-                                url = asset.optString("browser_download_url", old.url)
+                                url = asset.optString("browser_download_url", old.url),
+                                updatedAt = System.currentTimeMillis()
                             )
                         }
                     } catch (_: Exception) {
@@ -1407,7 +1429,7 @@ class MainActivity : Activity() {
         items.forEach { item ->
             array.put(JSONObject().put("id", item.id).put("name", item.name).put("description", item.description)
                 .put("category", item.category).put("version", item.version).put("size", item.size)
-                .put("uri", item.uri).put("url", item.url))
+                .put("uri", item.uri).put("url", item.url).put("updatedAt", item.updatedAt))
         }
         getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("ps4_app_library", array.toString()).apply()
     }
@@ -1453,7 +1475,10 @@ class MainActivity : Activity() {
             "hearbridge" to "https://store.brewology.com/v2/shots/ps4/444/icon-72ca0f39735d.png",
             "sleepless" to "https://store.brewology.com/v2/shots/ps4/7869/icon-349127dac322.png",
             "orbit" to "https://store.brewology.com/v2/shots/ps4/7739/icon-5e5bebf7f7f0.png",
-            "tvhp" to "https://store.brewology.com/v2/shots/ps4/428/icon-b7a409c3575f.png"
+            "tvhp" to "https://store.brewology.com/v2/shots/ps4/428/icon-b7a409c3575f.png",
+            "orbisrpc" to "https://store.brewology.com/v2/shots/ps4/438/icon-9175c8bdf869.png",
+            "chordwave" to "https://store.brewology.com/v2/shots/ps4/5130/icon-b394c9011f87.png",
+            "emusuni" to "https://store.brewology.com/v2/shots/ps4/375/icon-60b085347b66.png"
         )
         val key = urls[appId] ?: return
         ps4AppCoverCache[key]?.let { target.setImageBitmap(it); return }
@@ -1482,22 +1507,48 @@ class MainActivity : Activity() {
 
     private fun renderPs4Apps() {
         if (!::ps4AppsBox.isInitialized || !::ps4AppsCategoryBar.isInitialized) return
+        val renderGeneration = ++ps4AppsRenderGeneration
         runOnUiThread {
+            if (renderGeneration != ps4AppsRenderGeneration) return@runOnUiThread
             ps4AppsCategoryBar.removeAllViews()
+            ps4AppsCategoryBar.addView(text("⋮", 25f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                contentDescription = "خيارات العرض والترتيب والتصفية"
+                background = rounded(surfaceAlt, 12f)
+                layoutParams = LinearLayout.LayoutParams(42, 52).apply { setMargins(2, 2, 5, 2) }
+                setOnClickListener { showPs4AppsOptions() }
+            })
             listOf("الكل", "أدوات", "متاجر", "مشغلات", "إعدادات", "أخرى").forEach { category ->
                 val active = ps4AppsCategory == category
                 val tab = text(category, 12.5f, if (active) Color.WHITE else gray, active)
                 tab.gravity = Gravity.CENTER; tab.includeFontPadding = true; tab.minHeight = 56
                 tab.setPadding(3, 8, 3, 8); tab.background = rounded(if (active) blue else surfaceAlt, 12f)
-                tab.layoutParams = LinearLayout.LayoutParams(0, 56, 1f).apply { setMargins(2, 2, 2, 2) }
+                tab.layoutParams = LinearLayout.LayoutParams(0, 52, 1f).apply { setMargins(2, 2, 2, 2) }
                 if (active) tab.paintFlags = tab.paintFlags or Paint.UNDERLINE_TEXT_FLAG
                 tab.setOnClickListener { ps4AppsCategory = category; renderPs4Apps() }
                 ps4AppsCategoryBar.addView(tab)
             }
             ps4AppsBox.removeAllViews()
             val all = loadPs4Apps()
-            val visible = all.filter { (ps4AppsCategory == "الكل" || it.category == ps4AppsCategory) &&
-                (ps4AppsSearchTerm.isBlank() || it.name.contains(ps4AppsSearchTerm, true)) }
+            val filtered = all.filter { entry ->
+                (ps4AppsCategory == "الكل" || entry.category == ps4AppsCategory) &&
+                (ps4AppsSearchTerm.isBlank() || entry.name.contains(ps4AppsSearchTerm, true)) &&
+                when (ps4AppsFilterMode) {
+                    "pkg" -> !isPs4AppSourceOnly(entry)
+                    "source" -> isPs4AppSourceOnly(entry)
+                    "large" -> entry.size >= 100L * 1024L * 1024L
+                    "small" -> entry.size in 1L..(50L * 1024L * 1024L)
+                    else -> true
+                }
+            }
+            val visible = when (ps4AppsSortMode) {
+                "name_desc" -> filtered.sortedByDescending { it.name.lowercase(Locale.ROOT) }
+                "size_desc" -> filtered.sortedByDescending { it.size }
+                "size_asc" -> filtered.sortedBy { if (it.size <= 0L) Long.MAX_VALUE else it.size }
+                "date_desc" -> filtered.sortedWith(compareByDescending<Ps4AppEntry> { it.updatedAt > 0L }.thenByDescending { it.updatedAt })
+                "date_asc" -> filtered.sortedWith(compareBy<Ps4AppEntry> { it.updatedAt <= 0L }.thenBy { it.updatedAt })
+                else -> filtered.sortedBy { it.name.lowercase(Locale.ROOT) }
+            }
             if (visible.isEmpty()) {
                 ps4AppsBox.addView(text(if (all.isEmpty()) "لا توجد تطبيقات" else "لا توجد نتائج مطابقة",
                     14f, gray, false).apply {
@@ -1509,7 +1560,14 @@ class MainActivity : Activity() {
                 })
                 return@runOnUiThread
             }
-            visible.forEach { entry ->
+            var renderIndex = 0
+            var appGridRow: LinearLayout? = null
+            var appGridCount = 0
+            lateinit var renderBatch: Runnable
+            renderBatch = Runnable {
+                if (renderGeneration != ps4AppsRenderGeneration) return@Runnable
+                val batchEnd = minOf(renderIndex + 10, visible.size)
+                visible.subList(renderIndex, batchEnd).forEach { entry ->
                 val itemCard = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     background = rounded(cardColor, 18f)
@@ -1537,14 +1595,19 @@ class MainActivity : Activity() {
                         "goldhencheats" -> intArrayOf(Color.parseColor("#B28A22"), Color.parseColor("#3B2B0C"))
                         "itemzflow" -> intArrayOf(Color.parseColor("#286B9C"), Color.parseColor("#102B48"))
                         "ps4xplorer" -> intArrayOf(Color.parseColor("#287A69"), Color.parseColor("#123B34"))
+                        "orbisrpc" -> intArrayOf(Color.parseColor("#D7B928"), Color.parseColor("#51410B"))
+                        "chordwave" -> intArrayOf(Color.parseColor("#6A5840"), Color.parseColor("#2B241B"))
+                        "emusuni" -> intArrayOf(Color.parseColor("#273C9A"), Color.parseColor("#111C49"))
                         else -> intArrayOf(blue, cardColor)
                     }
                     val cover = ImageView(this@MainActivity).apply {
                         scaleType = ImageView.ScaleType.CENTER_CROP
                         background = GradientDrawable(GradientDrawable.Orientation.TL_BR, coverColors).apply { cornerRadius = 12f }
+                        setImageResource(android.R.drawable.ic_menu_gallery)
+                        imageTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
                         clipToOutline = true
                         tag = ""
-                        layoutParams = LinearLayout.LayoutParams(58, 68)
+                        layoutParams = LinearLayout.LayoutParams(if (ps4AppsGridMode) 44 else 58, if (ps4AppsGridMode) 52 else 68)
                     }
                     line.addView(cover)
                     val coverUrl = when (entry.id) {
@@ -1616,9 +1679,49 @@ class MainActivity : Activity() {
                         setMargins(0, 0, 0, 10)
                     }
                 }
-                ps4AppsBox.addView(itemCard)
+                if (ps4AppsGridMode) {
+                    if (appGridRow == null || appGridCount >= 2) {
+                        appGridRow = row().apply { gravity = Gravity.TOP; layoutParams = LinearLayout.LayoutParams(-1, -2) }
+                        ps4AppsBox.addView(appGridRow)
+                        appGridCount = 0
+                    }
+                    itemCard.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(4, 4, 4, 4) }
+                    appGridRow?.addView(itemCard)
+                    appGridCount++
+                } else ps4AppsBox.addView(itemCard)
+                }
+                renderIndex = batchEnd
+                if (renderIndex < visible.size) ps4AppsBox.postDelayed(renderBatch, 16L)
             }
+            renderBatch.run()
         }
+    }
+
+    private fun showPs4AppsOptions() {
+        val labels = arrayOf(if (ps4AppsGridMode) "عرض كسطور" else "عرض كمربعات", "ترتيب حسب", "تصفية التطبيقات")
+        AlertDialog.Builder(this).setTitle("خيارات قائمة التطبيقات").setItems(labels) { _, which ->
+            when (which) {
+                0 -> { ps4AppsGridMode = !ps4AppsGridMode; getSharedPreferences("ps4", MODE_PRIVATE).edit().putBoolean("ps4_apps_grid_mode", ps4AppsGridMode).apply(); renderPs4Apps() }
+                1 -> choosePs4AppsSort()
+                2 -> choosePs4AppsFilter()
+            }
+        }.setNegativeButton("إغلاق", null).show()
+    }
+
+    private fun choosePs4AppsSort() {
+        val labels = arrayOf("الاسم من أ إلى ي", "الاسم من ي إلى أ", "الحجم من الأكبر للأصغر", "الحجم من الأصغر للأكبر", "الأحدث تحديثاً", "الأقدم تحديثاً")
+        val modes = arrayOf("name_asc", "name_desc", "size_desc", "size_asc", "date_desc", "date_asc")
+        AlertDialog.Builder(this).setTitle("ترتيب التطبيقات حسب").setSingleChoiceItems(labels, modes.indexOf(ps4AppsSortMode).coerceAtLeast(0)) { dialog, which ->
+            ps4AppsSortMode = modes[which]; dialog.dismiss(); renderPs4Apps()
+        }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun choosePs4AppsFilter() {
+        val labels = arrayOf("كل التطبيقات", "ملفات PKG فقط", "المصادر فقط", "كبيرة الحجم (100 MB فأكثر)", "صغيرة الحجم (حتى 50 MB)")
+        val modes = arrayOf("all", "pkg", "source", "large", "small")
+        AlertDialog.Builder(this).setTitle("تصفية التطبيقات").setSingleChoiceItems(labels, modes.indexOf(ps4AppsFilterMode).coerceAtLeast(0)) { dialog, which ->
+            ps4AppsFilterMode = modes[which]; dialog.dismiss(); renderPs4Apps()
+        }.setNegativeButton("إلغاء", null).show()
     }
 
     private fun isPs4AppSourceOnly(entry: Ps4AppEntry): Boolean =
@@ -3087,6 +3190,8 @@ runOnUiThread {
             socket.connect(InetSocketAddress(host, port), 10000)
             socket.soTimeout = ioTimeout
             socket.tcpNoDelay = true
+            try { socket.sendBufferSize = 1024 * 1024 } catch (_: Exception) {}
+            try { socket.receiveBufferSize = 1024 * 1024 } catch (_: Exception) {}
             reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.US_ASCII))
             writer = socket.getOutputStream()
             val greeting = readReply()
