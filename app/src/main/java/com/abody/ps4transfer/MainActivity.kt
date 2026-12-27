@@ -219,6 +219,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        fileGridMode = prefs.getBoolean("file_grid_mode", true)
         currentPath = if (prefs.getBoolean("remember_path", false)) prefs.getString("last_path", "/") ?: "/" else "/"
         restoreQueue()
         applyTheme(prefs.getString("theme", "night") ?: "night")
@@ -345,6 +346,7 @@ class MainActivity : Activity() {
         r4.addView(smallBtn("🔄 تحديث") { showFiles() })
         fileViewModeButton = smallBtn("☰ قائمة") {
             fileGridMode = !fileGridMode
+            getSharedPreferences("ps4", MODE_PRIVATE).edit().putBoolean("file_grid_mode", fileGridMode).apply()
             fileViewModeButton?.text = tr(if (fileGridMode) "☰ قائمة" else "▦ مربعات")
             showFiles()
         }
@@ -1976,6 +1978,17 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun decodeCoverBitmap(bytes: ByteArray): Bitmap? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > 256 || bounds.outHeight / sample > 256) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        } catch (_: Exception) { null }
+    }
+
     private fun loadGameCover(titleId: String, target: ImageView) {
         val cached = gameCoverCache[titleId]
         if (cached != null) {
@@ -2011,7 +2024,7 @@ class MainActivity : Activity() {
                             }
                             output.toByteArray()
                         }
-                        bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        bitmap = decodeCoverBitmap(bytes)
                     } finally { try { data.close() } catch (_: Exception) {} }
                     f.readReply()
                 }
@@ -2098,7 +2111,7 @@ class MainActivity : Activity() {
                             }
                             output.toByteArray()
                         }
-                        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                        val decoded = decodeCoverBitmap(bytes)
                         if (decoded != null) return decoded
                     } catch (_: Exception) {
                     } finally {
