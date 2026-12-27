@@ -3782,7 +3782,7 @@ class MainActivity : Activity() {
                                 phoneFolderStack.add(currentId to entry.name)
                                 phoneCurrentDocId = entry.documentId
                                 showPhoneFiles()
-                            } else showPhoneFileActions(entry)
+                            } else showPhoneFileInformation(entry)
                         }
                         file.setOnLongClickListener {
                             showPhoneFileActions(entry)
