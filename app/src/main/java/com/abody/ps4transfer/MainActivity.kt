@@ -2296,9 +2296,14 @@ class MainActivity : Activity() {
         startDirectInstallSource(name, size) { start, end -> openRemotePkgRange(sourceUrl, start, end) }
     }
 
-    private fun downloadPs4AppToDownloads(entry: Ps4AppEntry) {
+    private fun downloadPs4AppToDownloads(entry: Ps4AppEntry, startNow: Boolean = false) {
         if (queueRunning || urlDownloadRunning || directInstallServer != null) {
             setStatus("أنه عملية النقل أو التثبيت الحالية أولاً ثم حاول تنزيل التطبيق.")
+            return
+        }
+        if (!startNow) {
+            pendingLibraryDownloadId = entry.id
+            setStatus("تم تجهيز تنزيل " + entry.name + ". اضغط «بدء النقل» لبدء تحميل ملف PKG إلى الهاتف.")
             return
         }
         if (Build.VERSION.SDK_INT < 29) {
@@ -4220,6 +4225,14 @@ runOnUiThread {
         if (pendingUrlStart) {
             pendingUrlStart = false
             startUrlDownloadToDownloads(pendingUrlDownload, pendingUrlDownloadName)
+            return
+        }
+        if (pendingLibraryDownloadId.isNotBlank()) {
+            val appId = pendingLibraryDownloadId
+            pendingLibraryDownloadId = ""
+            val entry = loadPs4Apps().firstOrNull { it.id == appId }
+            if (entry != null) downloadPs4AppToDownloads(entry, true)
+            else setStatus("لم يعد التطبيق موجوداً في المكتبة. اختره مرة أخرى.")
             return
         }
         lastCancelledSummary = null
