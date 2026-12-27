@@ -1602,7 +1602,6 @@ class MainActivity : Activity() {
                     "tvhp" to "ps4-homebrew-dev/tvhp",
                     "rommps" to "s0liton/romm-sync-ps4",
                     "orbisrpc" to "SirHumza/orbisRPC",
-                    "chordwave" to "viktor23423512/Chordwave",
                     "emusuni" to "arturofuentes1988/EmuSuNi",
                     "ps4sx2" to "Phoenixx1202/PS4SX2",
                     "rpcs3ps4" to "RoberixStudios/rpcs3-port-for-ps4",
