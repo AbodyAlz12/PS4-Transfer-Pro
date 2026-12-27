@@ -539,8 +539,10 @@ class MainActivity : Activity() {
             setOnClickListener { goUp() }
         }
         filesFloatingBackButton.apply {
-            text = "←"; textSize = 25f; background = rounded(Color.TRANSPARENT, 0f); elevation = 0f
-            layoutParams = LinearLayout.LayoutParams(48, 48)
+            text = "↩ رجوع"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
+            background = rounded(blue, 14f); elevation = 3f
+            setPadding(10, 0, 10, 0)
+            layoutParams = LinearLayout.LayoutParams(84, 48).apply { setMargins(4, 0, 4, 0) }
         }
         pathCard.addView(filesFloatingBackButton)
         filesFloatingPasteButton = Button(this).apply {
@@ -551,8 +553,11 @@ class MainActivity : Activity() {
             setOnClickListener { if (!showingPhoneFiles && pendingPhoneCopyUri != null) transferPhoneCopyToPs4() else if (!showingPhoneFiles && pendingRemoteCopyPath != null) pasteRemoteCopy() }
         }
         filesFloatingPasteButton?.apply {
-            text = "📋"; textSize = 24f; background = rounded(Color.parseColor("#252A32"), 28f)
-            elevation = 4f; layoutParams = LinearLayout.LayoutParams(52, 52)
+            text = "📋 لصق"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE); background = rounded(blue, 14f)
+            elevation = 4f; setPadding(12, 0, 12, 0)
+            minimumWidth = 0; minimumHeight = 0; minHeight = 0
+            layoutParams = LinearLayout.LayoutParams(88, 48).apply { setMargins(4, 0, 4, 0) }
         }
         pathCard.addView(filesFloatingPasteButton)
 
@@ -577,7 +582,7 @@ class MainActivity : Activity() {
         val supportCard = settingCard()
         supportCard.addView(text("💙 ادعمنا", 16f, Color.WHITE, true))
         supportCard.addView(text("دعمك يساعدنا على مواصلة التطوير وتحسين السرعة وإضافة ميزات جديدة. أي مساهمة اختيارية محل تقدير كبير.", 13f, gray, false))
-        supportCard.addView(smallBtn("💙 ادعم عبر Keeper") { openSupportWallet() })
+        supportCard.addView(smallBtn("💙 دعم عبر المحفظة") { openExternal("https://app.tonkeeper.com/transfer/UQAaudGJwDeqpZrgJH0YYhk7wVX_BYqV8fojCbBE-E6eRsGp") })
         settings.addView(supportCard)
 
         val feedbackCard = settingCard().apply { setPadding(12, 8, 12, 8) }
@@ -650,11 +655,9 @@ class MainActivity : Activity() {
         val aboutText = if (appLanguage() == "en") "PS4 Transfer Pro\\nTransfer PKG files from your phone to PS4 over FTP\\nDefault port: 2121" else "PS4 Transfer Pro\\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\\nالمنفذ الافتراضي 2121"
         info.addView(text(aboutText, 13f, gray, false))
         settings.addView(info)
-        val usageCard = settingCard()
-        usageCard.addView(text("📘 طريقة الاستخدام", 16f, Color.WHITE, true))
-        usageCard.addView(text("دليل مقسّم حسب أقسام التطبيق يشرح الأزرار وخطوات الاستخدام وحلول المشكلات.", 12f, gray, false))
-        usageCard.addView(smallBtn("فتح دليل الاستخدام") { showUsageGuide() })
-        settings.addView(usageCard)
+        val usageAction = row()
+        usageAction.addView(smallBtn("📘 طريقة الاستخدام") { showUsageGuide() })
+        settings.addView(usageAction)
 
         // ===== مكتبة تطبيقات PS4 =====
         val apps = page()
@@ -2538,8 +2541,11 @@ class MainActivity : Activity() {
 
     private fun updateFloatingPasteButton() {
         val visiblePage = pages.getOrNull(2)?.parent as? View
-        val show = visiblePage?.visibility == View.VISIBLE && !showingPhoneFiles && (pendingPhoneCopyUri != null || pendingRemoteCopyPath != null)
+        val show = visiblePage?.visibility == View.VISIBLE && !showingPhoneFiles &&
+            (pendingPhoneCopyUri != null || pendingRemoteCopyPath != null)
         filesFloatingPasteButton?.visibility = if (show) View.VISIBLE else View.GONE
+        filesFloatingPasteButton?.isEnabled = show
+        filesFloatingPasteButton?.alpha = if (show) 1f else 0.65f
     }
 
     private fun openExternal(url: String) {
@@ -4394,18 +4400,19 @@ runOnUiThread {
                                                     setStatus("تنبيه: بطارية الهاتف منخفضة (" + level + "%).")
                                                 }
                                             }
-                                            if (now - lastSpeedSampleTime >= 300L) {
+                                            if (now - lastSpeedSampleTime >= 200L) {
                                                 val intervalSeconds = (now - lastSpeedSampleTime) / 1000.0
                                                 val intervalBytes = sent - lastSpeedSampleBytes
                                                 val measured = intervalBytes / intervalSeconds
-                                                displayedSpeed = if (displayedSpeed == 0.0) measured else
-                                                    (displayedSpeed * 0.25) + (measured * 0.75)
+                                                // Prefer the newest real sample so a stale value cannot remain on screen.
+                                                displayedSpeed = if (displayedSpeed <= 0.0) measured else
+                                                    (displayedSpeed * 0.15) + (measured * 0.85)
                                                 lastSpeedSampleTime = now
                                                 lastSpeedSampleBytes = sent
                                             }
                                             val averageSpeed = sent / ((now - startTime).coerceAtLeast(1L) / 1000.0)
                                             val percent = (sent * 100 / task.size).toInt().coerceIn(0, 100)
-                                            if (now - lastUiUpdate >= 250L || sent == task.size) {
+                                            if (now - lastUiUpdate >= 150L || sent == task.size) {
                                                 lastUiUpdate = now
                                                 // Do not flush the FTP output buffer for every UI refresh.
                                                 // Frequent flushes force small writes and can throttle high-speed transfers.
@@ -4418,17 +4425,7 @@ runOnUiThread {
                                                         "  •  " + (if (appLanguage() == "en") "Avg. " else "متوسط ") + String.format(Locale.US, "%.2f MB/s", averageSpeed / 1048576.0) +
                                                         "\n" + (if (appLanguage() == "en") "Time left: " else "الوقت المتبقي: ") +
                                                         (if (displayedSpeed > 1.0) formatEta(kotlin.math.ceil((task.size - sent).coerceAtLeast(0L) / displayedSpeed).toLong()) else if (appLanguage() == "en") "Calculating..." else "جارٍ حساب الوقت...")
-                                                    val currentDetail = queueBox
-                                                    for (i in 0 until currentDetail.childCount) {
-                                                        val cardView = currentDetail.getChildAt(i) as? LinearLayout ?: continue
-                                                        val nameView = cardView.getChildAt(0) as? LinearLayout ?: continue
-                                                        val label = nameView.getChildAt(0) as? TextView
-                                                        if (label?.text?.toString() == task.name) {
-                                                            (cardView.getChildAt(1) as? TextView)?.text =
-                                                                fmt(sent) + " / " + fmt(task.size) + "  •  " + percent + "%"
-                                                            break
-                                                        }
-                                                    }
+                                                    // Keep the live speed label lightweight; queue cards are refreshed separately.
                                                 }
                                                 updateTransferNotification(task.name, percent, fmt(sent) + " / " + fmt(task.size) + " • " + String.format(Locale.US, "%.2f MB/s", displayedSpeed / 1048576.0))
                                             }
