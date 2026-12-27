@@ -1325,8 +1325,17 @@ class MainActivity : Activity() {
             var lastUi = 0L
             try {
                 while (!completed && !urlDownloadCancelled) {
+                    var resumedAfterPause = false
                     synchronized(urlDownloadLock) {
-                        while (urlDownloadPaused && !urlDownloadCancelled) urlDownloadLock.wait()
+                        while (urlDownloadPaused && !urlDownloadCancelled) {
+                            resumedAfterPause = true
+                            urlDownloadLock.wait()
+                        }
+                    }
+                    if (resumedAfterPause) {
+                        lastSampleTime = System.currentTimeMillis()
+                        lastSampleBytes = offset
+                        speedBytes = 0.0
                     }
                     if (urlDownloadCancelled) break
                     if (total > 0L && offset >= total) {
@@ -2311,11 +2320,16 @@ class MainActivity : Activity() {
             }.setNegativeButton("إغلاق", null).show()
     }
 
-    private fun awaitQueueResume(task: TransferTask) {
+    private fun awaitQueueResume(task: TransferTask): Boolean {
+        var waitedForResume = false
         synchronized(queueLock) {
-            while ((queuePaused || TransferRuntime.paused) && !cancelledTaskIds.contains(task.id) && !TransferRuntime.cancelRequested) queueLock.wait(500L)
+            while ((queuePaused || TransferRuntime.paused) && !cancelledTaskIds.contains(task.id) && !TransferRuntime.cancelRequested) {
+                waitedForResume = true
+                queueLock.wait(500L)
+            }
         }
         if (cancelledTaskIds.contains(task.id) || TransferRuntime.cancelRequested) throw InterruptedException("ألغيت المهمة")
+        return waitedForResume
     }
 
 
@@ -2424,7 +2438,11 @@ class MainActivity : Activity() {
                                     var lastBatteryCheck = startTime
                                     try {
                                         while (true) {
-                                            awaitQueueResume(task)
+                                            if (awaitQueueResume(task)) {
+                                                lastSpeedSampleTime = System.currentTimeMillis()
+                                                lastSpeedSampleBytes = sent
+                                                displayedSpeed = 0.0
+                                            }
                                             val count = input.read(buffer)
                                             if (count < 0) break
                                             if (count == 0) continue

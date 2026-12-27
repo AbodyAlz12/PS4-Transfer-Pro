@@ -253,6 +253,11 @@ class LocalPkgHttpServer(
 
     fun setPaused(value: Boolean) {
         synchronized(coverageLock) {
+            if (paused && !value) {
+                // Exclude paused time from the next throughput sample and ETA.
+                lastProgressTime = System.currentTimeMillis()
+                lastProgressBytes = coverage.entries.sumOf { it.value - it.key + 1L }
+            }
             paused = value
             coverageLock.notifyAll()
         }
