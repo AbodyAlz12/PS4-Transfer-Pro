@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
 class LocalPkgHttpServer(
     private val fileName: String,
     private val fileSize: Long,
-    private val openFile: () -> InputStream,
+    private val openFile: (Long, Long) -> InputStream,
     private val onProgress: (Long, Long, Double) -> Unit,
     private val onComplete: () -> Unit,
     private val onStopped: () -> Unit
@@ -138,9 +138,8 @@ class LocalPkgHttpServer(
                 output.flush()
                 if (method == "HEAD") return
 
-                openFile().use { input ->
-                    skipFully(input, start)
-                    val buffer = ByteArray(256 * 1024)
+                openFile(start, end).use { input ->
+                    val buffer = ByteArray(1024 * 1024)
                     var remaining = length
                     var position = start
                     while (remaining > 0L && running) {
@@ -218,7 +217,7 @@ class LocalPkgHttpServer(
             progressBytes = coverage.entries.sumOf { it.value - it.key + 1L }.coerceAtMost(fileSize)
             val now = System.currentTimeMillis()
             val elapsed = now - lastProgressTime
-            if (elapsed >= 500L || progressBytes >= fileSize) {
+            if (elapsed >= 250L || progressBytes >= fileSize) {
                 speed = if (elapsed > 0L) ((progressBytes - lastProgressBytes).coerceAtLeast(0L) / 1_000_000.0) /
                     (elapsed / 1000.0) else 0.0
                 lastProgressBytes = progressBytes
