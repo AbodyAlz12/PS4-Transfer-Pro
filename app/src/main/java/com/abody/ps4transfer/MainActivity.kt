@@ -33,6 +33,8 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import java.io.BufferedReader
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
@@ -986,9 +988,10 @@ class MainActivity : Activity() {
                 while (interfaces.hasMoreElements()) {
                     val network = interfaces.nextElement()
                     val interfaceName = network.name.lowercase(Locale.US)
-                    if (!network.isUp || network.isLoopback ||
-                        interfaceName.startsWith("lo") || interfaceName.startsWith("tun") ||
-                        interfaceName.startsWith("rmnet") || interfaceName.startsWith("ppp")) continue
+                    val isLanInterface = interfaceName.startsWith("wlan") ||
+                        interfaceName.startsWith("wifi") || interfaceName.startsWith("p2p") ||
+                        interfaceName.startsWith("eth") || interfaceName.startsWith("ap")
+                    if (!network.isUp || network.isLoopback || !isLanInterface) continue
                     for (interfaceAddress in network.interfaceAddresses) {
                         val address = interfaceAddress.address
                         if (address !is Inet4Address || !address.isSiteLocalAddress ||
@@ -1755,6 +1758,9 @@ class MainActivity : Activity() {
             val ds = Socket()
             ds.connect(InetSocketAddress(host, p), 10000)
             ds.soTimeout = 30000
+            ds.tcpNoDelay = true
+            try { ds.sendBufferSize = 1024 * 1024 } catch (_: Exception) {}
+            try { ds.receiveBufferSize = 1024 * 1024 } catch (_: Exception) {}
             return ds
         }
 
@@ -2318,10 +2324,13 @@ class MainActivity : Activity() {
                                     if (!response.startsWith("1")) {
                                         throw Exception("رفض PS4 استقبال الملف: " + response)
                                     }
-                                    val input = contentResolver.openInputStream(task.uri)
-                                        ?: throw Exception("تعذر قراءة الملف من الهاتف")
-                                    val out = ds.getOutputStream()
-                                    val buffer = ByteArray(256 * 1024)
+                                    val input = BufferedInputStream(
+                                        contentResolver.openInputStream(task.uri)
+                                            ?: throw Exception("تعذر قراءة الملف من الهاتف"),
+                                        1024 * 1024
+                                    )
+                                    val out = BufferedOutputStream(ds.getOutputStream(), 1024 * 1024)
+                                    val buffer = ByteArray(1024 * 1024)
                                     var sent = 0L
                                     val startTime = System.currentTimeMillis()
                                     var lastUiUpdate = 0L
@@ -2329,6 +2338,7 @@ class MainActivity : Activity() {
                                     var lastSpeedSampleBytes = 0L
                                     var displayedSpeed = 0.0
                                     var lowBatteryWarned = false
+                                    var lastBatteryCheck = startTime
                                     try {
                                         while (true) {
                                             awaitQueueResume(task)
@@ -2339,14 +2349,17 @@ class MainActivity : Activity() {
                                             digest.update(buffer, 0, count)
                                             sent += count
                                             synchronized(queueLock) { task.sent = sent }
-                                            val battery = getSystemService(BATTERY_SERVICE) as BatteryManager
-                                            val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-                                            val batteryThreshold = getSharedPreferences("ps4", MODE_PRIVATE).getInt("battery_threshold", 15)
-                                            if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("battery_alert", true) && level in 1..batteryThreshold && !lowBatteryWarned) {
-                                                lowBatteryWarned = true
-                                                setStatus("تنبيه: بطارية الهاتف منخفضة (" + level + "%).")
-                                            }
                                             val now = System.currentTimeMillis()
+                                            if (now - lastBatteryCheck >= 5000L) {
+                                                lastBatteryCheck = now
+                                                val battery = getSystemService(BATTERY_SERVICE) as BatteryManager
+                                                val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                                                val batteryThreshold = getSharedPreferences("ps4", MODE_PRIVATE).getInt("battery_threshold", 15)
+                                                if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("battery_alert", true) && level in 1..batteryThreshold && !lowBatteryWarned) {
+                                                    lowBatteryWarned = true
+                                                    setStatus("تنبيه: بطارية الهاتف منخفضة (" + level + "%).")
+                                                }
+                                            }
                                             if (now - lastSpeedSampleTime >= 600L) {
                                                 val intervalSeconds = (now - lastSpeedSampleTime) / 1000.0
                                                 val intervalBytes = sent - lastSpeedSampleBytes
@@ -2358,7 +2371,7 @@ class MainActivity : Activity() {
                                             }
                                             val averageSpeed = sent / ((now - startTime).coerceAtLeast(1L) / 1000.0)
                                             val percent = (sent * 100 / task.size).toInt().coerceIn(0, 100)
-                                            if (now - lastUiUpdate >= 250L || sent == task.size) {
+                                            if (now - lastUiUpdate >= 400L || sent == task.size) {
                                                 lastUiUpdate = now
                                                 runOnUiThread {
                                                     progress.progress = percent
