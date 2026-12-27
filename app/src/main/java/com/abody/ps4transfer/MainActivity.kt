@@ -142,6 +142,7 @@ class MainActivity : Activity() {
     private var ps4AppsFilterMode = "all"
     private var ps4AppsGridMode = false
     private var ps4AppsRenderGeneration = 0
+    private var remoteFilesRenderGeneration = 0
     private var pendingLibraryDownloadId: String? = null
     private data class Ps4AppEntry(val id: String, val name: String, val description: String, val category: String, val version: String, val size: Long, val uri: String, val url: String, val updatedAt: Long = 0L)
     private val remoteCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -4133,6 +4134,7 @@ runOnUiThread {
             showPhoneFiles()
             return
         }
+        val renderGeneration = ++remoteFilesRenderGeneration
         runOnUiThread {
             phoneFolderSelectButton?.visibility = View.GONE
             pasteButton?.visibility = if (pendingRemoteCopyPath != null || pendingPhoneCopyUri != null) View.VISIBLE else View.GONE
@@ -4200,12 +4202,17 @@ runOnUiThread {
                         }
                     })
                     runOnUiThread {
-                        if (showingPhoneFiles || currentPath != requestedPath) return@runOnUiThread
+                        if (showingPhoneFiles || currentPath != requestedPath || renderGeneration != remoteFilesRenderGeneration) return@runOnUiThread
                         filesBox.removeAllViews()
                         var gridRow: LinearLayout? = null
                         var gridCount = 0
+                        var renderedCount = 0
                         if (sorted.isEmpty()) filesBox.addView(text(if (searchTerm.isBlank()) "المجلد فارغ" else "لا توجد نتائج للبحث", 14f, gray, false))
-                        for (entry in sorted) {
+                        lateinit var renderBatch: Runnable
+                        renderBatch = Runnable {
+                            if (renderGeneration != remoteFilesRenderGeneration || showingPhoneFiles || currentPath != requestedPath) return@Runnable
+                            val batchEnd = minOf(renderedCount + 40, sorted.size)
+                            for (entry in sorted.subList(renderedCount, batchEnd)) {
                             val name = entry.first
                             val isDir = entry.second
                             val size = entry.third
@@ -4263,7 +4270,10 @@ runOnUiThread {
                             } else {
                                 filesBox.addView(file)
                             }
+                            renderedCount = batchEnd
+                            if (renderedCount < sorted.size) filesBox.postDelayed(renderBatch, 16L)
                         }
+                        renderBatch.run()
                     }
                 setStatus("تم جلب " + sorted.size + " عنصر")
             } catch (e: Exception) { setStatus("فشل جلب القائمة: " + e.message) }
