@@ -198,7 +198,7 @@ class MainActivity : Activity() {
             speedText.text = liveTransferName + "\n" + fmt(liveTransferSent) +
                 (if (liveTransferTotal > 0L) " / " + fmt(liveTransferTotal) else "") +
                 " • " + String.format(Locale.US, "%.2f MB/s", speed / 1048576.0) +
-                "\\nالوقت المتبقي: " + eta
+                "\nالوقت المتبقي: " + eta
             liveSpeedHandler.postDelayed(this, 200L)
         }
     }
