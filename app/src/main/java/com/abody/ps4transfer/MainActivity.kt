@@ -4134,8 +4134,8 @@ runOnUiThread {
                                 filesBox.removeView(moreButtonRef)
                                 renderNextBatch()
                             }
-                            more.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 48).apply { setMargins(0, 8, 0, 12) }
-                            filesBox.addView(more)
+                            moreButtonRef.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 48).apply { setMargins(0, 8, 0, 12) }
+                            filesBox.addView(moreButtonRef)
                         }
                     }
                     renderNextBatch()
