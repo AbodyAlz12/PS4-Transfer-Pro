@@ -1288,6 +1288,24 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave8_20261227", true).apply()
             if (changed) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave9_20261227", false)) {
+            val newApps = listOf(
+                Ps4AppEntry("jellyfinps4", "Jellyfin for PS4", "مشغل أفلام ومسلسلات وموسيقى من خادم Jellyfin الخاص بك، مع البث المباشر والترجمات واستكمال المشاهدة. يحتاج خادم Jellyfin على الشبكة أو الإنترنت. الإصدار الأصلي من المطور.", "مشغلات", "v1.17", 38862848L, "", "https://store.brewology.com/dl/28977/IV0000-JFPS40000_00-JELLYFINPS400000.pkg"),
+                Ps4AppEntry("switchfin", "Switchfin", "عميل Jellyfin بديل يدعم أيضاً مصادر WebDAV وSFTP وFTP وHTTP، والتنزيل للمشاهدة دون اتصال والترجمات. المشروع ما زال في مرحلة مبكرة وقد يحتوي أخطاء؛ يحتاج خادم أو مصادر وسائط.", "مشغلات", "v1.0.1", 59244544L, "", "https://store.brewology.com/dl/30477/IV0001-SFIN00000_00-SFIN000000100100.pkg"),
+                Ps4AppEntry("jtplay", "jtplay Media Player", "مشغل فيديو وصوت وصور من USB والقرص الخارجي وخوادم DLNA مثل Plex وJellyfin، مع راديو وبودكاست وإضافات. مناسب لتشغيل ملفاتك المحلية والشبكية؛ حجم الحزمة كبير.", "مشغلات", "v1.00", 109707264L, "", "https://store.brewology.com/dl/29595/jtplay-v1.00.pkg"),
+                Ps4AppEntry("moonlightmp", "Moonlight MP", "بث ألعاب الكمبيوتر إلى PS4 عبر Sunshine أو NVIDIA GameStream، مع دعم حتى أربعة أيدي DualShock 4 وميزات الاهتزاز والحركة. يحتاج كمبيوتر ألعاب يعمل على الشبكة؛ الإصدار 3.50-pre1 تجريبي وليس مستقراً.", "ألعاب وبث", "v3.50-pre1", 9568256L, "", "https://github.com/natkokrasevac/moonlight-mp-ps4/releases/download/v3.50-pre1/moonlight-mp-ps4_3.50-pre1.pkg"),
+                Ps4AppEntry("hearbridge", "HearBridge Bluetooth Audio", "إرسال صوت الألعاب إلى سماعات Bluetooth عادية عبر دونجل USB متوافق (CSR8510 أو RTL8761BU). اخترنا الحزمة المخصصة حتى Firmware 13.52 لجهازك. يتطلب GoldHEN وPlugin Loader والدونجل المناسب؛ لا يعمل عبر Bluetooth الداخلي وحده.", "صوت", "v1.2.0 • حتى 13.52", 6619136L, "", "https://store.brewology.com/dl/18452/HearBridge-PS4-1.2.0-up-to-13.52.pkg"),
+                Ps4AppEntry("sleepless", "sleepless Game Tracker", "يسجل وقت لعب كل لعبة، ويعرض مكتبة الألعاب والجوائز والتخزين وسجل النشاط، مع تصدير نسخة احتياطية إلى USB. يعمل محلياً ولا يرسل بياناتك للإنترنت. يحتاج GoldHEN؛ افتحه بعد كل إعادة تشغيل لبدء التتبع.", "أدوات", "v1.0", 8388608L, "", "https://store.brewology.com/dl/30038/sleepless-1.00.pkg"),
+                Ps4AppEntry("orbit", "ORBIT Chat", "محادثات نصية وصوتية وأصدقاء ومجموعات ومجتمعات بين PS4 وPS3 دون حساب PSN. الصوت على PS4 ما زال تجريبياً، وإشعارات الخلفية تحتاج إعداد Plugin Loader متوافق.", "تواصل", "v1.5.1", 6619136L, "", "https://store.brewology.com/dl/29267/ORBIT-PS4-1.5.1.pkg"),
+                Ps4AppEntry("tvhp", "tvhp — Tvheadend Client", "مشاهدة البث التلفزيوني المباشر ودليل البرامج والتسجيلات من خادم Tvheadend تملكه على شبكتك. لا يوفر قنوات جاهزة؛ يحتاج إعداد خادم HTSP على الشبكة.", "مشغلات", "v1.11", 104529920L, "", "https://store.brewology.com/dl/29591/tvhp-v1.11.pkg")
+            )
+            var changed = false
+            newApps.forEach { app ->
+                if (result.none { it.id == app.id }) { result.add(app); changed = true }
+            }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave9_20261227", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         return result
     }
 
@@ -1319,7 +1337,15 @@ class MainActivity : Activity() {
                     "playfin" to "LowganDev/PlayfinPS4",
                     "librarian" to "jw-notes/Librarian",
                     "savevault" to "jessyclement2026/SaveVault-PS4",
-                    "ps4ambilight" to "mitchshimy/PS4-Ambilight"
+                    "ps4ambilight" to "mitchshimy/PS4-Ambilight",
+                    "jellyfinps4" to "jw-notes/JellyFin-PS4",
+                    "switchfin" to "dragonflylee/switchfin",
+                    "jtplay" to "ps4-homebrew-dev/jtplay",
+                    "moonlightmp" to "natkokrasevac/moonlight-mp-ps4",
+                    "hearbridge" to "X-F1REBALL-X/HearBridge-PS4",
+                    "sleepless" to "reintse/sleepless",
+                    "orbit" to "C2V4ZA/ORBIT",
+                    "tvhp" to "ps4-homebrew-dev/tvhp"
                 )
                 val current = loadPs4Apps().toMutableList()
                 for ((id, repository) in repos) {
@@ -1419,7 +1445,15 @@ class MainActivity : Activity() {
             "playfin" to "https://store.brewology.com/v2/shots/ps4/412/icon-5ef5cef80c61.png",
             "librarian" to "https://store.brewology.com/v2/shots/ps4/5036/icon-8bf6e2091a12.png",
             "savevault" to "https://store.brewology.com/v2/shots/ps4/5594/icon-2b619e4119f7.png",
-            "ps4ambilight" to "https://store.brewology.com/v2/shots/ps4/451/icon-f343bc0a20d3.png"
+            "ps4ambilight" to "https://store.brewology.com/v2/shots/ps4/451/icon-f343bc0a20d3.png",
+            "jellyfinps4" to "https://store.brewology.com/v2/shots/ps4/410/icon-da766eb66e56.png",
+            "switchfin" to "https://store.brewology.com/v2/shots/ps4/389/icon-476f9d5094eb.png",
+            "jtplay" to "https://store.brewology.com/v2/shots/ps4/427/icon-723d3b54e0e0.png",
+            "moonlightmp" to "https://store.brewology.com/v2/shots/ps4/5145/icon-919692e0ee60.png",
+            "hearbridge" to "https://store.brewology.com/v2/shots/ps4/444/icon-72ca0f39735d.png",
+            "sleepless" to "https://store.brewology.com/v2/shots/ps4/7869/icon-349127dac322.png",
+            "orbit" to "https://store.brewology.com/v2/shots/ps4/7739/icon-5e5bebf7f7f0.png",
+            "tvhp" to "https://store.brewology.com/v2/shots/ps4/428/icon-b7a409c3575f.png"
         )
         val key = urls[appId] ?: return
         ps4AppCoverCache[key]?.let { target.setImageBitmap(it); return }
@@ -1542,6 +1576,14 @@ class MainActivity : Activity() {
                         "librarian" -> "https://store.brewology.com/v2/shots/ps4/5036/icon-8bf6e2091a12.png"
                         "savevault" -> "https://store.brewology.com/v2/shots/ps4/5594/icon-2b619e4119f7.png"
                         "ps4ambilight" -> "https://store.brewology.com/v2/shots/ps4/451/icon-f343bc0a20d3.png"
+                        "jellyfinps4" -> "https://store.brewology.com/v2/shots/ps4/410/icon-da766eb66e56.png"
+                        "switchfin" -> "https://store.brewology.com/v2/shots/ps4/389/icon-476f9d5094eb.png"
+                        "jtplay" -> "https://store.brewology.com/v2/shots/ps4/427/icon-723d3b54e0e0.png"
+                        "moonlightmp" -> "https://store.brewology.com/v2/shots/ps4/5145/icon-919692e0ee60.png"
+                        "hearbridge" -> "https://store.brewology.com/v2/shots/ps4/444/icon-72ca0f39735d.png"
+                        "sleepless" -> "https://store.brewology.com/v2/shots/ps4/7869/icon-349127dac322.png"
+                        "orbit" -> "https://store.brewology.com/v2/shots/ps4/7739/icon-5e5bebf7f7f0.png"
+                        "tvhp" -> "https://store.brewology.com/v2/shots/ps4/428/icon-b7a409c3575f.png"
                         else -> ""
                     }
                     cover.tag = coverUrl
