@@ -584,6 +584,7 @@ class MainActivity : Activity() {
             "تم إيقاف النقل مؤقتاً من الإشعار." to "Transfer paused from notification.",
             "تم استئناف النقل من الإشعار." to "Transfer resumed from notification.",
             "تم إلغاء الملف وإزالته من قائمة النقل فقط." to "File cancelled and removed from the transfer queue only.",
+            "تم إلغاء النقل من الإشعار." to "Transfer cancelled from notification.",
             "تم إيقاف النقل مؤقتاً من الإشعار." to "Transfer paused from notification.",
             "تم استئناف النقل من الإشعار." to "Transfer resumed from notification.",
             "تم إيقاف التثبيت المباشر مؤقتاً." to "Direct installation paused.",
@@ -1047,6 +1048,9 @@ class MainActivity : Activity() {
 
     private fun startDirectInstall(uri: Uri, name: String, size: Long) {
         saveAll()
+        TransferRuntime.cancelRequested = false
+        TransferRuntime.paused = false
+        queuePaused = false
         val host = try { ps4Ip() } catch (e: Exception) { setStatus(e.message ?: "عنوان PS4 غير صالح"); return }
         val localHost = try { localIpv4() } catch (e: Exception) { setStatus(e.message ?: "تعذر تحديد عنوان الهاتف على الشبكة"); return }
         try {
@@ -1614,7 +1618,7 @@ class MainActivity : Activity() {
         }
         Thread {
             try {
-                while (true) {
+                while (!TransferRuntime.cancelRequested) {
                     val task = synchronized(queueLock) {
                         transferQueue.firstOrNull { it.state == "queued" }
                     } ?: break
@@ -1769,7 +1773,7 @@ class MainActivity : Activity() {
                     if (!success && task.state == "failed") setStatus("فشل نقل " + task.name + ": " + lastError)
                 }
                 val failed = synchronized(queueLock) { transferQueue.count { it.state == "failed" } }
-                setStatus(if (failed == 0) "اكتمل نقل الملفات الموجودة في القائمة." else "انتهى النقل مع " + failed + " ملفات فاشلة.")
+                setStatus(if (TransferRuntime.cancelRequested) "تم إلغاء النقل من الإشعار." else if (failed == 0) "اكتمل نقل الملفات الموجودة في القائمة." else "انتهى النقل مع " + failed + " ملفات فاشلة.")
             } catch (e: Exception) {
                 setStatus("توقف مركز النقل: " + explainFtpError(e.message ?: "خطأ غير معروف"))
             } finally {
@@ -2064,8 +2068,6 @@ class MainActivity : Activity() {
     }
     override fun onDestroy() {
         try { unregisterReceiver(transferCommandReceiver) } catch (_: Exception) {}
-        try { directInstallServer?.close() } catch (_: Exception) {}
-        directInstallServer = null
         super.onDestroy()
     }
 
