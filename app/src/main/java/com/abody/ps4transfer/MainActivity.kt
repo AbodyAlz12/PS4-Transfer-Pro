@@ -20,6 +20,7 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.UUID
 import android.provider.OpenableColumns
+import android.provider.DocumentsContract
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -82,6 +83,15 @@ class MainActivity : Activity() {
     private var fileGridMode = true
     private var pasteButton: Button? = null
     private var fileViewModeButton: Button? = null
+    private var urlDownloadControls: LinearLayout? = null
+    private var urlPauseButton: Button? = null
+    private var urlDownloadConnection: HttpURLConnection? = null
+    @Volatile private var urlDownloadPaused = false
+    @Volatile private var urlDownloadCancelled = false
+    @Volatile private var urlDownloadRunning = false
+    @Volatile private var pendingUrlDownload = ""
+    @Volatile private var pendingUrlDownloadName = "download.bin"
+    private val urlDownloadLock = java.lang.Object()
     private var lastCancelledSummary: String? = null
     private val remoteCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private data class TransferTask(
@@ -270,7 +280,15 @@ class MainActivity : Activity() {
         val queueActions = row()
         queueActions.addView(smallBtn("إيقاف مؤقت") { pauseQueue() }.also { pauseButton = it })
         queueActions.addView(smallBtn("إدارة القائمة") { showQueueTools() })
+        queueActions.addView(smallBtn("🔗 رابط") { showUrlDownloadDialog() })
         queueCard.addView(queueActions)
+        urlDownloadControls = row().apply {
+            visibility = View.GONE
+            urlPauseButton = smallBtn("إيقاف مؤقت") { toggleUrlDownloadPause() }
+            addView(urlPauseButton)
+            addView(smallBtn("إلغاء التنزيل") { cancelUrlDownload() })
+        }
+        queueCard.addView(urlDownloadControls)
         queueBox = LinearLayout(this)
         queueBox.orientation = LinearLayout.VERTICAL
         queueCard.addView(queueBox)
@@ -1157,11 +1175,17 @@ class MainActivity : Activity() {
                 try {
                     ftp { f ->
                         val remotePath = currentPath.trimEnd('/') + "/" + remoteName
+                        val sizeReply = f.send("SIZE " + remotePath)
+                        val total = if (sizeReply.startsWith("213")) sizeReply.substringAfter("213").trim().toLongOrNull() ?: -1L else -1L
                         val ds = f.data()
                         val response = f.send("RETR " + remotePath)
                         if (!response.startsWith("1")) { ds.close(); throw Exception("تعذر بدء التنزيل: " + response) }
                         val output = contentResolver.openOutputStream(targetUri) ?: throw Exception("تعذر إنشاء الملف على الهاتف")
                         var received = 0L
+                        var lastSampleTime = System.currentTimeMillis()
+                        var lastSampleBytes = 0L
+                        var speedBytes = 0.0
+                        var lastUi = 0L
                         ds.getInputStream().use { input ->
                             output.use { out ->
                                 val buffer = ByteArray(262144)
@@ -1170,7 +1194,24 @@ class MainActivity : Activity() {
                                     if (count < 0) break
                                     out.write(buffer, 0, count)
                                     received += count
-                                    if (received % (4L * 1024 * 1024) < count) setStatus("جارٍ تنزيل " + remoteName + " • " + fmt(received))
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastSampleTime >= 600L) {
+                                        val measured = (received - lastSampleBytes) / ((now - lastSampleTime) / 1000.0)
+                                        speedBytes = if (speedBytes == 0.0) measured else speedBytes * 0.65 + measured * 0.35
+                                        lastSampleTime = now
+                                        lastSampleBytes = received
+                                    }
+                                    if (now - lastUi >= 500L) {
+                                        lastUi = now
+                                        val eta = if (total > received && speedBytes > 1.0) formatEta(kotlin.math.ceil((total - received) / speedBytes).toLong()) else if (total > 0L && received >= total) "0 ثانية" else "جارٍ حساب الوقت..."
+                                        runOnUiThread {
+                                            progress.max = 1000
+                                            progress.progress = if (total > 0L) ((received.toDouble() / total) * 1000.0).toInt().coerceIn(0, 1000) else 0
+                                            speedText.text = "تنزيل: " + remoteName + "\n" + fmt(received) + (if (total > 0L) " / " + fmt(total) else "") +
+                                                " • " + String.format(Locale.US, "%.2f MB/s", speedBytes / 1048576.0) +
+                                                "\nالوقت المتبقي: " + eta
+                                        }
+                                    }
                                 }
                                 out.flush()
                             }
@@ -1183,7 +1224,200 @@ class MainActivity : Activity() {
                     }
                 } catch (e: Exception) { setStatus("فشل التنزيل: " + e.message) }
             }.start()
+        } else if (requestCode == 103 && resultCode == RESULT_OK && data?.data != null) {
+            val targetUri = data.data!!
+            try { contentResolver.takePersistableUriPermission(targetUri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            startUrlDownload(pendingUrlDownload, targetUri, pendingUrlDownloadName)
         }
+    }
+
+    private fun showUrlDownloadDialog() {
+        val urlInput = EditText(this).apply {
+            hint = "https://example.com/file.pkg"
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("تنزيل ملف من رابط")
+            .setMessage("أدخل رابط تنزيل مباشر يبدأ بـ http أو https.")
+            .setView(urlInput)
+            .setPositiveButton("التالي") { _, _ ->
+                val value = urlInput.text.toString().trim()
+                val parsed = try { URL(value) } catch (_: Exception) { null }
+                if (parsed == null || (parsed.protocol != "http" && parsed.protocol != "https")) {
+                    setStatus("الرابط غير صالح. استخدم رابط HTTP أو HTTPS مباشر.")
+                    return@setPositiveButton
+                }
+                pendingUrlDownload = value
+                pendingUrlDownloadName = try {
+                    java.net.URLDecoder.decode(parsed.path.substringAfterLast('/').ifBlank { "download.bin" }, "UTF-8")
+                } catch (_: Exception) { "download.bin" }
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_TITLE, pendingUrlDownloadName)
+                }
+                startActivityForResult(intent, 103)
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun startUrlDownload(url: String, targetUri: Uri, name: String) {
+        if (urlDownloadRunning) {
+            setStatus("يوجد تنزيل من رابط قيد التنفيذ بالفعل.")
+            return
+        }
+        urlDownloadPaused = false
+        urlDownloadCancelled = false
+        urlDownloadRunning = true
+        urlDownloadControls?.visibility = View.VISIBLE
+        urlPauseButton?.text = tr("إيقاف مؤقت")
+        setStatus("بدأ تنزيل الرابط: " + name)
+        Thread {
+            var offset = 0L
+            var total = -1L
+            var completed = false
+            var failure: String? = null
+            var speedBytes = 0.0
+            var lastSampleTime = System.currentTimeMillis()
+            var lastSampleBytes = 0L
+            var lastUi = 0L
+            try {
+                while (!completed && !urlDownloadCancelled) {
+                    synchronized(urlDownloadLock) {
+                        while (urlDownloadPaused && !urlDownloadCancelled) urlDownloadLock.wait()
+                    }
+                    if (urlDownloadCancelled) break
+                    val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 15000
+                        readTimeout = 30000
+                        useCaches = false
+                        setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
+                        if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
+                    }
+                    urlDownloadConnection = connection
+                    try {
+                        connection.connect()
+                        val response = connection.responseCode
+                        if (response !in 200..299) throw Exception("HTTP $response")
+                        if (offset > 0L && response != HttpURLConnection.HTTP_PARTIAL) {
+                            offset = 0L
+                            total = -1L
+                            setStatus("الخادم لا يدعم الاستئناف الجزئي؛ سيُعاد التنزيل من البداية.")
+                        }
+                        val contentLength = connection.getHeaderFieldLong("Content-Length", -1L)
+                        val rangeHeader = connection.getHeaderField("Content-Range")
+                        val rangeTotal = rangeHeader?.substringAfterLast('/')?.toLongOrNull() ?: -1L
+                        total = when {
+                            rangeTotal > 0L -> rangeTotal
+                            contentLength > 0L -> offset + contentLength
+                            else -> -1L
+                        }
+                        val outputMode = if (offset > 0L && response == HttpURLConnection.HTTP_PARTIAL) "wa" else "wt"
+                        val output = contentResolver.openOutputStream(targetUri, outputMode)
+                            ?: throw Exception("تعذر فتح الملف الذي اخترته للكتابة.")
+                        val input = connection.inputStream
+                        var pausedDuringRead = false
+                        input.use { source ->
+                            output.use { destination ->
+                                val buffer = ByteArray(128 * 1024)
+                                while (!urlDownloadCancelled) {
+                                    if (urlDownloadPaused) {
+                                        pausedDuringRead = true
+                                        break
+                                    }
+                                    val count = source.read(buffer)
+                                    if (count < 0) {
+                                        completed = true
+                                        break
+                                    }
+                                    if (count == 0) continue
+                                    destination.write(buffer, 0, count)
+                                    offset += count
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastSampleTime >= 600L) {
+                                        val measured = (offset - lastSampleBytes) / ((now - lastSampleTime) / 1000.0)
+                                        speedBytes = if (speedBytes == 0.0) measured else speedBytes * 0.65 + measured * 0.35
+                                        lastSampleTime = now
+                                        lastSampleBytes = offset
+                                    }
+                                    if (now - lastUi >= 400L) {
+                                        lastUi = now
+                                        val eta = if (total > offset && speedBytes > 1.0) formatEta(kotlin.math.ceil((total - offset) / speedBytes).toLong()) else if (total > 0L && offset >= total) "0 ثانية" else "جارٍ حساب الوقت..."
+                                        runOnUiThread {
+                                            progress.max = 1000
+                                            progress.progress = if (total > 0L) ((offset.toDouble() / total) * 1000.0).toInt().coerceIn(0, 1000) else 0
+                                            speedText.text = name + "\n" + fmt(offset) + (if (total > 0L) " / " + fmt(total) else "") +
+                                                " • " + String.format(Locale.US, "%.2f MB/s", speedBytes / 1048576.0) +
+                                                "\nالوقت المتبقي: " + eta
+                                        }
+                                    }
+                                }
+                                destination.flush()
+                            }
+                        }
+                        if (!urlDownloadPaused && !urlDownloadCancelled && !pausedDuringRead) completed = true
+                    } catch (e: Exception) {
+                        if (!urlDownloadPaused && !urlDownloadCancelled) throw e
+                    } finally {
+                        try { connection.disconnect() } catch (_: Exception) {}
+                        if (urlDownloadConnection === connection) urlDownloadConnection = null
+                    }
+                    if (urlDownloadPaused && !urlDownloadCancelled) {
+                        setStatus("التنزيل متوقف مؤقتاً عند " + fmt(offset) + ". اضغط استئناف للمتابعة.")
+                    }
+                }
+                if (urlDownloadCancelled) {
+                    try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) {
+                        try { DocumentsContract.deleteDocument(contentResolver, targetUri) } catch (_: Exception) {}
+                    }
+                    setStatus("تم إلغاء تنزيل الرابط وحذف الملف الجزئي إن سمح مزود الملفات بذلك.")
+                } else if (completed) {
+                    recordTransfer("تنزيل من رابط", name)
+                    setStatus("اكتمل تنزيل " + name + " بنجاح • " + fmt(offset))
+                }
+            } catch (e: Exception) {
+                failure = e.message ?: "خطأ غير معروف"
+                setStatus("فشل تنزيل الرابط: " + failure)
+            } finally {
+                urlDownloadConnection = null
+                urlDownloadRunning = false
+                urlDownloadPaused = false
+                runOnUiThread {
+                    urlDownloadControls?.visibility = View.GONE
+                    urlPauseButton?.text = tr("إيقاف مؤقت")
+                    if (completed) {
+                        progress.progress = 1000
+                        speedText.text = name + " • اكتمل التنزيل"
+                    }
+                }
+                synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
+            }
+        }.start()
+    }
+
+    private fun toggleUrlDownloadPause() {
+        if (!urlDownloadRunning) return
+        urlDownloadPaused = !urlDownloadPaused
+        if (urlDownloadPaused) {
+            urlDownloadConnection?.disconnect()
+            urlPauseButton?.text = tr("استئناف النقل")
+            setStatus("تم إيقاف تنزيل الرابط مؤقتاً.")
+        } else {
+            urlPauseButton?.text = tr("إيقاف مؤقت")
+            synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
+            setStatus("جارٍ استئناف تنزيل الرابط...")
+        }
+    }
+
+    private fun cancelUrlDownload() {
+        if (!urlDownloadRunning) return
+        urlDownloadCancelled = true
+        urlDownloadPaused = false
+        urlDownloadConnection?.disconnect()
+        synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
+        setStatus("جارٍ إلغاء تنزيل الرابط...")
     }
 
     private fun startDirectInstall(uri: Uri, name: String, size: Long) {
