@@ -1577,6 +1577,28 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave16_20261228", true).apply()
             if (changed) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave17_20261228", false)) {
+            // New PS4 homebrew releases checked against their official GitHub release assets.
+            // Large/experimental ports are clearly labelled; all game data remains user-supplied.
+            val newApps = listOf(
+                Ps4AppEntry("ps4packagelink", "PS4 Package Link", "مكتبة PKG محلية على الشبكة مع إدارة الحزم وتثبيتها عبر خدمة تنزيلات PS4. يتطلب اتصالاً محلياً ومكتبة ملفات PKG تملكها. يتوفر إصدار إنجليزي.", "أدوات", "v0.6.4", 6619136L, "", "https://github.com/Ninedark9/PS4PackageLink/releases/download/v0.6.4/ps4packagelink_en.pkg"),
+                Ps4AppEntry("picoplay", "PicoPlay — PICO-8 Fantasy Console", "مشغل PICO-8 أصلي على PS4 مع تحكم DualShock 4 ومكتبة كارتريدج. بعض الكارتريدجات مرفقة بالمشروع؛ أضف المحتوى الذي تملكه أو يتيحه المطور قانونياً.", "ألعاب وبث", "v1.01", 6619136L, "", "https://github.com/birth1mark/picoplay-ps4/releases/download/v1.01/picoplay-ps4.pkg"),
+                Ps4AppEntry("orbiswin", "OrbisWin — Windows Compatibility", "بيئة Wine تجريبية لتشغيل بعض برامج Windows على PS4. الإصدار v0.0.9 تجريبي وكبير الحجم؛ التوافق والأداء غير مضمونين، ولم يتم اختباره على جهازك أو Firmware 13.52.", "أخرى", "v0.0.9 تجريبي", 532414464L, "", "https://github.com/plastikman/orbis-win/releases/download/v0.0.9/IV0000-GLDS10043_00-GLDS100430000000.pkg"),
+                Ps4AppEntry("sohps4", "Ship of Harkinian — Zelda Ocarina of Time", "منفذ أصلي للعبة Ocarina of Time. يتطلب ملفات اللعبة الأصلية oot.o2r ووحدات Piglet الإضافية وفق دليل المطور؛ لا تتضمن الحزمة ROM. اختُبر على PS4 Pro بإصدارات Firmware مختلفة عن 13.52، لذلك التوافق غير مؤكد.", "ألعاب وبث", "v0.2.0", 46596096L, "", "https://github.com/alechurri/shipofharkinian-ps4/releases/download/v0.2.0/IV0000-SOHP00001_00-SHIPOFHARKINIAN0.pkg"),
+                Ps4AppEntry("2ship2harkinian", "2Ship 2 Harkinian — Majora's Mask", "منفذ أصلي لمحرك Majora's Mask على PS4. يتطلب ملفات اللعبة الأصلية وملفات البيانات التي يحددها المطور؛ لا تتضمن الحزمة ROM أو ملفات Nintendo.", "ألعاب وبث", "v0.1.0 تجريبي", 35717120L, "", "https://github.com/alechurri/2ship2harkinian-ps4/releases/download/v0.1.0/IV0000-TSHP00001_00-TWOSHIPHARKINIAN.pkg"),
+                Ps4AppEntry("sohvulkan", "Ship of Harkinian Vulkan", "نسخة Vulkan من منفذ Zelda Ocarina of Time على PS4. تتطلب ملف oot.o2r الذي تنشئه من نسخة اللعبة التي تملكها على الكمبيوتر؛ لا تتضمن بيانات اللعبة. الإصدار حديث والتوافق يختلف حسب الجهاز.", "ألعاب وبث", "v01.05", 83558400L, "", "https://github.com/gatnooro/Ship-of-harkinian-Vulkan-ps4/releases/download/v01.05/SoH-Vulkan-PS4-01.06.pkg"),
+                Ps4AppEntry("ps4mountpanel", "PS4Mount Panel", "لوحة إدارة PS4Mount لعرض مكتبة ملفات PKG وأغلفتها وإرسال الحزم عبر الشبكة وإدارة التخزين. يتطلب تحميل payload PS4Mount بشكل منفصل وتشغيل GoldHEN؛ المطور يذكر اختبار PS4 Firmware 13.52.", "أدوات", "v0.7.4-fix", 6619136L, "", "https://github.com/Vld439/PS4Mount-PS4/releases/download/v0.7.4-fix/ps4mount-panel.pkg"),
+                Ps4AppEntry("ps4mountpayload", "PS4Mount Payload — مصدر", "ملف Payload بصيغة BIN لتشغيل PS4Mount، وليس PKG للتثبيت من هذه القائمة. افتح صفحة الإصدارات لتنزيل payload واتباع تعليمات المطور. المشروع يذكر اختبار Firmware 13.52 مع GoldHEN.", "أدوات", "v0.7.4-fix", 0L, "", "https://github.com/Vld439/PS4Mount-PS4/releases"),
+                Ps4AppEntry("orbisdesk", "OrbisDesk — Windows Compatibility", "بيئة توافق Windows مبنية على Wine وWoW64 لتشغيل بعض برامج Windows على PS4. الحزمة كبيرة جداً (نحو 1.64GB) وتجريبية؛ تحقق من المساحة والتوافق قبل التنزيل، ولم تختبر على جهازك.", "أخرى", "04.79", 1643905024L, "", "https://github.com/jl-casella/OrbisDesk/releases/download/orbisdesk-04.79-ded2036d77b3/OrbisDesk.pkg"),
+                Ps4AppEntry("wineps4", "WinePS4 — Wine 11", "طبقة توافق Wine 11 لتشغيل بعض برامج Windows على PS4. الحزمة كبيرة جداً (نحو 2.07GB) وقد تتطلب ملفات إضافية وإعداداً يدوياً؛ لا يوجد ضمان لتشغيل كل البرامج أو توافق Firmware 13.52.", "أخرى", "v01.64", 2067202048L, "", "https://github.com/iHaiDeeZ/WinePS4/releases/download/v01.64/WinePS4-v01.64.pkg")
+            )
+            var changed = false
+            newApps.forEach { app ->
+                if (result.none { it.id == app.id }) { result.add(app); changed = true }
+            }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave17_20261228", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         // One-time migration: discard catalogue sizes that were embedded as estimates.
         // Resolve each downloadable PKG size from the actual HTTP resource instead.
         if (!catalogPrefs.getBoolean("ps4_catalog_verified_sizes_v1", false)) {
@@ -1648,6 +1670,15 @@ class MainActivity : Activity() {
                     "ioquake3" to "Mayo1970/ioQuake3-PS4",
                     "gmca" to "thcolin/gamepad-media-center-aggregator",
                     "fpkginative" to "Unrealisedd/FPKGi-OpenOrbis",
+                    "ps4packagelink" to "Ninedark9/PS4PackageLink",
+                    "picoplay" to "birth1mark/picoplay-ps4",
+                    "orbiswin" to "plastikman/orbis-win",
+                    "sohps4" to "alechurri/shipofharkinian-ps4",
+                    "2ship2harkinian" to "alechurri/2ship2harkinian-ps4",
+                    "sohvulkan" to "gatnooro/Ship-of-harkinian-Vulkan-ps4",
+                    "ps4mountpanel" to "Vld439/PS4Mount-PS4",
+                    "orbisdesk" to "jl-casella/OrbisDesk",
+                    "wineps4" to "iHaiDeeZ/WinePS4",
                     "vcfg" to "vcfg-labs/vcfg"
                 )
                 val current = loadPs4Apps().toMutableList()
@@ -4824,10 +4855,10 @@ runOnUiThread {
                                     val input = BufferedInputStream(
                                         contentResolver.openInputStream(task.uri)
                                             ?: throw Exception("تعذر قراءة الملف من الهاتف"),
-                                        1024 * 1024
+                                        4 * 1024 * 1024
                                     )
                                     val out = ds.getOutputStream()
-                                    val buffer = ByteArray(512 * 1024)
+                                    val buffer = ByteArray(4 * 1024 * 1024)
                                     var sent = 0L
                                     val startTime = android.os.SystemClock.elapsedRealtime()
                                     var lastUiUpdate = 0L
