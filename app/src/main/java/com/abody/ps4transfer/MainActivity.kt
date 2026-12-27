@@ -1357,6 +1357,18 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave10_20261227", true).apply()
             if (changed) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave11_20261227", false)) {
+            val newApps = listOf(
+                Ps4AppEntry("ps4sx2", "PS4SX2 — محاكي PS2", "محاكي تجريبي لألعاب PS2 مبني على PCSX2 مع Vulkan ومكتبة أغلفة ودعم دقات حتى 4x. يحتاج BIOS وملفات ألعاب تملكها أنت؛ لا يتضمنها. قد تحدث بطء أو تشوهات صوت أو شاشات سوداء وانهيارات، و3x/4x مخصصان للتجربة على PS4 Pro.", "مشغلات", "v02.00 تجريبي", 57252250L, "", "https://store.brewology.com/dl/30617/PS4SX2-02.00_brewology_com.pkg"),
+                Ps4AppEntry("rpcs3ps4", "RPCS3 Port for PS4 — محاكي PS3", "منفذ تجريبي غير رسمي لمحاكي PS3 على PS4. يتطلب ملف نظام PS3 الرسمي PS3UPDAT.PUP وألعابك وملفات الترخيص الخاصة بك؛ لا يتضمنها. الأداء والتوافق محدودان جداً وقد يحتاج أول تشغيل وقتاً طويلاً ومساحة إضافية.", "مشغلات", "v0.40 تجريبي", 138936320L, "", "https://store.brewology.com/dl/16635/RPCS3.PORT.FOR.PS4.v0.40.by.Roberix.Studio.pkg"),
+                Ps4AppEntry("mundocraft", "MundoCraft — لعبة Luanti", "عميل لعبة Luanti للاتصال بخوادم LAN أو الإنترنت واللعب بالعوالم التي يستضيفها الخادم. ليست Minecraft ولا تتصل بخوادم Java أو Bedrock؛ تتطلب خادماً متوافقاً وحساباً داخل الخادم. إصدار Beta.", "أخرى", "v0.3.20-beta1", 106430464L, "", "https://store.brewology.com/dl/6132/MundoCraft-PS4-v0.3.20-beta1.pkg"),
+                Ps4AppEntry("vcfg", "VCFG — توليد إطارات GoldHEN", "إضافة تجريبية لتوليد الإطارات عبر GPU مع تطبيق لاختيار الألعاب والإعدادات. تتطلب تفعيل Plugin Loader في GoldHEN. التوافق يختلف حسب اللعبة؛ قد تسبب تأخير إدخال أو استهلاك ذاكرة أو انهياراً، وليست زيادة FPS مضمونة لكل الألعاب.", "أدوات", "v2.37", 19818086L, "", "https://store.brewology.com/dl/30787/VCFG_v2.37.pkg")
+            )
+            var changed = false
+            newApps.forEach { app -> if (result.none { it.id == app.id }) { result.add(app.copy(updatedAt = System.currentTimeMillis())); changed = true } }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave11_20261227", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         return result
     }
 
@@ -1400,7 +1412,11 @@ class MainActivity : Activity() {
                     "rommps" to "s0liton/romm-sync-ps4",
                     "orbisrpc" to "SirHumza/orbisRPC",
                     "chordwave" to "viktor23423512/Chordwave",
-                    "emusuni" to "arturofuentes1988/EmuSuNi"
+                    "emusuni" to "arturofuentes1988/EmuSuNi",
+                    "ps4sx2" to "Phoenixx1202/PS4SX2",
+                    "rpcs3ps4" to "RoberixStudio/RPCS3-PS4",
+                    "mundocraft" to "giruai/MundoCraft-PS4",
+                    "vcfg" to "Melnikoff07/VCFG"
                 )
                 val current = loadPs4Apps().toMutableList()
                 for ((id, repository) in repos) {
@@ -1514,7 +1530,10 @@ class MainActivity : Activity() {
             "tvhp" to "https://store.brewology.com/v2/shots/ps4/428/icon-b7a409c3575f.png",
             "orbisrpc" to "https://store.brewology.com/v2/shots/ps4/438/icon-9175c8bdf869.png",
             "chordwave" to "https://store.brewology.com/v2/shots/ps4/5130/icon-b394c9011f87.png",
-            "emusuni" to "https://store.brewology.com/v2/shots/ps4/375/icon-60b085347b66.png"
+            "emusuni" to "https://store.brewology.com/v2/shots/ps4/375/icon-60b085347b66.png",
+            "ps4sx2" to "https://store.brewology.com/v2/shots/ps4/5129/icon-3f31610e7a5e.png",
+            "rpcs3ps4" to "https://store.brewology.com/v2/shots/ps4/5172/icon-e06573ed6b54.png",
+            "mundocraft" to "https://store.brewology.com/v2/shots/ps4/395/icon-4f84ca212958.png"
         )
         val key = urls[appId] ?: return
         ps4AppCoverCache[key]?.let { target.imageTintList = null; target.setImageBitmap(it); return }
@@ -1627,6 +1646,10 @@ class MainActivity : Activity() {
                         "orbisrpc" -> intArrayOf(Color.parseColor("#D7B928"), Color.parseColor("#51410B"))
                         "chordwave" -> intArrayOf(Color.parseColor("#6A5840"), Color.parseColor("#2B241B"))
                         "emusuni" -> intArrayOf(Color.parseColor("#273C9A"), Color.parseColor("#111C49"))
+                        "ps4sx2" -> intArrayOf(Color.parseColor("#512C93"), Color.parseColor("#160B31"))
+                        "rpcs3ps4" -> intArrayOf(Color.parseColor("#303030"), Color.parseColor("#090909"))
+                        "mundocraft" -> intArrayOf(Color.parseColor("#287A55"), Color.parseColor("#102D25"))
+                        "vcfg" -> intArrayOf(Color.parseColor("#8A5D25"), Color.parseColor("#2F1F0D"))
                         else -> intArrayOf(blue, cardColor)
                     }
                     val cover = ImageView(this@MainActivity).apply {
@@ -1679,6 +1702,10 @@ class MainActivity : Activity() {
                         "orbisrpc" -> "https://store.brewology.com/v2/shots/ps4/438/icon-9175c8bdf869.png"
                         "chordwave" -> "https://store.brewology.com/v2/shots/ps4/5130/icon-b394c9011f87.png"
                         "emusuni" -> "https://store.brewology.com/v2/shots/ps4/375/icon-60b085347b66.png"
+                        "ps4sx2" -> "https://store.brewology.com/v2/shots/ps4/5129/icon-3f31610e7a5e.png"
+                        "rpcs3ps4" -> "https://store.brewology.com/v2/shots/ps4/5172/icon-e06573ed6b54.png"
+                        "mundocraft" -> "https://store.brewology.com/v2/shots/ps4/395/icon-4f84ca212958.png"
+                        "vcfg" -> ""
                         else -> ""
                     }
                     cover.tag = coverUrl
