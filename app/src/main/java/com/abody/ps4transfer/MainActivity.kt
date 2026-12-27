@@ -67,6 +67,9 @@ class MainActivity : Activity() {
 
     private lateinit var pages: MutableList<LinearLayout>
     private lateinit var navBtns: MutableList<TextView>
+    private var navContainer: FrameLayout? = null
+    private var navIndicator: View? = null
+    private var selectedPageIndex: Int = 0
     private lateinit var ipInput: EditText
     private lateinit var portInput: EditText
     private lateinit var destInput: EditText
@@ -663,29 +666,45 @@ class MainActivity : Activity() {
         refreshPs4AppCatalog()
 
         // ===== شريط القوائم تحت =====
-        val nav = LinearLayout(this)
-        nav.orientation = LinearLayout.HORIZONTAL
-        nav.setBackgroundColor(Color.parseColor("#0F1A2E"))
-        nav.setPadding(6, 5, 6, 5)
+        navContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#0F1A2E"))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 82)
+        }
+        val indicator = View(this).apply {
+            background = rounded(blue, 13f)
+            alpha = 0.95f
+            elevation = 1f
+        }
+        navIndicator = indicator
+        navContainer!!.addView(indicator, FrameLayout.LayoutParams(1, FrameLayout.LayoutParams.MATCH_PARENT))
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.TRANSPARENT)
+            setPadding(4, 4, 4, 4)
+        }
         navBtns = mutableListOf()
-        val labels = listOf("🏠\nالرئيسية", "🔌\nالاتصال", "📁\nالملفات", "⚙\nالإعدادات", "🎮\nتطبيقات PS4")
+        val labels = listOf("🏠\nالرئيسية", "🔌\nاتصال", "📁\nملفات", "⚙\nإعدادات", "🎮\nPS4")
         for (i in labels.indices) {
-            val b = text(labels[i], 11.2f, gray, true)
+            val b = text(labels[i], 11.5f, gray, true)
             b.gravity = Gravity.CENTER
             b.includeFontPadding = true
             b.maxLines = 2
             b.minLines = 2
-            b.layoutParams = LinearLayout.LayoutParams(0, 70, 1f).apply {
+            b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
                 setMargins(2, 2, 2, 2)
             }
-            b.setPadding(1, 5, 1, 5)
+            b.setPadding(1, 4, 1, 4)
             b.background = rounded(Color.TRANSPARENT, 13f)
             val index = i
             b.setOnClickListener { showPage(index) }
             navBtns.add(b)
             nav.addView(b)
         }
-        root.addView(nav)
+        navContainer!!.addView(nav, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        navContainer!!.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            moveNavIndicator(selectedPageIndex, false)
+        }
+        root.addView(navContainer)
 
         window.statusBarColor = bg
         window.navigationBarColor = Color.parseColor("#0F1A2E")
@@ -698,7 +717,7 @@ class MainActivity : Activity() {
         } catch (_: Exception) {}
         root.setOnApplyWindowInsetsListener { view, insets ->
             view.setPadding(0, insets.systemWindowInsetTop, 0, 0)
-            nav.setPadding(6, 5, 6, 5 + insets.systemWindowInsetBottom)
+            navContainer?.setPadding(0, 0, 0, insets.systemWindowInsetBottom)
             insets
         }
         root.requestApplyInsets()
@@ -1873,16 +1892,36 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun moveNavIndicator(index: Int, animated: Boolean) {
+        val container = navContainer ?: return
+        val indicator = navIndicator ?: return
+        if (!::navBtns.isInitialized || index !in navBtns.indices) return
+        val button = navBtns[index]
+        if (container.width <= 0 || button.width <= 0) {
+            container.post { moveNavIndicator(index, animated) }
+            return
+        }
+        val targetWidth = (button.width + 6).coerceAtLeast(1)
+        val params = indicator.layoutParams as FrameLayout.LayoutParams
+        if (params.width != targetWidth) {
+            params.width = targetWidth
+            indicator.layoutParams = params
+        }
+        val targetX = button.left - 3f
+        if (animated) indicator.animate().translationX(targetX).setDuration(260L).start()
+        else indicator.translationX = targetX
+    }
+
     private fun showPage(index: Int) {
+        selectedPageIndex = index
         for (i in pages.indices) {
             val scroll = pages[i].parent as View
             scroll.visibility = if (i == index) View.VISIBLE else View.GONE
             navBtns[i].setTextColor(if (i == index) Color.WHITE else gray)
-            navBtns[i].background = rounded(if (i == index) blue else Color.TRANSPARENT, 13f)
-            navBtns[i].elevation = if (i == index) 5f else 0f
-            navBtns[i].animate().scaleX(if (i == index) 1f else 0.97f)
-                .scaleY(if (i == index) 1f else 0.97f).setDuration(160L).start()
+            navBtns[i].background = rounded(Color.TRANSPARENT, 13f)
+            navBtns[i].elevation = 0f
         }
+        moveNavIndicator(index, true)
         filesBackButton.visibility = if (index == 2) View.VISIBLE else View.GONE
         if (index == 2) {
             updateFileSourceTabs()
