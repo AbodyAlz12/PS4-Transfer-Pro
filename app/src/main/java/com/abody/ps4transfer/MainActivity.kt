@@ -2537,6 +2537,20 @@ class MainActivity : Activity() {
                 }
                 if (copied <= 0L) throw Exception("تم استلام ملف فارغ.")
                 if (total > 0L && copied != total) throw Exception("التنزيل غير مكتمل: تم استلام " + fmt(copied) + " من " + fmt(total))
+                // Validate locally saved catalog packages too; URL downloads already validate their PKG header.
+                val pkgMagic = ByteArray(4)
+                val headerBytesRead = contentResolver.openInputStream(target!!)?.use { input ->
+                    var read = 0
+                    while (read < pkgMagic.size) {
+                        val count = input.read(pkgMagic, read, pkgMagic.size - read)
+                        if (count < 0) break
+                        read += count
+                    }
+                    read
+                } ?: 0
+                if (headerBytesRead != 4 || pkgMagic[0] != 0x7f.toByte() || pkgMagic[1] != 0x43.toByte() ||
+                    pkgMagic[2] != 0x4e.toByte() || pkgMagic[3] != 0x54.toByte())
+                    throw Exception("الملف المحفوظ ليس حزمة PS4 PKG صحيحة؛ حُذف الملف غير الصالح.")
                 contentResolver.update(target!!, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
                 updateTransferNotification(safeName, 100, "Download complete")
                 postDownloadCompleteNotification(entry.name)
