@@ -107,7 +107,7 @@ class MainActivity : Activity() {
     private val periodicDiscovery = object : Runnable {
         override fun run() {
             if (isFinishing) return
-            if (::ipInput.isInitialized && !discoveryRunning && !queueRunning && !urlDownloadRunning && directInstallServer == null && phoneCopyDataSocket == null) discover()
+            if (::ipInput.isInitialized && !discoveryRunning && !queueRunning && !urlDownloadRunning && !phoneCopyRunning && directInstallServer == null && phoneCopyDataSocket == null) discover()
             discoveryHandler.postDelayed(this, 45000L)
         }
     }
@@ -2310,7 +2310,7 @@ class MainActivity : Activity() {
             setStatus("لا يوجد ملف PKG أو رابط تنزيل صالح لهذا التطبيق.")
             return
         }
-        if (queueRunning || urlDownloadRunning || directInstallServer != null) {
+        if (queueRunning || urlDownloadRunning || phoneCopyRunning || directInstallServer != null) {
             setStatus("أنه عملية النقل أو التثبيت الحالية أولاً ثم حاول تثبيت التطبيق.")
             return
         }
@@ -2434,7 +2434,7 @@ class MainActivity : Activity() {
     }
 
     private fun downloadPs4AppToDownloads(entry: Ps4AppEntry, startNow: Boolean = false) {
-        if (queueRunning || urlDownloadRunning || directInstallServer != null) {
+        if (queueRunning || urlDownloadRunning || phoneCopyRunning || directInstallServer != null) {
             setStatus("أنه عملية النقل أو التثبيت الحالية أولاً ثم حاول تنزيل التطبيق.")
             return
         }
@@ -3174,7 +3174,7 @@ class MainActivity : Activity() {
     }
 
     private fun startUrlDownload(url: String, targetUri: Uri, name: String, saveToDownloads: Boolean = false) {
-        if (urlDownloadRunning || queueRunning || directInstallServer != null) {
+        if (urlDownloadRunning || queueRunning || phoneCopyRunning || directInstallServer != null) {
             if (saveToDownloads) try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) {}
             setStatus("أنه عملية النقل أو التثبيت الحالية أولاً ثم حاول تنزيل الرابط.")
             return
@@ -3412,6 +3412,10 @@ runOnUiThread {
     }
 
     private fun startDirectInstallSource(name: String, size: Long, openRange: (Long, Long) -> InputStream) {
+        if (phoneCopyRunning) {
+            setStatus("انتظر انتهاء نقل ملف الهاتف إلى PS4 أولاً.")
+            return
+        }
         saveAll()
         TransferRuntime.cancelRequested = false
         TransferRuntime.paused = false
@@ -4355,6 +4359,16 @@ runOnUiThread {
     }
 
     private fun cancelAllTransfers() {
+        if (phoneCopyRunning) {
+            phoneCopyCancelRequested = true
+            phoneCopyPaused = false
+            TransferRuntime.cancelRequested = true
+            TransferRuntime.paused = false
+            try { phoneCopyDataSocket?.close() } catch (_: Exception) {}
+            synchronized(phoneCopyPauseLock) { phoneCopyPauseLock.notifyAll() }
+            setStatus("جارٍ إلغاء نقل الملف من الهاتف إلى PS4...")
+            return
+        }
         // Route cancellation through the active URL downloader so its HTTP stream is
         // disconnected immediately and its partial Download file is removed by its finally path.
         if (urlDownloadRunning) {
@@ -4386,6 +4400,15 @@ runOnUiThread {
     }
 
     private fun pauseQueue() {
+        if (phoneCopyRunning) {
+            phoneCopyPaused = !phoneCopyPaused
+            TransferRuntime.paused = phoneCopyPaused
+            phoneCopyPauseButton?.text = tr(if (phoneCopyPaused) "استئناف النقل" else "إيقاف مؤقت")
+            synchronized(phoneCopyPauseLock) { phoneCopyPauseLock.notifyAll() }
+            sendNotificationCommand(if (phoneCopyPaused) TransferKeepAliveService.ACTION_PAUSE else TransferKeepAliveService.ACTION_RESUME)
+            setStatus(if (phoneCopyPaused) "تم إيقاف نقل الهاتف إلى PS4 مؤقتاً." else "تم استئناف نقل الهاتف إلى PS4.")
+            return
+        }
         val direct = directInstallServer
         if (direct != null) {
             val paused = !TransferRuntime.paused
@@ -4491,6 +4514,10 @@ runOnUiThread {
     }
 
     private fun upload() {
+        if (phoneCopyRunning) {
+            setStatus("انتظر انتهاء نقل ملف الهاتف إلى PS4 أولاً.")
+            return
+        }
         saveAll()
         val directUri = pendingDirectInstallUri
         if (directUri != null) {
@@ -5332,7 +5359,7 @@ runOnUiThread {
         val source = pendingPhoneCopyUri
         val originalName = pendingPhoneCopyName
         if (source == null || originalName.isNullOrBlank()) { setStatus("انسخ ملفاً من الهاتف أولاً."); return }
-        if (queueRunning || urlDownloadRunning || directInstallServer != null || phoneCopyDataSocket != null) {
+        if (queueRunning || urlDownloadRunning || phoneCopyRunning || directInstallServer != null || phoneCopyDataSocket != null) {
             setStatus("انتظر انتهاء عملية النقل الحالية أولاً."); return
         }
         val targetName = try { safeRemoteName(originalName) } catch (e: Exception) {
