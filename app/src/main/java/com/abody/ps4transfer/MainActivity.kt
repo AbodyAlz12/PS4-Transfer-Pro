@@ -1519,6 +1519,7 @@ class MainActivity : Activity() {
                 if (copied <= 0L) throw Exception("تم استلام ملف فارغ.")
                 contentResolver.update(target!!, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
                 updateTransferNotification(safeName, 100, "Download complete")
+                postDownloadCompleteNotification(entry.name)
                 setStatus("اكتمل تنزيل " + entry.name + " داخل Download/PS4 Transfer Pro.")
             } catch (e: Exception) {
                 target?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) {} }
@@ -1532,6 +1533,36 @@ class MainActivity : Activity() {
                 }
             }
         }.start()
+    }
+
+    private fun postDownloadCompleteNotification(appName: String) {
+        try {
+            val channelId = "ps4_transfer_completed"
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(
+                    android.app.NotificationChannel(channelId, "اكتملت التنزيلات", android.app.NotificationManager.IMPORTANCE_DEFAULT)
+                )
+            }
+            val launch = packageManager.getLaunchIntentForPackage(packageName)
+            val pending = launch?.let {
+                android.app.PendingIntent.getActivity(this, 4202, it,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) android.app.PendingIntent.FLAG_IMMUTABLE else 0))
+            }
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                android.app.Notification.Builder(this, channelId)
+            } else {
+                @Suppress("DEPRECATION")
+                android.app.Notification.Builder(this)
+            }
+            builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("اكتمل تنزيل التطبيق")
+                .setContentText(appName + " • Download/PS4 Transfer Pro")
+                .setAutoCancel(true)
+                .setContentIntent(pending)
+            manager.notify(4202, builder.build())
+        } catch (_: Exception) {}
     }
 
     private fun downloadPs4AppToUri(entry: Ps4AppEntry, targetUri: Uri) {
