@@ -2624,43 +2624,124 @@ class MainActivity : Activity() {
     }
 
     private fun downloadPs4AppToUri(entry: Ps4AppEntry, targetUri: Uri) {
+        if (urlDownloadRunning || queueRunning || phoneCopyRunning || directInstallServer != null) {
+            setStatus("أنه عملية النقل أو التثبيت الحالية أولاً ثم حاول التنزيل.")
+            return
+        }
+        if (!startTransferKeepAlive()) return
+        TransferRuntime.cancelRequested = false
+        TransferRuntime.paused = false
+        urlDownloadPaused = false
+        urlDownloadCancelled = false
+        urlDownloadRunning = true
+        urlDownloadControls?.visibility = View.VISIBLE
+        urlPauseButton?.text = tr("إيقاف مؤقت")
+        setStatus("بدأ تنزيل " + entry.name + " إلى الهاتف.")
         Thread {
             var connection: HttpURLConnection? = null
+            var input: InputStream? = null
+            var copied = 0L
+            var completed = false
+            var failure: String? = null
+            val expectedSize = entry.size.takeIf { it > 0L } ?: -1L
+            val header = ByteArray(4)
+            var headerRead = 0
             try {
-                val source: InputStream = if (entry.uri.isNotBlank()) {
-                    contentResolver.openInputStream(Uri.parse(entry.uri)) ?: throw Exception("تعذر فتح ملف PKG.")
+                if (entry.uri.isNotBlank()) {
+                    input = contentResolver.openInputStream(Uri.parse(entry.uri))
+                        ?: throw Exception("تعذر فتح ملف PKG.")
                 } else {
                     connection = (URL(entry.url).openConnection() as HttpURLConnection).apply {
                         connectTimeout = 15000
                         readTimeout = 30000
+                        useCaches = false
+                        setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
                     }
                     connection!!.connect()
                     if (connection!!.responseCode !in 200..299) throw Exception("HTTP " + connection!!.responseCode)
-                    connection!!.inputStream
+                    input = connection!!.inputStream
                 }
-                source.use { input ->
-                    val output = contentResolver.openOutputStream(targetUri) ?: throw Exception("تعذر إنشاء الملف على الهاتف.")
-                    output.use { out ->
+                activeLibraryDownloadInput = input
+                val output = contentResolver.openOutputStream(targetUri, "wt")
+                    ?: throw Exception("تعذر إنشاء الملف على الهاتف.")
+                input!!.use { source ->
+                    output.use { destination ->
                         val buffer = ByteArray(128 * 1024)
-                        var copied = 0L
-                        while (true) {
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            out.write(buffer, 0, count)
+                        while (!urlDownloadCancelled && !TransferRuntime.cancelRequested) {
+                            synchronized(urlDownloadLock) {
+                                while ((urlDownloadPaused || TransferRuntime.paused) &&
+                                    !urlDownloadCancelled && !TransferRuntime.cancelRequested) {
+                                    urlDownloadLock.wait(500L)
+                                }
+                            }
+                            if (urlDownloadCancelled || TransferRuntime.cancelRequested) break
+                            val count = source.read(buffer)
+                            if (count < 0) {
+                                completed = true
+                                break
+                            }
+                            if (count == 0) continue
+                            if (headerRead < header.size) {
+                                val take = minOf(header.size - headerRead, count)
+                                System.arraycopy(buffer, 0, header, headerRead, take)
+                                headerRead += take
+                            }
+                            destination.write(buffer, 0, count)
                             copied += count
-                            if (copied % (2L * 1024L * 1024L) < buffer.size) runOnUiThread {
-                                speedText.text = "تنزيل " + entry.name + " • " + fmt(copied)
+                            val percent = if (expectedSize > 0L) (copied * 100L / expectedSize).toInt().coerceIn(0, 99) else 0
+                            updateTransferNotification(entry.name, percent, fmt(copied) +
+                                if (expectedSize > 0L) " / " + fmt(expectedSize) else "")
+                            runOnUiThread {
+                                progress.max = 1000
+                                progress.progress = if (expectedSize > 0L)
+                                    ((copied.toDouble() / expectedSize) * 1000.0).toInt().coerceIn(0, 1000) else 0
+                                speedText.text = "تنزيل " + entry.name + "\n" + fmt(copied) +
+                                    if (expectedSize > 0L) " / " + fmt(expectedSize) else ""
                             }
                         }
-                        out.flush()
+                        destination.flush()
                     }
                 }
-                setStatus("تم تنزيل " + entry.name + " إلى الهاتف.")
+                if (urlDownloadCancelled || TransferRuntime.cancelRequested) {
+                    try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) {}
+                    setStatus("تم إلغاء تنزيل " + entry.name + " وحذف الملف الجزئي إن أمكن.")
+                } else if (completed) {
+                    if (headerRead != 4 || header[0] != 0x7f.toByte() ||
+                        header[1] != 0x43.toByte() || header[2] != 0x4e.toByte() ||
+                        header[3] != 0x54.toByte()) {
+                        try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) {}
+                        throw Exception("المصدر لا يحتوي على ترويسة PS4 PKG صحيحة؛ حُذف الملف غير الصالح.")
+                    }
+                    if (expectedSize > 0L && copied != expectedSize)
+                        throw Exception("حجم التنزيل لا يطابق الحجم المتوقع؛ حُذف الملف غير المكتمل.")
+                    postDownloadCompleteNotification(entry.name)
+                    recordTransfer("تنزيل تطبيق PS4", entry.name)
+                    setStatus("اكتمل تنزيل " + entry.name + " إلى الهاتف • " + fmt(copied))
+                }
             } catch (e: Exception) {
-                setStatus("فشل تنزيل PKG: " + (e.message ?: "خطأ غير معروف"))
+                failure = e.message ?: "خطأ غير معروف"
+                try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) {}
+                if (!urlDownloadCancelled && !TransferRuntime.cancelRequested)
+                    setStatus("فشل تنزيل PKG: " + failure)
             } finally {
+                activeLibraryDownloadInput = null
+                try { input?.close() } catch (_: Exception) {}
                 connection?.disconnect()
-                runOnUiThread { speedText.text = ""; progress.progress = 0 }
+                urlDownloadConnection = null
+                val wasCancelled = urlDownloadCancelled || TransferRuntime.cancelRequested
+                urlDownloadRunning = false
+                urlDownloadPaused = false
+                urlDownloadCancelled = wasCancelled
+                TransferRuntime.cancelRequested = false
+                TransferRuntime.paused = false
+                synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
+                runOnUiThread {
+                    urlDownloadControls?.visibility = View.GONE
+                    urlPauseButton?.text = tr("إيقاف مؤقت")
+                    if (::speedText.isInitialized) speedText.text = ""
+                    if (::progress.isInitialized) progress.progress = 0
+                }
+                stopTransferKeepAlive()
             }
         }.start()
     }
