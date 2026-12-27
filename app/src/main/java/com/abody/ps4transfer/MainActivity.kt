@@ -2943,7 +2943,7 @@ class MainActivity : Activity() {
                         if (!response.startsWith("1")) { ds.close(); throw Exception("تعذر بدء التنزيل: " + response) }
                         val output = contentResolver.openOutputStream(targetUri) ?: throw Exception("تعذر إنشاء الملف على الهاتف")
                         var received = 0L
-                        var lastSampleTime = System.currentTimeMillis()
+                        var lastSampleTime = android.os.SystemClock.elapsedRealtime()
                         var lastSampleBytes = 0L
                         var speedBytes = 0.0
                         var lastUi = 0L
@@ -2955,7 +2955,7 @@ class MainActivity : Activity() {
                                     if (count < 0) break
                                     out.write(buffer, 0, count)
                                     received += count
-                                    val now = System.currentTimeMillis()
+                                    val now = android.os.SystemClock.elapsedRealtime()
                                     if (now - lastSampleTime >= 300L) {
                                         val measured = (received - lastSampleBytes) / ((now - lastSampleTime) / 1000.0)
                                         speedBytes = if (speedBytes == 0.0) measured else speedBytes * 0.45 + measured * 0.55
@@ -3091,7 +3091,7 @@ class MainActivity : Activity() {
             var completed = false
             var failure: String? = null
             var speedBytes = 0.0
-            var lastSampleTime = System.currentTimeMillis()
+            var lastSampleTime = android.os.SystemClock.elapsedRealtime()
             var lastSampleBytes = 0L
             var lastUi = 0L
             try {
@@ -3104,7 +3104,7 @@ class MainActivity : Activity() {
                         }
                     }
                     if (resumedAfterPause) {
-                        lastSampleTime = System.currentTimeMillis()
+                        lastSampleTime = android.os.SystemClock.elapsedRealtime()
                         lastSampleBytes = offset
                         speedBytes = 0.0
                     }
@@ -3130,7 +3130,7 @@ class MainActivity : Activity() {
                             offset = 0L
                             total = -1L
                             lastSampleBytes = 0L
-                            lastSampleTime = System.currentTimeMillis()
+                            lastSampleTime = android.os.SystemClock.elapsedRealtime()
                             speedBytes = 0.0
                             setStatus("الخادم لا يدعم الاستئناف الجزئي؛ سيُعاد التنزيل من البداية.")
                         }
@@ -3173,7 +3173,7 @@ class MainActivity : Activity() {
                                     if (count == 0) continue
                                     destination.write(buffer, 0, count)
                                     offset += count
-                                    val now = System.currentTimeMillis()
+                                    val now = android.os.SystemClock.elapsedRealtime()
                                     if (now - lastSampleTime >= 300L) {
                                         val measured = (offset - lastSampleBytes) / ((now - lastSampleTime) / 1000.0)
                                         speedBytes = if (speedBytes == 0.0) measured else speedBytes * 0.65 + measured * 0.35
