@@ -263,6 +263,9 @@ class MainActivity : Activity() {
         v.textSize = size
         v.setTextColor(color)
         if (bold) v.typeface = Typeface.DEFAULT_BOLD
+        // Keep Arabic/emoji glyph descenders inside their measured line bounds.
+        v.includeFontPadding = true
+        v.setLineSpacing(2f, 1.04f)
         return v
     }
 
@@ -296,8 +299,11 @@ class MainActivity : Activity() {
             else -> surfaceAlt
         }
         b.background = rounded(fill, 14f)
-        b.setPadding(10, 12, 10, 12)
-        b.minimumHeight = 46
+        b.setPadding(10, 8, 10, 8)
+        b.includeFontPadding = true
+        b.gravity = Gravity.CENTER
+        b.minimumHeight = 50
+        b.minHeight = 50
         b.elevation = if (fill == surfaceAlt) 0f else 1f
         val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         lp.setMargins(7, 7, 7, 7)
@@ -608,17 +614,15 @@ class MainActivity : Activity() {
         settings.addView(text("الإعدادات والميزات", 19f, Color.WHITE, true))
         val supportCard = settingCard()
         supportCard.addView(text("💙 ادعمنا", 16f, Color.WHITE, true))
-        supportCard.addView(text("دعمك يساعدنا على مواصلة التطوير وتحسين السرعة وإضافة ميزات جديدة. أي مساهمة اختيارية محل تقدير كبير.", 13f, gray, false))
-        supportCard.addView(smallBtn("💙 دعم عبر المحفظة") { openExternal("https://app.tonkeeper.com/transfer/UQAaudGJwDeqpZrgJH0YYhk7wVX_BYqV8fojCbBE-E6eRsGp") })
+        supportCard.addView(text("ساهم في استمرار تطوير التطبيق وتحسينه.", 13f, gray, false))
+        val supportActionRow = row().apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        supportActionRow.addView(smallBtn("💙 دعم عبر المحفظة") {
+            openExternal("https://app.tonkeeper.com/transfer/UQAaudGJwDeqpZrgJH0YYhk7wVX_BYqV8fojCbBE-E6eRsGp")
+        })
+        supportCard.addView(supportActionRow)
         settings.addView(supportCard)
-
-        val feedbackCard = settingCard().apply { setPadding(12, 8, 12, 8) }
-        feedbackCard.addView(text("💡 اقتراحاتك تهمنا", 14f, Color.WHITE, true))
-        val feedbackActions = row().apply { gravity = Gravity.CENTER }
-        feedbackActions.addView(smallBtn("إرسال اقتراح") { openFeedbackForm("اقتراح تطوير") })
-        feedbackActions.addView(smallBtn("الإبلاغ عن خطأ") { openFeedbackForm("بلاغ عن خطأ") })
-        feedbackCard.addView(feedbackActions)
-        settings.addView(feedbackCard)
         val transferSettings = settingCard()
         transferSettings.addView(text("🚀 النقل والأداء", 16f, Color.WHITE, true))
         transferSettings.addView(switchRow("إعادة محاولة الملفات المتعثرة تلقائياً", "auto_retry"))
@@ -701,9 +705,10 @@ class MainActivity : Activity() {
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
         }
-        val appsSearchRow = FrameLayout(this).apply { setPadding(8, 0, 8, 0); layoutParams = LinearLayout.LayoutParams(-1, 58) }
-        appsSearch.layoutParams = FrameLayout.LayoutParams(-1, 54, Gravity.CENTER)
-        appsSearch.setPadding(56, 8, 16, 8)
+        val appsSearchRow = FrameLayout(this).apply { setPadding(8, 0, 8, 0); layoutParams = LinearLayout.LayoutParams(-1, 64) }
+        appsSearch.layoutParams = FrameLayout.LayoutParams(-1, 60, Gravity.CENTER)
+        appsSearch.setPadding(56, 12, 16, 12)
+        appsSearch.includeFontPadding = true
         appsSearch.textSize = 16f
         appsSearchRow.addView(appsSearch)
         appsSearchRow.addView(text("⋮", 23f, Color.WHITE, true).apply {
@@ -1832,9 +1837,13 @@ class MainActivity : Activity() {
             listOf("الكل", "أدوات", "متاجر", "مشغلات", "إعدادات", "أخرى").forEach { category ->
                 val active = ps4AppsCategory == category
                 val tab = text(category, 12.5f, if (active) Color.WHITE else gray, active)
-                tab.gravity = Gravity.CENTER; tab.includeFontPadding = true; tab.minHeight = 56
-                tab.setPadding(3, 8, 3, 8); tab.background = rounded(if (active) blue else surfaceAlt, 12f)
-                tab.layoutParams = LinearLayout.LayoutParams(0, 52, 1f).apply { setMargins(2, 2, 2, 2) }
+                tab.gravity = Gravity.CENTER
+                tab.includeFontPadding = true
+                tab.setLineSpacing(2f, 1.04f)
+                tab.minHeight = 58
+                tab.setPadding(3, 10, 3, 10)
+                tab.background = rounded(if (active) blue else surfaceAlt, 12f)
+                tab.layoutParams = LinearLayout.LayoutParams(0, 58, 1f).apply { setMargins(2, 2, 2, 2) }
                 if (active) tab.paintFlags = tab.paintFlags or Paint.UNDERLINE_TEXT_FLAG
                 tab.setOnClickListener { ps4AppsCategory = category; renderPs4Apps() }
                 ps4AppsCategoryBar.addView(tab)
@@ -1983,10 +1992,16 @@ class MainActivity : Activity() {
                         layoutParams = if (ps4AppsGridMode) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                         setPadding(if (ps4AppsGridMode) 0 else 10, if (ps4AppsGridMode) 5 else 0, if (ps4AppsGridMode) 0 else 8, 0)
                         addView(text(entry.name, if (ps4AppsGridMode) 12f else 14f, Color.WHITE, true).apply {
+                            includeFontPadding = true
+                            setLineSpacing(3f, 1.05f)
+                            setPadding(2, 3, 2, 3)
                             if (ps4AppsGridMode) { gravity = Gravity.CENTER; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
                         })
                         addView(text(entry.category + " • " + entry.version + " • " +
                             appSizeLabel(entry), if (ps4AppsGridMode) 9f else 10f, gray, false).apply {
+                            includeFontPadding = true
+                            setLineSpacing(3f, 1.05f)
+                            setPadding(2, 3, 2, 3)
                             if (ps4AppsGridMode) { gravity = Gravity.CENTER; maxLines = 2 }
                         })
                     }
@@ -1997,15 +2012,22 @@ class MainActivity : Activity() {
                         setTextColor(Color.WHITE); gravity = Gravity.CENTER
                         background = rounded(if (sourceOnly) blue else green, 11f)
                         setPadding(if (ps4AppsGridMode) 4 else 15, if (ps4AppsGridMode) 4 else 10, if (ps4AppsGridMode) 4 else 15, if (ps4AppsGridMode) 4 else 10)
-                        minWidth = if (ps4AppsGridMode) 0 else 68; minHeight = if (ps4AppsGridMode) 34 else 42
-                        layoutParams = LinearLayout.LayoutParams(if (ps4AppsGridMode) -1 else -2, if (ps4AppsGridMode) 36 else 42)
+                        includeFontPadding = true
+                        setLineSpacing(2f, 1.04f)
+                        minWidth = if (ps4AppsGridMode) 0 else 72
+                        minHeight = if (ps4AppsGridMode) 42 else 50
+                        layoutParams = LinearLayout.LayoutParams(if (ps4AppsGridMode) -1 else -2, if (ps4AppsGridMode) 44 else 50)
                         setOnClickListener {
                             if (sourceOnly) openPs4AppSource(entry) else showPs4AppInstallTarget(entry)
                         }
                     })
                     addView(line)
                     if (entry.description.isNotBlank() && !ps4AppsGridMode) addView(text(entry.description, 12f, gray, false).apply {
-                        setPadding(56, 6, 0, 0); maxLines = 2
+                        includeFontPadding = true
+                        setLineSpacing(4f, 1.06f)
+                        setPadding(56, 8, 2, 8)
+                        maxLines = 2
+                        ellipsize = android.text.TextUtils.TruncateAt.END
                     })
                     setOnClickListener { showPs4AppDetails(entry) }
                     setOnLongClickListener { showPs4AppActions(entry); true }
