@@ -4177,8 +4177,8 @@ runOnUiThread {
                     region + "/999/" + normalizedId
                 jsonConnection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
-                    connectTimeout = 8000
-                    readTimeout = 10000
+                    connectTimeout = 4500
+                    readTimeout = 5500
                     setRequestProperty("User-Agent", "Mozilla/5.0")
                     setRequestProperty("Accept", "application/json")
                 }
@@ -4209,8 +4209,8 @@ runOnUiThread {
                     var imageConnection: HttpURLConnection? = null
                     try {
                         imageConnection = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
-                            connectTimeout = 8000
-                            readTimeout = 10000
+                            connectTimeout = 4500
+                            readTimeout = 5500
                             setRequestProperty("User-Agent", "Mozilla/5.0")
                         }
                         if (imageConnection.responseCode !in 200..299) continue
@@ -4499,7 +4499,8 @@ runOnUiThread {
                     if (!isFinishing && !isDestroyed) waitingViews.forEach { it.setImageBitmap(embedded) }
                 }
             } else if (titleId != null) {
-                waitingViews.forEach { loadGameCover(titleId!!, it, true) }
+                // This is a remote PKG file, not an installed title. Skip the slow appmeta FTP probe.
+                waitingViews.forEach { loadGameCover(titleId!!, it, false) }
             }
         }
     }
