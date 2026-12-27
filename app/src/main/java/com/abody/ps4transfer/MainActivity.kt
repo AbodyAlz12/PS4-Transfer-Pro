@@ -394,7 +394,7 @@ class MainActivity : Activity() {
         r5.addView(smallBtn("＋ مجلد جديد") {
             askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) }
         })
-        phoneFolderSelectButton = smallBtn("اختيار مجلد الهاتف") { pickPhoneFolder() }.apply {
+        phoneFolderSelectButton = smallBtn("اختيار مجلد") { pickPhoneFolder() }.apply {
             visibility = View.GONE
         }
         r5.addView(phoneFolderSelectButton)
@@ -745,6 +745,31 @@ class MainActivity : Activity() {
             "حذف المجلد" to "Delete folder",
             "البحث في المجلد الحالي" to "Search this folder",
             "مسح البحث" to "Clear search",
+            "📱 الهاتف" to "📱 Phone",
+            "اختيار مجلد" to "Choose folder",
+            "اختر تبويب الهاتف أو PS4 لعرض الملفات." to "Choose Phone or PS4 to browse files.",
+            "اختر مجلد الهاتف لعرض ملفاته ومجلداته هنا." to "Choose a phone folder to browse its files and folders.",
+            "اختر مجلداً من الهاتف للبدء." to "Choose a folder on the phone to begin.",
+            "أنت في المجلد الرئيسي للهاتف." to "You are at the phone folder root.",
+            "جارٍ قراءة ملفات الهاتف..." to "Reading phone files...",
+            " عنصر من الهاتف." to " items from phone.",
+            "فشل قراءة ملفات الهاتف:" to "Could not read phone files:",
+            "إرسال إلى PS4" to "Send to PS4",
+            "نسخ داخل الهاتف" to "Copy in phone",
+            "حساب MD5" to "Calculate MD5",
+            "تم نسخ الملف إلى حافظة الهاتف. انتقل إلى المجلد المطلوب ثم اضغط لصق." to "File copied to phone clipboard. Open the destination folder and tap Paste.",
+            "لا يوجد ملف منسوخ داخل الهاتف." to "No phone file is copied.",
+            "تم نسخ الملف داخل الهاتف • " to "Copied inside phone • ",
+            "فشل نسخ الملف داخل الهاتف:" to "Phone copy failed:",
+            "تم حذف " to "Deleted ",
+            " من الهاتف." to " from phone.",
+            "فشل حذف العنصر:" to "Could not delete item:",
+            "تعذر حساب MD5:" to "Could not calculate MD5:",
+            "تعذر قراءة مسار مجلد الهاتف. اختر المجلد مرة أخرى." to "Could not read the phone folder path. Select the folder again.",
+            "تم إنشاء المجلد: " to "Created folder: ",
+            "فشل إنشاء المجلد:" to "Could not create folder:",
+            "اسم الملف غير صالح." to "Invalid file name.",
+            "نسخة من " to "Copy of "
             "اضغط على المجلد لفتحه، أو اضغط مطولاً على الملف لعرض خياراته." to "Tap a folder to open it, or long-press a file for its actions.",
             "اضغط «تحديث» لعرض محتويات المجلد هنا." to "Tap Refresh to view this folder.",
             "تم إيقاف قائمة النقل مؤقتاً." to "Transfer queue paused.",
@@ -2748,6 +2773,7 @@ class MainActivity : Activity() {
                         }
                     })
                     runOnUiThread {
+                        if (showingPhoneFiles) return@runOnUiThread
                         filesBox.removeAllViews()
                         var gridRow: LinearLayout? = null
                         var gridCount = 0
@@ -2848,13 +2874,15 @@ class MainActivity : Activity() {
         val tree = phoneTreeUri
         val currentId = if (tree != null) phoneCurrentDocId ?: try { DocumentsContract.getTreeDocumentId(tree) } catch (_: Exception) { "" } else ""
         val pathSegments = phoneFolderStack.map { it.second }
+        val rootName = if (tree != null) try { DocumentsContract.getTreeDocumentId(tree).substringAfter(':').substringBefore('/').ifBlank { "الهاتف" } } catch (_: Exception) { "الهاتف" } else "الهاتف"
         runOnUiThread {
             phoneFolderSelectButton?.visibility = View.VISIBLE
             pasteButton?.visibility = if (pendingPhoneCopyUri != null) View.VISIBLE else View.GONE
-            pathText.text = if (pathSegments.isEmpty()) "📱 الهاتف" else "📱 الهاتف / " + pathSegments.joinToString(" / ")
+            pathText.text = "📱 " + rootName + (if (pathSegments.isEmpty()) "" else " / " + pathSegments.joinToString(" / "))
         }
         if (tree == null) {
             runOnUiThread {
+                if (!showingPhoneFiles) return@runOnUiThread
                 filesBox.removeAllViews()
                 filesBox.addView(text("اختر مجلد الهاتف لعرض ملفاته ومجلداته هنا.", 14f, gray, false))
             }
@@ -2913,6 +2941,7 @@ class MainActivity : Activity() {
                     }
                 })
                 runOnUiThread {
+                    if (!showingPhoneFiles || phoneTreeUri != tree || phoneCurrentDocId != currentId) return@runOnUiThread
                     filesBox.removeAllViews()
                     var gridRow: LinearLayout? = null
                     var gridCount = 0
