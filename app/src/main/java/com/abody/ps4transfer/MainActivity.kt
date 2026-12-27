@@ -1064,7 +1064,9 @@ class MainActivity : Activity() {
             var server: LocalPkgHttpServer? = null
             var connection: HttpURLConnection? = null
             try {
-                directInstallServer?.close()
+                val previousServer = directInstallServer
+                directInstallServer = null
+                previousServer?.close()
                 val currentServer = LocalPkgHttpServer(
                     name, size,
                     { contentResolver.openInputStream(uri) ?: throw IllegalStateException("تعذر إعادة فتح ملف PKG") },
@@ -1085,13 +1087,15 @@ class MainActivity : Activity() {
                     },
                     {
                         runOnUiThread {
-                            stopTransferKeepAlive()
-                            directInstallServer = null
-                            if (::progress.isInitialized) {
-                                progress.max = 100
-                                progress.progress = 100
+                            if (directInstallServer === currentServer) {
+                                directInstallServer = null
+                                stopTransferKeepAlive()
+                                if (::progress.isInitialized) {
+                                    progress.max = 100
+                                    progress.progress = 100
+                                }
+                                if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
                             }
-                            if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
                         }
                     }
                 )
@@ -1126,8 +1130,11 @@ class MainActivity : Activity() {
                 updateTransferNotification(name, 0, fmt(0L) + " / " + fmt(size) + " • Starting")
                 updateTransferNotification(name, 0, "Starting direct install")
             } catch (e: Exception) {
+                if (directInstallServer === server) {
+                    directInstallServer = null
+                    stopTransferKeepAlive()
+                }
                 server?.close()
-                if (directInstallServer === server) directInstallServer = null
                 setStatus("فشل بدء التثبيت المباشر: " + (e.message ?: "خطأ غير معروف") + ". تأكد من تشغيل Remote Package Installer على PS4 والمنفذ 12800.")
             } finally {
                 connection?.disconnect()
