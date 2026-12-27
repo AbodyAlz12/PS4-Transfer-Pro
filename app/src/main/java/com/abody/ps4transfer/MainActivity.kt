@@ -4182,6 +4182,47 @@ runOnUiThread {
         return decodeCoverBitmap(bytes.copyOfRange(location.first.toInt(), end.toInt()))
     }
 
+    private fun pkgIconLocationFromRemote(f: Ftp, remotePath: String, prefix: ByteArray): Pair<Long, Int>? {
+        if (prefix.size < 0x64 || prefix[0] != 0x7f.toByte() || prefix[1] != 0x43.toByte() ||
+            prefix[2] != 0x4e.toByte() || prefix[3] != 0x54.toByte()) return null
+        return try {
+            val header = java.nio.ByteBuffer.wrap(prefix).order(java.nio.ByteOrder.BIG_ENDIAN)
+            val entryCount = header.getInt(0x10).toLong() and 0xffffffffL
+            val tableOffset = header.getInt(0x18).toLong() and 0xffffffffL
+            if (entryCount <= 0L || entryCount > 4096L) return null
+            val tableLength = (entryCount * 0x20L).toInt()
+            val tableEnd = tableOffset + tableLength.toLong()
+            val tableBytes = if (tableOffset <= prefix.size.toLong() && tableEnd <= prefix.size.toLong()) {
+                prefix.copyOfRange(tableOffset.toInt(), tableEnd.toInt())
+            } else {
+                // The PKG entry table may be beyond the first 512 KiB. Fetch only
+                // that table using FTP REST, without downloading the whole package.
+                val tableData = f.data()
+                try {
+                    val restartReply = f.send("REST " + tableOffset)
+                    if (!restartReply.startsWith("3")) return null
+                    val tableReply = f.send("RETR " + remotePath)
+                    if (!tableReply.startsWith("1")) return null
+                    val bytes = tableData.getInputStream().use { readPkgPrefix(it, tableLength) }
+                    try { f.readReply() } catch (_: Exception) {}
+                    if (bytes.size < tableLength) return null
+                    bytes
+                } finally { try { tableData.close() } catch (_: Exception) {} }
+            }
+            val table = java.nio.ByteBuffer.wrap(tableBytes).order(java.nio.ByteOrder.BIG_ENDIAN)
+            for (index in 0 until entryCount.toInt()) {
+                val pos = index * 0x20
+                if ((table.getInt(pos).toLong() and 0xffffffffL) == 0x1200L) {
+                    val iconOffset = table.getInt(pos + 16).toLong() and 0xffffffffL
+                    val iconSize = table.getInt(pos + 20).toLong() and 0xffffffffL
+                    if (iconSize in 1L..(8L * 1024L * 1024L)) return iconOffset to iconSize.toInt()
+                    return null
+                }
+            }
+            null
+        } catch (_: Exception) { null }
+    }
+
     // Read the original PKG icon0.png by seeking to its entry-table offset.
     // This works even when icon0 is located beyond the first 512 KiB and does not require a CUSA title ID.
     private fun extractPkgIconFromUri(uri: Uri): Bitmap? {
@@ -4308,7 +4349,7 @@ runOnUiThread {
                                 try { f.readReply() } catch (_: Exception) {}
                                 if (titleId == null) titleId = titleIdFromPkgHeader(prefix)
                                 pkgIcon = extractPkgIconFromPrefix(prefix)
-                                val iconLocation = pkgIconLocationFromPrefix(prefix)
+                                val iconLocation = pkgIconLocationFromRemote(f, remotePath, prefix)
                                 if (pkgIcon == null && iconLocation != null &&
                                     iconLocation.first + iconLocation.second > prefix.size.toLong()) {
                                     val (iconOffset, iconSize) = iconLocation
