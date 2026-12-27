@@ -1211,6 +1211,20 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave4_20261227", true).apply()
             if (changed) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave5_20261227", false)) {
+            val newApps = listOf(
+                Ps4AppEntry("storm", "STORM Package Installer", "مثبّت شبكي متقدم يقبل بروتوكول Remote Package Installer ويضع عمليات التثبيت في قائمة خلفية. يتطلب GoldHEN؛ يدعم منفذ 12800.", "أدوات", "v2.1.4", 7654604L, "", "https://store.brewology.com/dl/32244/STORM_PS4_PKG_INSTALLER_2.1.4.pkg"),
+                Ps4AppEntry("playtube", "Playtube", "مشغل YouTube على PS4 مع SponsorBlock وترجمة وترجمات فيديو وتسجيل دخول اختياري. يتطلب GoldHEN.", "مشغلات", "v1.9.0", 54316237L, "", "https://store.brewology.com/dl/32217/IV0001-PLTB00000_00-PLTB000000100000.pkg"),
+                Ps4AppEntry("btaudio4", "BTAudio4", "تشغيل صوت ألعاب PS4 على سماعات Bluetooth دون محول USB. يتطلب GoldHEN وBinLoader/PayLoader؛ المطور يذكر اختبار Firmware من 9.00 إلى 14.02.", "أدوات", "v3.1.0", 6606029L, "", "https://store.brewology.com/dl/32177/BTAudio4-3.1.0.pkg"),
+                Ps4AppEntry("fournaise", "Fournaise PS4 Pro", "اختبار ضغط للمعالج والرسوميات والذاكرة ومراقبة الحرارة بعد صيانة الجهاز. هذه نسخة PS4 Pro تحديداً؛ استخدمها بحذر وتحت مراقبة.", "أدوات", "v1.04 Pro", 6606029L, "", "https://store.brewology.com/dl/32206/stresstest-pro.pkg"),
+                Ps4AppEntry("pkgmerger", "PKG Merger", "دمج أجزاء ملفات PKG المقسمة إلى ملف واحد على PS4، لتسهيل نقل الحزم الكبيرة عبر USB صغير. يتطلب GoldHEN وUSB بنظام exFAT للأجزاء الكبيرة.", "أدوات", "main 1.0", 6606029L, "", "https://store.brewology.com/dl/29726/IV0000-PKGM20000_00-PKGMERGER2000000.pkg"),
+                Ps4AppEntry("p2ps", "P2PS", "عميل تنزيل للـ PS4 يتصل بخادم Peer-to-File تملكه أنت، مع قائمة انتظار واستئناف وفحص SHA-256. يحتاج إعداد خادم خارجي وGoldHEN.", "أدوات", "v1.06", 6606029L, "", "https://store.brewology.com/dl/32127/p2f-ps4-v1.06.pkg")
+            )
+            var changed = false
+            newApps.forEach { app -> if (result.none { it.id == app.id }) { result.add(app); changed = true } }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave5_20261227", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         return result
     }
 
@@ -1319,7 +1333,13 @@ class MainActivity : Activity() {
             "ytadblock" to "https://store.brewology.com/v2/shots/ps4/5118/icon-27a5fcbb3a22.png",
             "ps4plugins" to "https://store.brewology.com/v2/shots/ps4/5131/icon-2b88c7e2e072.png",
             "homeeditor" to "https://store.brewology.com/v2/shots/ps4/5166/icon-a0c5690d7250.png",
-            "internalpkg" to "https://store.brewology.com/v2/shots/ps4/5115/icon-dc735fe302ab.png"
+            "internalpkg" to "https://store.brewology.com/v2/shots/ps4/5115/icon-dc735fe302ab.png",
+            "storm" to "https://store.brewology.com/v2/shots/ps4/432/icon-1bee2ff005f9.png",
+            "playtube" to "https://store.brewology.com/v2/shots/ps4/5039/icon-504b095b0e7b.png",
+            "btaudio4" to "https://store.brewology.com/v2/shots/ps4/5116/icon-dd4db9dcada5.png",
+            "fournaise" to "https://store.brewology.com/v2/shots/ps4/8104/icon-7c5de098a5f8.png",
+            "pkgmerger" to "https://store.brewology.com/v2/shots/ps4/7836/icon-67f548d69c5e.png",
+            "p2ps" to "https://store.brewology.com/v2/shots/ps4/5137/icon-174eea0ff88b.png"
         )
         val key = urls[appId] ?: return
         ps4AppCoverCache[key]?.let { target.setImageBitmap(it); return }
@@ -1394,6 +1414,12 @@ class MainActivity : Activity() {
                         "ps4plugins" -> intArrayOf(Color.parseColor("#123B73"), Color.parseColor("#071A36"))
                         "homeeditor" -> intArrayOf(Color.parseColor("#2765AE"), Color.parseColor("#173B70"))
                         "internalpkg" -> intArrayOf(Color.parseColor("#103D92"), Color.parseColor("#071A42"))
+                        "storm" -> intArrayOf(Color.parseColor("#245DA8"), Color.parseColor("#132A52"))
+                        "playtube" -> intArrayOf(Color.parseColor("#D92C45"), Color.parseColor("#541A28"))
+                        "btaudio4" -> intArrayOf(Color.parseColor("#303030"), Color.parseColor("#080808"))
+                        "fournaise" -> intArrayOf(Color.parseColor("#A84D20"), Color.parseColor("#421C12"))
+                        "pkgmerger" -> intArrayOf(Color.parseColor("#3277B6"), Color.parseColor("#15375A"))
+                        "p2ps" -> intArrayOf(Color.parseColor("#287B55"), Color.parseColor("#133B2B"))
                         else -> intArrayOf(blue, cardColor)
                     }
                     val cover = ImageView(this@MainActivity).apply {
@@ -1419,6 +1445,12 @@ class MainActivity : Activity() {
                         "ps4plugins" -> "https://store.brewology.com/v2/shots/ps4/5131/icon-2b88c7e2e072.png"
                         "homeeditor" -> "https://store.brewology.com/v2/shots/ps4/5166/icon-a0c5690d7250.png"
                         "internalpkg" -> "https://store.brewology.com/v2/shots/ps4/5115/icon-dc735fe302ab.png"
+                        "storm" -> "https://store.brewology.com/v2/shots/ps4/432/icon-1bee2ff005f9.png"
+                        "playtube" -> "https://store.brewology.com/v2/shots/ps4/5039/icon-504b095b0e7b.png"
+                        "btaudio4" -> "https://store.brewology.com/v2/shots/ps4/5116/icon-dd4db9dcada5.png"
+                        "fournaise" -> "https://store.brewology.com/v2/shots/ps4/8104/icon-7c5de098a5f8.png"
+                        "pkgmerger" -> "https://store.brewology.com/v2/shots/ps4/7836/icon-67f548d69c5e.png"
+                        "p2ps" -> "https://store.brewology.com/v2/shots/ps4/5137/icon-174eea0ff88b.png"
                         else -> ""
                     }
                     cover.tag = coverUrl
