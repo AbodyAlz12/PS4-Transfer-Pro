@@ -5433,6 +5433,7 @@ runOnUiThread {
             var copied = 0L
             var failed = false
             var cancelled = false
+            var remoteWriteStarted = false
             try {
                 ftp { f ->
                     val existing = f.send("SIZE " + targetPath)
@@ -5442,6 +5443,7 @@ runOnUiThread {
                     try {
                         val response = f.send("STOR " + targetPath)
                         if (!response.startsWith("1")) throw Exception("رفض PS4 استقبال الملف: " + response)
+                        remoteWriteStarted = true
                         val input = BufferedInputStream(contentResolver.openInputStream(source)
                             ?: throw Exception("تعذر قراءة الملف من الهاتف."), 4 * 1024 * 1024)
                         val output = BufferedOutputStream(dataSocket.getOutputStream(), 4 * 1024 * 1024)
@@ -5506,6 +5508,7 @@ runOnUiThread {
                             val remoteSize = remoteSizeReply.substringAfter("213").trim().toLongOrNull()
                             if (remoteSize != null && remoteSize != totalSize) throw Exception("حجم الملف على PS4 لا يطابق حجم الملف الأصلي.")
                         }
+                        remoteWriteStarted = false
                     } finally {
                         phoneCopyDataSocket = null
                         try { dataSocket.close() } catch (_: Exception) {}
@@ -5539,14 +5542,20 @@ runOnUiThread {
             } catch (e: InterruptedException) {
                 cancelled = true
                 try { ftp { it.send("DELE " + targetPath) } } catch (_: Exception) {}
+                remoteWriteStarted = false
                 setStatus("تم إلغاء نقل الملف من الهاتف إلى PS4.")
             } catch (e: Exception) {
                 if (phoneCopyCancelRequested || TransferRuntime.cancelRequested) {
                     cancelled = true
                     try { ftp { it.send("DELE " + targetPath) } } catch (_: Exception) {}
+                    remoteWriteStarted = false
                     setStatus("تم إلغاء نقل الملف من الهاتف إلى PS4.")
                 } else {
                     failed = true
+                    if (remoteWriteStarted) {
+                        try { ftp { it.send("DELE " + targetPath) } } catch (_: Exception) {}
+                        remoteWriteStarted = false
+                    }
                     setStatus("فشل نقل الملف إلى PS4: " + (e.message ?: "خطأ غير معروف"))
                 }
             } finally {
