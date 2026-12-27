@@ -1010,6 +1010,313 @@ class MainActivity : Activity() {
         return r
     }
 
+
+    private fun showDarkDialog(builder: AlertDialog.Builder): AlertDialog {
+        val dialog = builder.create()
+        dialog.show()
+        dialog.window?.setBackgroundDrawable(rounded(cardColor, 22f))
+        listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL).forEach {
+            dialog.getButton(it)?.setTextColor(Color.parseColor("#72AFFF"))
+        }
+        return dialog
+    }
+
+    private fun updateFileSourceTabs() {
+        if (!::phoneSourceTab.isInitialized || !::ps4SourceTab.isInitialized) return
+        val phoneSelected = showingPhoneFiles
+        phoneSourceTab.setTextColor(if (phoneSelected) Color.WHITE else gray)
+        ps4SourceTab.setTextColor(if (!phoneSelected) Color.WHITE else gray)
+        phoneSourceTab.paintFlags = if (phoneSelected) phoneSourceTab.paintFlags or Paint.UNDERLINE_TEXT_FLAG else phoneSourceTab.paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
+        ps4SourceTab.paintFlags = if (!phoneSelected) ps4SourceTab.paintFlags or Paint.UNDERLINE_TEXT_FLAG else ps4SourceTab.paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
+    }
+
+    private fun loadPs4Apps(): MutableList<Ps4AppEntry> {
+        val raw = getSharedPreferences("ps4", MODE_PRIVATE).getString("ps4_app_library", "[]") ?: "[]"
+        val result = mutableListOf<Ps4AppEntry>()
+        try {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val o = array.optJSONObject(i) ?: continue
+                result.add(Ps4AppEntry(o.optString("id"), o.optString("name"), o.optString("description"),
+                    o.optString("category", "أخرى"), o.optString("version", "غير محدد"),
+                    o.optLong("size", 0L), o.optString("uri"), o.optString("url")))
+            }
+        } catch (_: Exception) {}
+        return result
+    }
+
+    private fun savePs4Apps(items: List<Ps4AppEntry>) {
+        val array = JSONArray()
+        items.forEach { item ->
+            array.put(JSONObject().put("id", item.id).put("name", item.name).put("description", item.description)
+                .put("category", item.category).put("version", item.version).put("size", item.size)
+                .put("uri", item.uri).put("url", item.url))
+        }
+        getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("ps4_app_library", array.toString()).apply()
+    }
+
+    private fun renderPs4Apps() {
+        if (!::ps4AppsBox.isInitialized || !::ps4AppsCategoryBar.isInitialized) return
+        runOnUiThread {
+            ps4AppsCategoryBar.removeAllViews()
+            listOf("الكل", "أدوات", "متاجر", "مشغلات", "إعدادات", "أخرى").forEach { category ->
+                val tab = text(category, 12f, if (ps4AppsCategory == category) Color.WHITE else gray, ps4AppsCategory == category)
+                tab.gravity = Gravity.CENTER
+                tab.setPadding(4, 12, 4, 12)
+                tab.layoutParams = LinearLayout.LayoutParams(0, 44, 1f)
+                if (ps4AppsCategory == category) tab.paintFlags = tab.paintFlags or Paint.UNDERLINE_TEXT_FLAG
+                tab.setOnClickListener { ps4AppsCategory = category; renderPs4Apps() }
+                ps4AppsCategoryBar.addView(tab)
+            }
+            ps4AppsBox.removeAllViews()
+            val all = loadPs4Apps()
+            val visible = all.filter { (ps4AppsCategory == "الكل" || it.category == ps4AppsCategory) &&
+                (ps4AppsSearchTerm.isBlank() || it.name.contains(ps4AppsSearchTerm, true)) }
+            if (visible.isEmpty()) {
+                ps4AppsBox.addView(text(if (all.isEmpty()) "لا توجد تطبيقات، اضغط + لإضافة أول تطبيق" else "لا توجد نتائج مطابقة",
+                    14f, gray, false).apply { setPadding(8, 24, 8, 24) })
+                return@runOnUiThread
+            }
+            visible.forEach { entry ->
+                val itemCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = rounded(cardColor, 18f)
+                    setPadding(14, 12, 14, 12)
+                    val line = row().apply { gravity = Gravity.CENTER_VERTICAL }
+                    val glyph = when (entry.category) { "أدوات" -> "🧰"; "متاجر" -> "🛍"; "مشغلات" -> "▶"; "إعدادات" -> "⚙"; else -> "🎮" }
+                    line.addView(text(glyph, 28f, Color.WHITE, true).apply {
+                        gravity = Gravity.CENTER
+                        layoutParams = LinearLayout.LayoutParams(46, 46)
+                    })
+                    val info = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        setPadding(10, 0, 8, 0)
+                        addView(text(entry.name, 14f, Color.WHITE, true))
+                        addView(text(entry.category + " • " + entry.version + " • " +
+                            (if (entry.size > 0L) fmt(entry.size) else "الحجم غير معروف"), 10f, gray, false))
+                    }
+                    line.addView(info)
+                    line.addView(TextView(this@MainActivity).apply {
+                        text = "تثبيت"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                        background = rounded(green, 10f); setPadding(12, 8, 12, 8)
+                        setOnClickListener { installPs4App(entry) }
+                    })
+                    addView(line)
+                    if (entry.description.isNotBlank()) addView(text(entry.description, 12f, gray, false).apply {
+                        setPadding(56, 6, 0, 0); maxLines = 2
+                    })
+                    setOnClickListener { showPs4AppDetails(entry) }
+                    setOnLongClickListener { showPs4AppActions(entry); true }
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        setMargins(0, 0, 0, 10)
+                    }
+                }
+                ps4AppsBox.addView(itemCard)
+            }
+        }
+    }
+
+    private fun showAddPs4AppOptions() {
+        showDarkDialog(AlertDialog.Builder(this).setTitle("إضافة تطبيق إلى المكتبة")
+            .setItems(arrayOf("اختيار ملف PKG من الهاتف", "إضافة رابط مباشر لملف PKG")) { _, which ->
+                if (which == 0) {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    }
+                    startActivityForResult(intent, 106)
+                } else showPs4AppUrlDialog()
+            }.setNegativeButton("إلغاء", null))
+    }
+
+    private fun showPs4AppUrlDialog() {
+        val field = input("").apply { hint = "https://example.com/application.pkg"; setSingleLine(true) }
+        showDarkDialog(AlertDialog.Builder(this).setTitle("رابط مباشر لملف PKG")
+            .setMessage("الصق رابط تنزيل مباشر ينتهي بملف PKG.").setView(field)
+            .setPositiveButton("التالي") { _, _ ->
+                val value = field.text.toString().trim()
+                val parsed = try { URL(value) } catch (_: Exception) { null }
+                if (parsed == null || (parsed.protocol != "http" && parsed.protocol != "https") ||
+                    !parsed.path.substringAfterLast('/').contains(".pkg", true)) {
+                    setStatus("الرابط غير صالح أو لا يشير إلى ملف PKG مباشر.")
+                } else {
+                    pendingLibraryUri = null
+                    pendingLibraryUrl = value
+                    showPs4AppMetadataDialog(parsed.path.substringAfterLast('/').ifBlank { "تطبيق PS4.pkg" }, -1L)
+                }
+            }.setNegativeButton("إلغاء", null))
+    }
+
+    private fun showPs4AppMetadataDialog(suggestedName: String, size: Long) {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 6, 20, 4) }
+        val nameField = input(suggestedName)
+        val descField = input("").apply { hint = "وصف مختصر لما يفعله التطبيق"; minLines = 2 }
+        val versionField = input("").apply { hint = "الإصدار (اختياري)" }
+        var selectedCategory = "أخرى"
+        val categoryLabel = text("التصنيف: أخرى  ▾", 14f, Color.WHITE, true).apply {
+            background = rounded(surfaceAlt, 12f); setPadding(14, 13, 14, 13)
+            setOnClickListener {
+                val values = arrayOf("أدوات", "متاجر", "مشغلات", "إعدادات", "أخرى")
+                showDarkDialog(AlertDialog.Builder(this@MainActivity).setTitle("اختر التصنيف").setItems(values) { _, which ->
+                    selectedCategory = values[which]
+                    text = "التصنيف: " + selectedCategory + "  ▾"
+                }.setNegativeButton("إلغاء", null))
+            }
+        }
+        panel.addView(text("اسم التطبيق", 12f, gray, false)); panel.addView(nameField)
+        panel.addView(text("الوصف", 12f, gray, false)); panel.addView(descField)
+        panel.addView(text("الإصدار", 12f, gray, false)); panel.addView(versionField)
+        panel.addView(categoryLabel)
+        showDarkDialog(AlertDialog.Builder(this).setTitle("بيانات تطبيق PS4").setView(panel)
+            .setPositiveButton("حفظ في المكتبة") { _, _ ->
+                val name = nameField.text.toString().trim()
+                if (name.isBlank()) { setStatus("اكتب اسم التطبيق أولاً."); return@setPositiveButton }
+                val uri = pendingLibraryUri?.toString().orEmpty()
+                val url = pendingLibraryUrl.orEmpty()
+                if (uri.isBlank() && url.isBlank()) { setStatus("لم يتم تحديد ملف PKG أو رابط."); return@setPositiveButton }
+                val items = loadPs4Apps()
+                items.add(Ps4AppEntry(UUID.randomUUID().toString(), name, descField.text.toString().trim(),
+                    selectedCategory, versionField.text.toString().trim().ifBlank { "غير محدد" }, size, uri, url))
+                savePs4Apps(items)
+                pendingLibraryUri = null; pendingLibraryUrl = null
+                renderPs4Apps()
+                setStatus("تمت إضافة " + name + " إلى مكتبة تطبيقات PS4.")
+            }.setNegativeButton("إلغاء", null))
+    }
+
+    private fun showPs4AppDetails(entry: Ps4AppEntry) {
+        val message = entry.description + "\n\nالتصنيف: " + entry.category +
+            "\nالإصدار: " + entry.version + "\nالحجم: " +
+            (if (entry.size > 0L) fmt(entry.size) else "غير معروف") +
+            "\nالمصدر: " + (if (entry.url.isNotBlank()) "رابط مباشر" else "ملف محفوظ على الهاتف")
+        showDarkDialog(AlertDialog.Builder(this).setTitle(entry.name).setMessage(message)
+            .setPositiveButton("تثبيت") { _, _ -> installPs4App(entry) }
+            .setNeutralButton("خيارات") { _, _ -> showPs4AppActions(entry) }
+            .setNegativeButton("إغلاق", null))
+    }
+
+    private fun showPs4AppActions(entry: Ps4AppEntry) {
+        showDarkDialog(AlertDialog.Builder(this).setTitle(entry.name)
+            .setItems(arrayOf("تثبيت على PS4", "تنزيل PKG على الهاتف", "حذف من المكتبة", "معلومات التطبيق")) { _, which ->
+                when (which) {
+                    0 -> installPs4App(entry)
+                    1 -> {
+                        pendingLibraryDownloadId = entry.id
+                        val title = if (entry.name.endsWith(".pkg", true)) entry.name else entry.name + ".pkg"
+                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE); type = "application/octet-stream"
+                            putExtra(Intent.EXTRA_TITLE, title)
+                        }
+                        startActivityForResult(intent, 107)
+                    }
+                    2 -> showDarkDialog(AlertDialog.Builder(this).setTitle("حذف من المكتبة")
+                        .setMessage("سيُحذف العنصر من المكتبة فقط، ولن يُحذف ملف PKG الأصلي.")
+                        .setPositiveButton("حذف") { _, _ ->
+                            savePs4Apps(loadPs4Apps().filterNot { it.id == entry.id })
+                            renderPs4Apps()
+                        }.setNegativeButton("إلغاء", null))
+                    3 -> showPs4AppDetails(entry)
+                }
+            }.setNegativeButton("إلغاء", null))
+    }
+
+    private fun installPs4App(entry: Ps4AppEntry) {
+        setStatus("جارٍ التحقق من اتصال PS4...")
+        Thread {
+            try {
+                ftp { f ->
+                    val reply = f.send("PWD")
+                    if (!reply.startsWith("2")) throw Exception(reply)
+                }
+                if (entry.uri.isNotBlank()) {
+                    val uri = Uri.parse(entry.uri)
+                    val name = if (entry.name.endsWith(".pkg", true)) entry.name else entry.name + ".pkg"
+                    val size = fileSize(uri).takeIf { it > 0L } ?: entry.size
+                    if (size <= 0L) throw Exception("تعذر تحديد حجم ملف PKG.")
+                    runOnUiThread { setStatus("تم الاتصال. جارٍ بدء تثبيت " + entry.name) }
+                    startDirectInstall(uri, name, size)
+                } else {
+                    val file = java.io.File(cacheDir, "ps4-app-" + entry.id + ".pkg")
+                    val connection = (URL(entry.url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15000; readTimeout = 30000
+                        setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
+                    }
+                    try {
+                        connection.connect()
+                        if (connection.responseCode !in 200..299) throw Exception("HTTP " + connection.responseCode)
+                        val total = connection.getHeaderFieldLong("Content-Length", -1L)
+                        connection.inputStream.use { source ->
+                            file.outputStream().use { target ->
+                                val buffer = ByteArray(256 * 1024)
+                                var received = 0L
+                                var lastUi = 0L
+                                while (true) {
+                                    val count = source.read(buffer); if (count < 0) break
+                                    target.write(buffer, 0, count); received += count
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastUi > 500L) {
+                                        lastUi = now
+                                        runOnUiThread {
+                                            progress.max = 1000
+                                            progress.progress = if (total > 0L) (received * 1000L / total).toInt().coerceIn(0, 1000) else 0
+                                            speedText.text = "تنزيل PKG قبل التثبيت: " + fmt(received) +
+                                                (if (total > 0L) " / " + fmt(total) else "")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } finally { connection.disconnect() }
+                    val size = file.length()
+                    if (size <= 0L) throw Exception("ملف PKG الذي تم تنزيله فارغ.")
+                    runOnUiThread {
+                        setStatus("تم تنزيل PKG. جارٍ إرساله إلى PS4...")
+                        startDirectInstall(Uri.fromFile(file), file.name, size)
+                    }
+                }
+            } catch (e: Exception) {
+                val reason = e.message ?: "تعذر الاتصال"
+                setStatus("اتصل بـ PS4 أولاً أو تحقق من الاتصال. " + reason)
+            }
+        }.start()
+    }
+
+    private fun downloadPs4AppToUri(entry: Ps4AppEntry, targetUri: Uri) {
+        Thread {
+            try {
+                val source: InputStream = if (entry.uri.isNotBlank()) {
+                    contentResolver.openInputStream(Uri.parse(entry.uri)) ?: throw Exception("تعذر فتح ملف PKG.")
+                } else {
+                    val connection = (URL(entry.url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15000; readTimeout = 30000
+                    }
+                    connection.connect()
+                    if (connection.responseCode !in 200..299) throw Exception("HTTP " + connection.responseCode)
+                    connection.inputStream
+                }
+                source.use { input ->
+                    val output = contentResolver.openOutputStream(targetUri) ?: throw Exception("تعذر إنشاء الملف على الهاتف.")
+                    output.use { out ->
+                        val buffer = ByteArray(128 * 1024)
+                        var copied = 0L
+                        while (true) {
+                            val count = input.read(buffer); if (count < 0) break
+                            out.write(buffer, 0, count); copied += count
+                            if (copied % (2L * 1024L * 1024L) < buffer.size) runOnUiThread {
+                                speedText.text = "تنزيل " + entry.name + " • " + fmt(copied)
+                            }
+                        }
+                        out.flush()
+                    }
+                }
+                setStatus("تم تنزيل " + entry.name + " إلى الهاتف.")
+            } catch (e: Exception) { setStatus("فشل تنزيل PKG: " + (e.message ?: "خطأ غير معروف")) }
+            finally { runOnUiThread { speedText.text = ""; progress.progress = 0 } }
+        }.start()
+    }
+
     private fun showPage(index: Int) {
         for (i in pages.indices) {
             val scroll = pages[i].parent as View
