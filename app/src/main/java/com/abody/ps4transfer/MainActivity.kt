@@ -1411,6 +1411,18 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave14_20261227", true).apply()
             if (changed) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave15_20261227", false)) {
+            val newApps = listOf(
+                Ps4AppEntry("alvrps4", "ALVR PS4 — بث الواقع الافتراضي", "عميل يربط نظارة PSVR ويدَي PS Move مع SteamVR على كمبيوتر Windows عبر الشبكة. يحتاج PSVR وكاميرا PS Camera ووحدتي Move وALVR Streamer 20.14.1 تحديداً على الكمبيوتر. إصدار تجريبي اختُبر على Firmware 11.00 فقط؛ توافق 13.52 غير مؤكد.", "مشغلات", "v0.12.0 تجريبي", 0L, "", "https://store.brewology.com/dl/16555/ALVR-PS4-v0.12.0.pkg"),
+                Ps4AppEntry("aichat", "AI Chat — عميل ذكاء اصطناعي", "واجهة محادثة تتصل بخوادم متوافقة مع OpenAI API مثل OpenAI وOpenRouter وGroq أو بخادم محلي مثل Ollama وLM Studio. تحتاج مفتاح API للخدمات السحابية أو خادماً على الكمبيوتر. لا تحفظ مفاتيح حساسة على شبكة غير موثوقة؛ المطور يحذر من قيود شهادات HTTPS على PS4.", "أدوات", "v1.0.0", 0L, "", "https://store.brewology.com/dl/16446/Ai_Chatbot.pkg"),
+                Ps4AppEntry("aether", "Aether — خادم نماذج ذكاء اصطناعي", "يشغّل نماذج لغوية محلية بصيغة GGUF على PS4 باستخدام llama.cpp ويوفر واجهات HTTP متوافقة مع OpenAI وAnthropic. ضع نماذجك في مجلد /user/data/llm_models. استخدم نماذج صغيرة؛ المطور يحذر أن النماذج الكبيرة قد تسبب انهيار التطبيق أو بطئاً شديداً.", "أدوات", "v0.87", 0L, "", "https://store.brewology.com/dl/6164/Aether-v0.87.pkg"),
+                Ps4AppEntry("pshare", "PShare — مشاركة لقطات PS4", "يرسل لقطات الشاشة ومقاطع الفيديو إلى Discord أو Telegram أو Catbox أو خادمك أو USB. الإعداد من الهاتف عبر QR. المطور اختبره على PS4 Pro Firmware 11.02؛ استخدم شبكة منزلية فقط لأن لوحة الهاتف بلا كلمة مرور، ولا تشارك ملفات الإعداد التي تحتوي الرموز.", "أدوات", "v1.0", 0L, "", "https://store.brewology.com/dl/6130/PShare-PS4-1.0.pkg")
+            )
+            var changed = false
+            newApps.forEach { app -> if (result.none { it.id == app.id }) { result.add(app); changed = true } }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave15_20261227", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         if (!catalogPrefs.getBoolean("ps4_catalog_wave12_20261227", false)) {
             val newApps = listOf(
                 Ps4AppEntry("harissa64", "Harissa64 — محاكي Nintendo 64", "محاكي N64 يدعم دقة حتى 4x والعرض العريض وحالات الحفظ وأربعة لاعبين وRetroAchievements. لا يتضمن ألعاباً؛ استخدم ملفات ROM التي تملكها. المطور اختبر هذا الإصدار على PS4 أساسي بنظام 5.05 فقط، لذلك توافق 13.52 وPS4 Pro غير مؤكد.", "مشغلات", "v0.3.2", 0L, "", "https://store.brewology.com/dl/30233/Harissa64-PS4-0.3.2.pkg"),
@@ -1603,7 +1615,11 @@ class MainActivity : Activity() {
             "sysdvr" to "https://store.brewology.com/v2/shots/ps4/376/icon-325792744c86.png",
             "stremiops4" to "https://store.brewology.com/v2/shots/ps4/5156/icon-e1d6fe4e3d60.png",
             "screenmirror" to "https://store.brewology.com/v2/shots/ps4/452/icon-c14bb1870e26.png",
-            "steamlinkps4" to "https://store.brewology.com/v2/shots/ps4/5147/icon-314b2f57990c.png"
+            "steamlinkps4" to "https://store.brewology.com/v2/shots/ps4/5147/icon-314b2f57990c.png",
+            "alvrps4" to "https://store.brewology.com/v2/shots/ps4/5146/icon-d84e2066cd21.png",
+            "aichat" to "https://store.brewology.com/v2/shots/ps4/5107/icon-9cee15a6e3a1.png",
+            "aether" to "https://store.brewology.com/v2/shots/ps4/402/icon-f5cada71b6b3.png",
+            "pshare" to "https://store.brewology.com/v2/shots/ps4/393/icon-0deda185faac.png"
         )
         val key = urls[appId] ?: return
         ps4AppCoverCache[key]?.let { target.imageTintList = null; target.setImageBitmap(it); return }
