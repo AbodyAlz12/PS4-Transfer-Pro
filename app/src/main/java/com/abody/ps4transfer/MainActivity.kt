@@ -423,6 +423,7 @@ class MainActivity : Activity() {
         }
         root.requestApplyInsets()
         showPage(0)
+        renderQueue()
         if (prefs.getBoolean("auto_connect", true) && prefs.getString("ip", "").orEmpty().isNotBlank()) {
             window.decorView.postDelayed({ if (!isFinishing) testConnection() }, 450L)
         }
