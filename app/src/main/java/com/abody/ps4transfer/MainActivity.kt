@@ -299,14 +299,14 @@ class MainActivity : Activity() {
         val nav = LinearLayout(this)
         nav.orientation = LinearLayout.HORIZONTAL
         nav.setBackgroundColor(Color.parseColor("#0F1A2E"))
-        nav.setPadding(10, 14, 10, 14)
+        nav.setPadding(8, 10, 8, 10)
         navBtns = mutableListOf()
         val labels = listOf("🏠\nالرئيسية", "🔌\nالاتصال", "📁\nالملفات", "⚙\nالإعدادات")
         for (i in labels.indices) {
-            val b = text(labels[i], 13f, gray, false)
+            val b = text(labels[i], 15f, gray, true)
             b.gravity = Gravity.CENTER
             b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            b.setPadding(0, 10, 0, 10)
+            b.setPadding(0, 16, 0, 16)
             val index = i
             b.setOnClickListener { showPage(index) }
             navBtns.add(b)
@@ -541,14 +541,23 @@ class MainActivity : Activity() {
         private lateinit var writer: OutputStream
 
         fun connect() {
+            if (host.isBlank() || port !in 1..65535) throw Exception("عنوان PS4 أو منفذ FTP غير صالح")
             socket.connect(InetSocketAddress(host, port), 10000)
             socket.soTimeout = 30000
-            reader = BufferedReader(InputStreamReader(socket.getInputStream()))
+            socket.tcpNoDelay = true
+            reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.US_ASCII))
             writer = socket.getOutputStream()
-            readReply()
-            send("USER anonymous")
-            send("PASS anonymous@")
-            send("TYPE I")
+            val welcome = readReply()
+            if (!welcome.startsWith("2")) throw Exception("خادم FTP لم يقبل الاتصال: " + welcome)
+            val userReply = send("USER anonymous")
+            if (userReply.startsWith("3")) {
+                val passReply = send("PASS anonymous@")
+                if (!passReply.startsWith("2")) throw Exception("فشل تسجيل الدخول إلى FTP: " + passReply)
+            } else if (!userReply.startsWith("2")) {
+                throw Exception("رفض خادم FTP تسجيل الدخول: " + userReply)
+            }
+            val typeReply = send("TYPE I")
+            if (!typeReply.startsWith("2")) throw Exception("تعذر تفعيل النقل الثنائي: " + typeReply)
         }
 
         fun readReply(): String {
@@ -571,17 +580,29 @@ class MainActivity : Activity() {
         }
 
         fun data(): Socket {
-            val r = send("PASV")
-            val start = r.indexOf('(')
-            val end = r.indexOf(')', start)
-            if (start < 0 || end < 0) throw Exception("PASV failed: " + r)
-            val parts = r.substring(start + 1, end).split(",")
-            val ip = parts[0] + "." + parts[1] + "." + parts[2] + "." + parts[3]
-            val p = parts[4].trim().toInt() * 256 + parts[5].trim().toInt()
+            val reply = send("PASV")
+            if (!reply.startsWith("2")) throw Exception("فشل فتح قناة بيانات FTP: " + reply)
+            val match = Regex("""\\((\\d{1,3}(?:,\\d{1,3}){5})\\)""").find(reply)
+                ?: throw Exception("رد PASV غير مفهوم من PS4: " + reply)
+            val parts = match.groupValues[1].split(",").mapNotNull { it.trim().toIntOrNull() }
+            if (parts.size != 6 || parts.any { it !in 0..255 }) throw Exception("عنوان PASV غير صالح: " + reply)
+            val advertisedIp = parts.take(4).joinToString(".")
+            val dataPort = parts[4] * 256 + parts[5]
+            if (dataPort !in 1..65535) throw Exception("منفذ بيانات FTP غير صالح")
+            // بعض خوادم FTP على PS4 تعيد عنوان PASV داخلياً أو 0.0.0.0؛
+            // نستخدم عنوان PS4 الذي اتصلنا به بدلاً من عنوان غير قابل للوصول.
+            val targetIp = if (advertisedIp == "0.0.0.0" || advertisedIp.startsWith("127.") ||
+                advertisedIp.startsWith("169.254.") || advertisedIp != host) host else advertisedIp
             val ds = Socket()
-            ds.connect(InetSocketAddress(ip, p), 10000)
-            ds.soTimeout = 30000
-            return ds
+            try {
+                ds.connect(InetSocketAddress(targetIp, dataPort), 10000)
+                ds.soTimeout = 60000
+                ds.tcpNoDelay = true
+                return ds
+            } catch (e: Exception) {
+                try { ds.close() } catch (_: Exception) {}
+                throw Exception("تعذر فتح قناة بيانات FTP على $targetIp:$dataPort: ${e.message}", e)
+            }
         }
 
         fun close() {
