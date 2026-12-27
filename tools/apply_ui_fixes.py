@@ -409,6 +409,14 @@ replace_once('''    private fun testConnection() {
             }
         }.start()
     }''', "connection test after cancellation")
+replace_once('''    private fun measureFtpResponse() {
+        saveAll()
+        setConnectionStatus("جارٍ قياس زمن استجابة خادم FTP...")''', '''    private fun measureFtpResponse() {
+        saveAll()
+        TransferRuntime.cancelRequested = false
+        TransferRuntime.paused = false
+        setConnectionStatus("جارٍ قياس زمن استجابة خادم FTP...")''', "response measurement after cancellation")
+
 # Add marker so repeated CI builds do not patch twice.
 src = src.replace("class MainActivity : Activity() {", "class MainActivity : Activity() {\n    // " + MARKER, 1)
 path.write_text(src, encoding="utf-8")
