@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.ContentValues
+import android.provider.MediaStore
 import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -2110,6 +2112,14 @@ class MainActivity : Activity() {
         setStatus("جارٍ إلغاء تنزيل الرابط...")
     }
 
+    private fun openPkgInputStream(uri: Uri): InputStream {
+        return when (uri.scheme?.lowercase(Locale.ROOT)) {
+            "file" -> java.io.FileInputStream(java.io.File(uri.path ?: throw IllegalArgumentException("مسار PKG غير صالح")))
+            "content" -> contentResolver.openInputStream(uri) ?: throw IllegalStateException("تعذر فتح ملف PKG")
+            else -> throw IllegalArgumentException("مصدر ملف PKG غير مدعوم")
+        }
+    }
+
     private fun startDirectInstall(uri: Uri, name: String, size: Long) {
         saveAll()
         TransferRuntime.cancelRequested = false
@@ -2119,8 +2129,7 @@ class MainActivity : Activity() {
         val host = try { ps4Ip() } catch (e: Exception) { setStatus(e.message ?: "عنوان PS4 غير صالح"); return }
         val localHost = try { localIpv4() } catch (e: Exception) { setStatus(e.message ?: "تعذر تحديد عنوان الهاتف على الشبكة"); return }
         try {
-            contentResolver.openInputStream(uri)?.use { if (it.read() < 0) throw Exception("الملف فارغ أو غير قابل للقراءة") }
-                ?: throw Exception("تعذر فتح ملف PKG من الهاتف")
+            openPkgInputStream(uri).use { if (it.read() < 0) throw Exception("الملف فارغ أو غير قابل للقراءة") }
         } catch (e: Exception) { setStatus("تعذر قراءة ملف PKG: " + (e.message ?: "خطأ غير معروف")); return }
 
         Thread {
@@ -2132,7 +2141,7 @@ class MainActivity : Activity() {
                 previousServer?.close()
                 val currentServer = LocalPkgHttpServer(
                     name, size,
-                    { contentResolver.openInputStream(uri) ?: throw IllegalStateException("تعذر إعادة فتح ملف PKG") },
+                    { openPkgInputStream(uri) },
                     { sent, total, speed ->
                         runOnUiThread {
                             progress.max = 1000
