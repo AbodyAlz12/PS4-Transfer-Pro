@@ -643,7 +643,9 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         appsHeader.addView(appsTitle)
-        appsHeader.addView(smallBtn("📚 المكتبات") { showOfficialPs4Libraries() })
+        appsHeader.addView(smallBtn("📚 المكتبات") { showOfficialPs4Libraries() }.apply {
+            layoutParams = LinearLayout.LayoutParams(112, 44).apply { setMargins(4, 2, 4, 2) }
+        })
         apps.addView(appsHeader)
         val appsSearch = input("").apply {
             hint = tr("ابحث باسم التطبيق")
