@@ -769,7 +769,7 @@ class MainActivity : Activity() {
             "تم إنشاء المجلد: " to "Created folder: ",
             "فشل إنشاء المجلد:" to "Could not create folder:",
             "اسم الملف غير صالح." to "Invalid file name.",
-            "نسخة من " to "Copy of "
+            "نسخة من " to "Copy of ",
             "اضغط على المجلد لفتحه، أو اضغط مطولاً على الملف لعرض خياراته." to "Tap a folder to open it, or long-press a file for its actions.",
             "اضغط «تحديث» لعرض محتويات المجلد هنا." to "Tap Refresh to view this folder.",
             "تم إيقاف قائمة النقل مؤقتاً." to "Transfer queue paused.",
