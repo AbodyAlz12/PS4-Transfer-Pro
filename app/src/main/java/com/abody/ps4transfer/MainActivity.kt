@@ -353,7 +353,7 @@ class MainActivity : Activity() {
         val perf = card()
         perf.addView(text("إعدادات النقل والاتصال", 16f, Color.WHITE, true))
         perf.addView(switchRow("الاتصال تلقائياً بجهاز PS4 عند فتح التطبيق", "auto_connect"))
-        perf.addView(switchRow("إبقاء الشاشة مضاءة أثناء النقل", "awake"))
+        perf.addView(switchRow("إبقاء الشاشة مضاءة أثناء استخدام التطبيق", "awake"))
         perf.addView(switchRow("إعادة محاولة الملفات المتعثرة تلقائياً", "auto_retry"))
         perf.addView(switchRow("تنبيه عند انخفاض البطارية إلى 15%", "battery_alert"))
         perf.addView(switchRow("أزرار التحكم في إشعار النقل", "notification_controls"))
@@ -521,6 +521,7 @@ class MainActivity : Activity() {
             "تنبيه عند انخفاض البطارية إلى 15%" to "Warn when battery drops to 15%",
             "أزرار التحكم في إشعار النقل" to "Show controls in transfer notification",
             "إعدادات النقل والاتصال" to "Transfer and connection settings",
+"إبقاء الشاشة مضاءة أثناء استخدام التطبيق" to "Keep screen awake while using the app",
             "إلغاء وإزالة من القائمة" to "Cancel and remove from queue",
             "إلغاء الملف من قائمة النقل" to "Cancel file from transfer queue",
             "إلغاء الملف" to "Cancel file",
