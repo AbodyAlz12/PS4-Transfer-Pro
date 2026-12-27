@@ -1483,7 +1483,7 @@ class MainActivity : Activity() {
             "emusuni" to "https://store.brewology.com/v2/shots/ps4/375/icon-60b085347b66.png"
         )
         val key = urls[appId] ?: return
-        ps4AppCoverCache[key]?.let { target.setImageBitmap(it); return }
+        ps4AppCoverCache[key]?.let { target.imageTintList = null; target.setImageBitmap(it); return }
         if (!ps4AppCoverLoading.add(key)) return
         Thread {
             var bitmap: Bitmap? = null
@@ -1502,7 +1502,7 @@ class MainActivity : Activity() {
             }
             val result = bitmap
             if (result != null) runOnUiThread {
-                if (target.tag == key) target.setImageBitmap(result)
+                if (target.tag == key) { target.imageTintList = null; target.setImageBitmap(result) }
             }
         }.start()
     }
