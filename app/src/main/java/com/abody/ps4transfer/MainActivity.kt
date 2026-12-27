@@ -525,11 +525,14 @@ class MainActivity : Activity() {
         transferSettings.addView(text("عدد محاولات إعادة النقل", 13f, gray, false))
         settingAction(transferSettings, "تحديد عدد المحاولات") { chooseRetryLimit() }
         transferSettings.addView(switchRow("إبقاء الشاشة مضاءة أثناء استخدام التطبيق", "awake"))
+        transferSettings.addView(switchRow("وضع السرعة القصوى للنقل", "max_speed"))
+        transferSettings.addView(switchRow("وضع الاستقرار للاتصالات البطيئة", "stable"))
         settings.addView(transferSettings)
 
         val connectionSettings = settingCard()
         connectionSettings.addView(text("🔌 الاتصال بجهاز PS4", 16f, Color.WHITE, true))
         connectionSettings.addView(switchRow("الاتصال تلقائياً بجهاز PS4 عند فتح التطبيق", "auto_connect"))
+        connectionSettings.addView(switchRow("البحث التلقائي عن PS4 عند فتح التطبيق", "auto_discover_ps4"))
         settings.addView(connectionSettings)
 
         val fileSettings = settingCard()
@@ -563,6 +566,7 @@ class MainActivity : Activity() {
 
         val history = settingCard()
         history.addView(text("📊 السجل والإحصائيات", 16f, Color.WHITE, true))
+        history.addView(switchRow("حفظ سجل عمليات النقل", "history_enabled"))
         settingAction(history, "📜 سجل النقل") { showHistory() }
         val statsPrefs = getSharedPreferences("ps4", MODE_PRIVATE)
         val statsEnglish = prefs.getString("language", "ar") == "en"
@@ -586,6 +590,16 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         appsHeader.addView(appsTitle)
+        val appsSources = TextView(this).apply {
+            text = "المصادر"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(54, 48)
+            setOnClickListener { showOfficialPs4Libraries() }
+        }
+        appsHeader.addView(appsSources)
         val appsAdd = TextView(this).apply {
             text = "+"
             textSize = 28f
@@ -638,15 +652,15 @@ class MainActivity : Activity() {
         navBtns = mutableListOf()
         val labels = listOf("🏠\nالرئيسية", "🔌\nالاتصال", "📁\nالملفات", "⚙\nالإعدادات", "🎮\nتطبيقات PS4")
         for (i in labels.indices) {
-            val b = text(labels[i], 10.5f, gray, true)
+            val b = text(labels[i], 11.2f, gray, true)
             b.gravity = Gravity.CENTER
             b.includeFontPadding = true
             b.maxLines = 2
             b.minLines = 2
-            b.layoutParams = LinearLayout.LayoutParams(0, 64, 1f).apply {
+            b.layoutParams = LinearLayout.LayoutParams(0, 70, 1f).apply {
                 setMargins(2, 2, 2, 2)
             }
-            b.setPadding(2, 5, 2, 5)
+            b.setPadding(1, 5, 1, 5)
             b.background = rounded(Color.TRANSPARENT, 13f)
             val index = i
             b.setOnClickListener { showPage(index) }
@@ -672,6 +686,18 @@ class MainActivity : Activity() {
         root.requestApplyInsets()
         showPage(0)
         renderQueue()
+        if (phoneTreeUri == null && !prefs.getBoolean("phone_access_prompted_20261227", false)) {
+            prefs.edit().putBoolean("phone_access_prompted_20261227", true).apply()
+            window.decorView.postDelayed({
+                if (!isFinishing) {
+                    showDarkDialog(AlertDialog.Builder(this)
+                        .setTitle("السماح بملفات الهاتف")
+                        .setMessage("لإظهار مجلدات وملفات الهاتف داخل مدير الملفات في التطبيق، اختر مجلد التخزين مرة واحدة. بعد منح الإذن ستتصفح الملفات من داخل PS4 Transfer Pro.")
+                        .setPositiveButton("اختيار مجلد الهاتف") { _, _ -> showPage(2) }
+                        .setNegativeButton("لاحقاً", null))
+                }
+            }, 1200L)
+        }
         // Automatic LAN discovery starts on launch; no need to open the connection tab.
         if (prefs.getBoolean("auto_discover_ps4", true)) {
             window.decorView.postDelayed({ if (!isFinishing && !discoveryRunning) discover() }, 900L)
@@ -1065,7 +1091,7 @@ class MainActivity : Activity() {
         t.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         r.addView(t)
         val s = Switch(this)
-        s.isChecked = prefs.getBoolean(key, key == "auto_connect" || key == "auto_retry" || key == "battery_alert" || key == "notification_controls" || key == "show_hidden_files" || key == "confirm_delete" || key == "confirm_clear_queue")
+        s.isChecked = prefs.getBoolean(key, key == "auto_connect" || key == "auto_discover_ps4" || key == "auto_retry" || key == "battery_alert" || key == "notification_controls" || key == "show_hidden_files" || key == "confirm_delete" || key == "confirm_clear_queue" || key == "max_speed" || key == "history_enabled")
         if (key == "awake" && s.isChecked) {
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
@@ -1131,6 +1157,21 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_seed_20261227", true).apply()
             if (catalogChanged) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_extra_apps_20261227", false)) {
+            val extraApps = listOf(
+                Ps4AppEntry("ps4store", "PS4 Store", "متجر Homebrew من LightningMods. ملف PKG المتاح هنا هو إصدار 4.5؛ إصدار 4.7 لا يوفّر ملف PKG ضمن أصول الإصدار المنشورة.", "متاجر", "v4.5", 24772608L, "", "https://github.com/LightningMods/PS4-Store/releases/download/4.5/Store-R2.pkg"),
+                Ps4AppEntry("ps4cheats", "PS4 Cheats Manager", "إدارة ملفات الغش للألعاب على PS4. يتطلب بيئة Homebrew متوافقة.", "أدوات", "v1.2.2", 19202048L, "", "https://github.com/bucanero/PS4CheatsManager/releases/download/v1.2.2/IV0000-CHTM00777_00-PS4CHEATSMANAGER.pkg")
+            )
+            var changed = false
+            extraApps.forEach { app ->
+                if (result.none { it.id == app.id }) {
+                    result.add(app)
+                    changed = true
+                }
+            }
+            catalogPrefs.edit().putBoolean("ps4_catalog_extra_apps_20261227", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         return result
     }
 
@@ -1147,7 +1188,8 @@ class MainActivity : Activity() {
                     "apollo" to "bucanero/apollo-ps4",
                     "sspi" to "Xyhlo/SSPI",
                     "orbiskit" to "hiya1985/OrbisKit",
-                    "ps4hub" to "laroping/ps4hub"
+                    "ps4hub" to "laroping/ps4hub",
+                    "ps4cheats" to "bucanero/PS4CheatsManager"
                 )
                 val current = loadPs4Apps().toMutableList()
                 for ((id, repository) in repos) {
@@ -1325,6 +1367,8 @@ class MainActivity : Activity() {
                         "orbiskit" -> "https://raw.githubusercontent.com/hiya1985/OrbisKit/main/sce_sys/icon0.png"
                         "ps4hub" -> "https://raw.githubusercontent.com/laroping/ps4hub/main/media/ps4hub.png"
                         "orbisfox" -> "https://raw.githubusercontent.com/Wkrotik/OrbisFox/main/assets/icon.jpg"
+                        "ps4store" -> "https://raw.githubusercontent.com/LightningMods/PS4-Store/master/App%20Media-Assets/sce_sys/icon0.png"
+                        "ps4cheats" -> "https://raw.githubusercontent.com/bucanero/PS4CheatsManager/main/assets/images/cheat.png"
                         else -> ""
                     }
                     cover.tag = coverUrl
@@ -1343,11 +1387,7 @@ class MainActivity : Activity() {
                         setTextColor(Color.WHITE); gravity = Gravity.CENTER
                         background = rounded(green, 10f); setPadding(12, 8, 12, 8)
                         setOnClickListener {
-                            showDarkDialog(AlertDialog.Builder(this@MainActivity)
-                                .setTitle("تثبيت " + entry.name)
-                                .setMessage("سيتم تنزيل ملف PKG عند الحاجة ثم إرساله إلى PS4 عبر الشبكة. تأكد من تشغيل GoldHEN وRemote Package Installer على الجهاز.")
-                                .setPositiveButton("ابدأ التثبيت") { _, _ -> installPs4App(entry) }
-                                .setNegativeButton("إلغاء", null))
+                            showPs4AppInstallTarget(entry)
                         }
                     })
                     addView(line)
@@ -1363,6 +1403,38 @@ class MainActivity : Activity() {
                 ps4AppsBox.addView(itemCard)
             }
         }
+    }
+
+    private fun showOfficialPs4Libraries() {
+        val names = arrayOf(
+            "Homebrew Store — PS4-Store",
+            "Itemzflow",
+            "PS4-Xplorer",
+            "Apollo Save Tool",
+            "PS4 Cheats Manager",
+            "GoldHEN Cheats Manager",
+            "GoldHEN",
+            "Apollo Saves Database"
+        )
+        val urls = arrayOf(
+            "https://github.com/LightningMods/PS4-Store",
+            "https://github.com/LightningMods/Itemzflow",
+            "https://github.com/Lapy055/PS4-Xplorer",
+            "https://github.com/bucanero/apollo-ps4",
+            "https://github.com/bucanero/PS4CheatsManager",
+            "https://github.com/GoldHEN/GoldHEN_Cheat_Manager",
+            "https://github.com/GoldHEN/GoldHEN",
+            "https://github.com/bucanero/apollo-saves"
+        )
+        showDarkDialog(AlertDialog.Builder(this)
+            .setTitle("مكتبات ومصادر PS4 الرسمية")
+            .setItems(names) { _, which ->
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(urls[which])))
+                } catch (_: Exception) {
+                    setStatus("تعذر فتح رابط المصدر.")
+                }
+            }.setNegativeButton("إغلاق", null))
     }
 
     private fun showAddPs4AppOptions() {
@@ -1439,9 +1511,29 @@ class MainActivity : Activity() {
             (if (entry.size > 0L) fmt(entry.size) else "غير معروف") +
             "\nالمصدر: " + (if (entry.url.isNotBlank()) "رابط مباشر" else "ملف محفوظ على الهاتف")
         showDarkDialog(AlertDialog.Builder(this).setTitle(entry.name).setMessage(message)
-            .setPositiveButton("تثبيت") { _, _ -> installPs4App(entry) }
+            .setPositiveButton("تثبيت") { _, _ -> showPs4AppInstallTarget(entry) }
             .setNeutralButton("خيارات") { _, _ -> showPs4AppActions(entry) }
             .setNegativeButton("إغلاق", null))
+    }
+
+    private fun showPs4AppInstallTarget(entry: Ps4AppEntry) {
+        showDarkDialog(AlertDialog.Builder(this)
+            .setTitle("اختر وجهة التطبيق")
+            .setItems(arrayOf("تثبيت على جهاز PS4", "تنزيل ملف PKG إلى الهاتف")) { _, which ->
+                if (which == 0) {
+                    showDarkDialog(AlertDialog.Builder(this)
+                        .setTitle("تثبيت " + entry.name + " على PS4")
+                        .setMessage("تأكد من اتصال PS4 وتشغيل GoldHEN وRemote Package Installer. التثبيت المباشر يعتمد على توافق الجهاز والـFirmware.")
+                        .setPositiveButton("ابدأ التثبيت") { _, _ -> installPs4App(entry) }
+                        .setNegativeButton("إلغاء", null))
+                } else if (which == 1) {
+                    showDarkDialog(AlertDialog.Builder(this)
+                        .setTitle("تنزيل PKG إلى الهاتف")
+                        .setMessage("ملف PS4 PKG لا يُثبت كتطبيق Android؛ سيتم تنزيله إلى Download داخل مجلد PS4 Transfer Pro.")
+                        .setPositiveButton("تنزيل") { _, _ -> downloadPs4AppToDownloads(entry) }
+                        .setNegativeButton("إلغاء", null))
+                }
+            }.setNegativeButton("إلغاء", null))
     }
 
     private fun showPs4AppActions(entry: Ps4AppEntry) {
@@ -1708,6 +1800,8 @@ class MainActivity : Activity() {
             navBtns[i].setTextColor(if (i == index) Color.WHITE else gray)
             navBtns[i].background = rounded(if (i == index) blue else Color.TRANSPARENT, 13f)
             navBtns[i].elevation = if (i == index) 5f else 0f
+            navBtns[i].animate().scaleX(if (i == index) 1f else 0.97f)
+                .scaleY(if (i == index) 1f else 0.97f).setDuration(160L).start()
         }
         filesBackButton.visibility = if (index == 2) View.VISIBLE else View.GONE
         if (index == 2) {
@@ -2133,7 +2227,7 @@ class MainActivity : Activity() {
             phoneFolderStack.clear()
             getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("phone_tree_uri", treeUri.toString()).apply()
             showingPhoneFiles = true
-            showPhoneFiles()
+            showPage(2)
         }
     }
 
@@ -2635,16 +2729,21 @@ class MainActivity : Activity() {
         }
     }
 
-    inner class Ftp(private val host: String, private val port: Int) {
+    private fun ftpIoTimeout(): Int =
+        if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("stable", false)) 120000 else 60000
+
+    inner class Ftp(private val host: String, private val port: Int, private val ioTimeout: Int = ftpIoTimeout()) {
         private val socket = Socket()
         private lateinit var reader: BufferedReader
         private lateinit var writer: OutputStream
         private val dataSockets = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
 
         fun connect() {
+            if (host.isBlank() || port !in 1..65535) throw Exception("عنوان PS4 أو منفذ FTP غير صالح")
             socket.connect(InetSocketAddress(host, port), 10000)
-            socket.soTimeout = 30000
-            reader = BufferedReader(InputStreamReader(socket.getInputStream()))
+            socket.soTimeout = ioTimeout
+            socket.tcpNoDelay = true
+            reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.US_ASCII))
             writer = socket.getOutputStream()
             val greeting = readReply()
             if (!greeting.startsWith("2")) throw Exception("رفض خادم FTP الاتصال: $greeting")
@@ -2673,7 +2772,7 @@ class MainActivity : Activity() {
         }
 
         fun send(cmd: String): String {
-            writer.write((cmd + "\r\n").toByteArray())
+            writer.write((cmd + "\r\n").toByteArray(Charsets.ISO_8859_1))
             writer.flush()
             return readReply()
         }
@@ -2681,38 +2780,35 @@ class MainActivity : Activity() {
         fun data(): Socket {
             val reply = send("PASV")
             if (!reply.startsWith("227")) throw Exception("رفض خادم FTP وضع PASV: " + reply)
-            val start = reply.indexOf('(')
-            val end = reply.indexOf(')', start)
-            if (start < 0 || end <= start) throw Exception("استجابة PASV غير صالحة: " + reply)
-            val values = reply.substring(start + 1, end).split(",").map { it.trim().toIntOrNull() }
-            if (values.size != 6 || values.any { it == null || it !in 0..255 }) {
-                throw Exception("بيانات منفذ PASV غير صالحة: " + reply)
-            }
-            val p = values[4]!! * 256 + values[5]!!
-            if (p !in 1..65535) throw Exception("منفذ PASV خارج النطاق.")
-            // Use the configured PS4 host, not an arbitrary address advertised by the FTP server.
+            val match = Regex("""\((\d{1,3}(?:,\d{1,3}){5})\)""").find(reply)
+                ?: throw Exception("رد PASV غير مفهوم من PS4: " + reply)
+            val parts = match.groupValues[1].split(",").mapNotNull { it.trim().toIntOrNull() }
+            if (parts.size != 6 || parts.any { it !in 0..255 }) throw Exception("عنوان PASV غير صالح: " + reply)
+            val advertisedIp = parts.take(4).joinToString(".")
+            val dataPort = parts[4] * 256 + parts[5]
+            if (dataPort !in 1..65535) throw Exception("منفذ بيانات FTP غير صالح")
+            // PS4 FTP servers sometimes advertise an unreachable or private PASV host.
+            val targetIp = if (advertisedIp == "0.0.0.0" || advertisedIp.startsWith("127.") ||
+                advertisedIp.startsWith("169.254.") || advertisedIp != host) host else advertisedIp
             val ds = Socket()
             try {
-                ds.connect(InetSocketAddress(host, p), 10000)
-                ds.soTimeout = 30000
+                ds.connect(InetSocketAddress(targetIp, dataPort), 10000)
+                ds.soTimeout = ioTimeout
                 ds.tcpNoDelay = true
-                try { ds.sendBufferSize = 1024 * 1024 } catch (_: Exception) {}
-                try { ds.receiveBufferSize = 1024 * 1024 } catch (_: Exception) {}
+                val bufferSize = if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("max_speed", true)) 1024 * 1024 else 256 * 1024
+                try { ds.sendBufferSize = bufferSize } catch (_: Exception) {}
+                try { ds.receiveBufferSize = bufferSize } catch (_: Exception) {}
                 dataSockets.add(ds)
                 return ds
             } catch (e: Exception) {
                 try { ds.close() } catch (_: Exception) {}
-                throw e
+                throw Exception("تعذر فتح قناة بيانات FTP على $targetIp:$dataPort: ${e.message}", e)
             }
         }
 
         fun close() {
-            // Close every passive data socket first so no stale transfer channel
-            // is left open if an operation exits through an exception.
             dataSockets.forEach { try { it.close() } catch (_: Exception) {} }
             dataSockets.clear()
-            // Send QUIT without waiting for a reply; the control socket is then
-            // closed while the Wi-Fi/IP connection itself remains untouched.
             try {
                 if (socket.isConnected && !socket.isClosed) {
                     writer.write("QUIT\r\n".toByteArray(Charsets.ISO_8859_1))
@@ -2724,13 +2820,28 @@ class MainActivity : Activity() {
     }
 
     private fun ftp(block: (Ftp) -> Unit) {
-        val f = Ftp(ps4Ip(), ftpPort())
-        try {
-            f.connect()
-            block(f)
-        } finally {
-            f.close()
+        var lastConnectError: Exception? = null
+        for (attempt in 0..2) {
+            val f = Ftp(ps4Ip(), ftpPort())
+            try {
+                try {
+                    f.connect()
+                } catch (e: Exception) {
+                    lastConnectError = e
+                    if (attempt >= 2) throw e
+                    try { Thread.sleep(350L) } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        throw e
+                    }
+                    continue
+                }
+                block(f)
+                return
+            } finally {
+                f.close()
+            }
         }
+        throw lastConnectError ?: Exception("تعذر الاتصال بخادم FTP.")
     }
 
     private fun enqueueFiles(uris: List<Uri>) {
@@ -4107,6 +4218,7 @@ class MainActivity : Activity() {
 
     private fun recordTransfer(action: String, name: String) {
         val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        if (!prefs.getBoolean("history_enabled", true)) return
         val history = prefs.getStringSet("transfer_history", emptySet())?.toMutableSet() ?: mutableSetOf()
         history.add(System.currentTimeMillis().toString() + " | " + action + " | " + name)
         prefs.edit().putStringSet("transfer_history", history).apply()
