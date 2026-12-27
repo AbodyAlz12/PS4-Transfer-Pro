@@ -2558,7 +2558,7 @@ class MainActivity : Activity() {
         val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
         val actions = if (english) arrayOf("Download to phone", "Copy inside PS4", "Rename", "Delete")
             else arrayOf("تنزيل إلى الهاتف", "نسخ داخل PS4", "إعادة تسمية", "حذف")
-        AlertDialog.Builder(this@MainActivity).setTitle(name)
+        showDarkDialog(AlertDialog.Builder(this@MainActivity).setTitle(name)
             .setMessage(tr("الحجم: ") + fmt(size) + "\n" + tr("المسار: ") + currentPath)
             .setItems(actions) { _, which ->
                 when (which) {
@@ -2572,7 +2572,7 @@ class MainActivity : Activity() {
                     2 -> askName("الاسم الجديد") { newName -> renameRemote(name, newName) }
                     3 -> requestDeleteRemote(name)
                 }
-            }.setNegativeButton("إلغاء", null).show()
+            }.setNegativeButton("إلغاء", null))
     }
 
     private fun fileName(uri: Uri): String {
@@ -3614,19 +3614,22 @@ class MainActivity : Activity() {
                                     pathText.text = "📂 " + currentPath
                                     showFiles()
                                 } else {
-                                    showRemoteFileActions(name, size)
+                                    showDarkDialog(AlertDialog.Builder(this@MainActivity)
+                                        .setTitle(name)
+                                        .setMessage(tr("الحجم: ") + fmt(size) + "\n" + tr("المسار: ") + currentPath)
+                                        .setPositiveButton("إغلاق", null))
                                 }
                             }
                             file.setOnLongClickListener {
                                 if (isDir) {
-                                    AlertDialog.Builder(this@MainActivity).setTitle(name)
+                                    showDarkDialog(AlertDialog.Builder(this@MainActivity).setTitle(name)
                                         .setItems(arrayOf("فتح المجلد", "حذف المجلد")) { _, which ->
                                             if (which == 0) {
                                                 currentPath = currentPath.trimEnd('/') + "/" + name
                                                 pathText.text = "📂 " + currentPath
                                                 showFiles()
                                             } else requestDeleteRemote(name)
-                                        }.setNegativeButton("إلغاء", null).show()
+                                        }.setNegativeButton("إلغاء", null))
                                 } else {
                                     showRemoteFileActions(name, size)
                                 }
