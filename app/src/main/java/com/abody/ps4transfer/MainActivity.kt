@@ -276,24 +276,67 @@ class MainActivity : Activity() {
         filesBox.addView(text("اضغط عرض الملفات باش تظهر هنا", 13f, gray, false))
         files.addView(filesBox)
 
+        // ===== مكتبة تطبيقات PS4 =====
+        val apps = page()
+        apps.addView(text("مكتبة تطبيقات PS4", 19f, Color.WHITE, true))
+        apps.addView(text("روابط مشاريع معروفة. افتح صفحة المشروع لمراجعة الإصدار والمتطلبات قبل تنزيل PKG.", 13f, gray, false))
+        apps.addView(text("مديرو الألعاب والملفات", 16f, Color.WHITE, true))
+        apps.addView(libraryCard("🛍 Homebrew Store", "متجر لتصفح تطبيقات وأدوات Homebrew على PS4.", "https://github.com/LightningMods/PS4-Store"))
+        apps.addView(libraryCard("🎮 Itemzflow", "إدارة الألعاب والتطبيقات وقائمة تشغيل بديلة على PS4.", "https://github.com/LightningMods/Itemzflow"))
+        apps.addView(libraryCard("📁 PS4-Xplorer", "مدير ملفات لاستعراض ملفات ومجلدات جهاز PS4.", "https://github.com/Lapy055/PS4-Xplorer"))
+        apps.addView(text("الحفظ والأدوات المساعدة", 16f, Color.WHITE, true))
+        apps.addView(libraryCard("💾 Apollo Save Tool", "إدارة النسخ المحفوظة وتصديرها واستيرادها.", "https://github.com/bucanero/apollo-ps4"))
+        apps.addView(libraryCard("🎯 PS4 Cheats Manager", "إدارة ملفات الغش والتحديثات المتوافقة مع GoldHEN.", "https://github.com/bucanero/PS4CheatsManager"))
+        apps.addView(libraryCard("🧩 GoldHEN Cheats Manager", "مدير ملفات الغش الخاصة بـ GoldHEN.", "https://github.com/GoldHEN/GoldHEN_Cheat_Manager"))
+        apps.addView(text("النظام ومصادر التطوير", 16f, Color.WHITE, true))
+        apps.addView(libraryCard("⚙ GoldHEN", "مشروع Homebrew Enabler ومصدره الرسمي.", "https://github.com/GoldHEN/GoldHEN"))
+        apps.addView(libraryCard("📚 Apollo Saves Database", "قاعدة بيانات مجتمعية لملفات الحفظ المستخدمة مع Apollo.", "https://github.com/bucanero/apollo-saves"))
+
         // ===== الإعدادات =====
         val settings = page()
         settings.addView(text("الإعدادات والميزات", 19f, Color.WHITE, true))
         val perf = card()
-        perf.addView(text("إعدادات الأداء", 16f, Color.WHITE, true))
-        perf.addView(switchRow("وضع السرعة القصوى", "fast"))
-        perf.addView(switchRow("وضع الاستقرار", "stable"))
+        perf.addView(text("الأداء والاتصال", 16f, Color.WHITE, true))
+        perf.addView(switchRow("وضع السرعة القصوى (مخزن نقل أكبر)", "fast"))
+        perf.addView(switchRow("وضع الاستقرار (مهلة اتصال أطول)", "stable"))
         perf.addView(switchRow("منع إطفاء الشاشة أثناء النقل", "awake"))
-        perf.addView(switchRow("فحص سلامة الملف قبل النقل", "check"))
-        perf.addView(switchRow("إعادة المحاولة تلقائياً عند الفشل", "retry"))
+        perf.addView(switchRow("التحقق من حجم الملف بعد الرفع", "check"))
+        perf.addView(switchRow("إعادة المحاولة عند فشل اتصال FTP", "retry"))
         settings.addView(perf)
+        val display = card()
+        display.addView(text("العرض والسجل", 16f, Color.WHITE, true))
+        display.addView(switchRow("إظهار سرعة وتقدم النقل", "show_speed"))
+        display.addView(switchRow("حفظ سجل عمليات النقل", "history_enabled"))
+        display.addView(switchRow("تأكيد قبل حذف ملفات PS4", "confirm_delete"))
+        display.addView(switchRow("اختبار الاتصال تلقائياً عند فتح التطبيق", "auto_test"))
+        settings.addView(display)
+        val toolsCard = card()
+        toolsCard.addView(text("أدوات الصيانة", 16f, Color.WHITE, true))
+        val toolsRow = row()
+        toolsRow.addView(smallBtn("📜 سجل النقل") { showHistory() })
+        toolsRow.addView(smallBtn("🧹 مسح السجل") {
+            AlertDialog.Builder(this).setTitle("مسح سجل النقل؟")
+                .setMessage("سيتم حذف سجل العمليات المحفوظ على الهاتف.")
+                .setPositiveButton("مسح") { _, _ -> getSharedPreferences("ps4", MODE_PRIVATE).edit().remove("transfer_history").apply(); setStatus("تم مسح السجل") }
+                .setNegativeButton("إلغاء", null).show()
+        })
+        toolsCard.addView(toolsRow)
+        toolsCard.addView(smallBtn("↩ استعادة إعدادات الأداء الافتراضية") {
+            AlertDialog.Builder(this).setTitle("استعادة الإعدادات")
+                .setMessage("سيتم إرجاع مفاتيح الأداء والعرض إلى قيمها الافتراضية.")
+                .setPositiveButton("استعادة") { _, _ ->
+                    getSharedPreferences("ps4", MODE_PRIVATE).edit().remove("fast").remove("stable")
+                        .remove("awake").remove("check").remove("retry").remove("show_speed")
+                        .remove("history_enabled").remove("confirm_delete").remove("auto_test").apply()
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    AlertDialog.Builder(this).setMessage("أعد فتح صفحة الإعدادات لتحديث القيم الافتراضية.").setPositiveButton("حسناً", null).show()
+                }.setNegativeButton("إلغاء", null).show()
+        })
+        settings.addView(toolsCard)
         val info = card()
         info.addView(text("ℹ عن التطبيق", 16f, Color.WHITE, true))
-        info.addView(text("PS4 Transfer Pro\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\nالمنفذ الافتراضي 2121", 13f, gray, false))
+        info.addView(text("PS4 Transfer Pro\\nنقل الملفات إلى PS4 عبر FTP والتثبيت عبر Remote Package Installer\\nمنفذ FTP الافتراضي 2121", 13f, gray, false))
         settings.addView(info)
-        val historyRow = row()
-        historyRow.addView(smallBtn("📜 سجل النقل") { showHistory() })
-        settings.addView(historyRow)
 
         // ===== شريط القوائم تحت =====
         val nav = LinearLayout(this)
@@ -301,7 +344,7 @@ class MainActivity : Activity() {
         nav.setBackgroundColor(Color.parseColor("#0F1A2E"))
         nav.setPadding(8, 10, 8, 10)
         navBtns = mutableListOf()
-        val labels = listOf("🏠\nالرئيسية", "🔌\nالاتصال", "📁\nالملفات", "⚙\nالإعدادات")
+        val labels = listOf("🏠\nالرئيسية", "🔌\nالاتصال", "📁\nالملفات", "🎮\nتطبيقات PS4", "⚙\nالإعدادات")
         for (i in labels.indices) {
             val b = text(labels[i], 15f, gray, true)
             b.gravity = Gravity.CENTER
@@ -316,6 +359,21 @@ class MainActivity : Activity() {
 
         setContentView(root)
         showPage(0)
+        if (prefs.getBoolean("awake", false)) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (prefs.getBoolean("auto_test", false)) testConnection()
+    }
+
+    private fun libraryCard(title: String, description: String, url: String): LinearLayout {
+        val c = card()
+        c.addView(text(title, 16f, Color.WHITE, true))
+        c.addView(text(description, 13f, gray, false))
+        val r = row()
+        r.addView(smallBtn("فتح صفحة المشروع") {
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            catch (e: Exception) { setStatus("تعذر فتح الرابط: " + e.message) }
+        })
+        c.addView(r)
+        return c
     }
 
     private fun switchRow(label: String, key: String): LinearLayout {
@@ -330,9 +388,12 @@ class MainActivity : Activity() {
         s.isChecked = prefs.getBoolean(key, false)
         s.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(key, checked).apply()
-            if (key == "awake") {
-                if (checked) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            when (key) {
+                "awake" -> {
+                    if (checked) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+                "show_speed" -> speedText.visibility = if (checked) View.VISIBLE else View.GONE
             }
         }
         r.addView(s)
@@ -465,7 +526,8 @@ class MainActivity : Activity() {
                         var received = 0L
                         ds.getInputStream().use { input ->
                             output.use { out ->
-                                val buffer = ByteArray(262144)
+                                val fastMode = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("fast", false)
+                        val buffer = ByteArray(if (fastMode) 524288 else 131072)
                                 while (true) {
                                     val count = input.read(buffer)
                                     if (count < 0) break
@@ -535,7 +597,7 @@ class MainActivity : Activity() {
         return String.format(Locale.US, "%.2f GB", bytes / 1073741824.0)
     }
 
-    inner class Ftp(private val host: String, private val port: Int) {
+    inner class Ftp(private val host: String, private val port: Int, private val ioTimeout: Int) {
         private val socket = Socket()
         private lateinit var reader: BufferedReader
         private lateinit var writer: OutputStream
@@ -543,7 +605,7 @@ class MainActivity : Activity() {
         fun connect() {
             if (host.isBlank() || port !in 1..65535) throw Exception("عنوان PS4 أو منفذ FTP غير صالح")
             socket.connect(InetSocketAddress(host, port), 10000)
-            socket.soTimeout = 30000
+            socket.soTimeout = ioTimeout
             socket.tcpNoDelay = true
             reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.US_ASCII))
             writer = socket.getOutputStream()
@@ -596,7 +658,7 @@ class MainActivity : Activity() {
             val ds = Socket()
             try {
                 ds.connect(InetSocketAddress(targetIp, dataPort), 10000)
-                ds.soTimeout = 60000
+                ds.soTimeout = ioTimeout
                 ds.tcpNoDelay = true
                 return ds
             } catch (e: Exception) {
@@ -612,8 +674,24 @@ class MainActivity : Activity() {
     }
 
     private fun ftp(block: (Ftp) -> Unit) {
-        val f = Ftp(ps4Ip(), ftpPort())
-        f.connect()
+        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        val timeout = if (prefs.getBoolean("stable", false)) 120000 else 60000
+        val retries = if (prefs.getBoolean("retry", false)) 2 else 0
+        var connected: Ftp? = null
+        var lastError: Exception? = null
+        for (attempt in 0..retries) {
+            val candidate = Ftp(ps4Ip(), ftpPort(), timeout)
+            try {
+                candidate.connect()
+                connected = candidate
+                break
+            } catch (e: Exception) {
+                lastError = e
+                candidate.close()
+                if (attempt < retries) Thread.sleep(700L * (attempt + 1))
+            }
+        }
+        val f = connected ?: throw Exception("تعذر الاتصال بعد ${retries + 1} محاولة: ${lastError?.message}")
         try { block(f) } finally { f.close() }
     }
 
@@ -660,6 +738,8 @@ class MainActivity : Activity() {
                             }
                         }
                         out.flush(); out.close(); input.close(); ds.close()
+                        val verifySize = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("check", false)
+                        if (verifySize && total > 0L && sent != total) throw Exception("فشل التحقق من حجم الملف: أُرسل $sent من $total بايت")
                         val done = f.readReply()
                         if (!done.startsWith("2")) throw Exception("الرفع فشل: " + done)
                     }
@@ -830,14 +910,14 @@ class MainActivity : Activity() {
                                         .setMessage("الحجم: " + fmt(entrySize) + "\nالمسار: " + currentPath)
                                         .setPositiveButton("تنزيل") { _, _ -> startDownload(entryName) }
                                         .setNeutralButton("إعادة تسمية") { _, _ -> askName("الاسم الجديد") { newName -> renameRemote(entryName, newName) } }
-                                        .setNegativeButton("حذف") { _, _ -> deleteRemote(entryName) }
+                                        .setNegativeButton("حذف") { _, _ -> requestDeleteRemote(entryName) }
                                         .show()
                                 }
                             }
                             c.setOnLongClickListener {
                                 AlertDialog.Builder(this@MainActivity)
                                     .setTitle("حذف " + entryName + "؟")
-                                    .setPositiveButton("حذف") { _, _ -> deleteRemote(entryName) }
+                                    .setPositiveButton("حذف") { _, _ -> requestDeleteRemote(entryName) }
                                     .setNegativeButton("إلغاء", null)
                                     .show()
                                 true
@@ -886,6 +966,7 @@ class MainActivity : Activity() {
 
     private fun recordTransfer(action: String, name: String) {
         val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        if (!prefs.getBoolean("history_enabled", true)) return
         val history = prefs.getStringSet("transfer_history", emptySet())?.toMutableSet() ?: mutableSetOf()
         history.add(System.currentTimeMillis().toString() + " | " + action + " | " + name)
         prefs.edit().putStringSet("transfer_history", history).apply()
@@ -913,6 +994,16 @@ class MainActivity : Activity() {
                 setStatus("فشل إنشاء المجلد: " + e.message)
             }
         }.start()
+    }
+
+    private fun requestDeleteRemote(name: String) {
+        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        if (prefs.getBoolean("confirm_delete", true)) {
+            AlertDialog.Builder(this).setTitle("تأكيد الحذف")
+                .setMessage("هل تريد حذف $name من جهاز PS4؟")
+                .setPositiveButton("حذف") { _, _ -> deleteRemote(name) }
+                .setNegativeButton("إلغاء", null).show()
+        } else deleteRemote(name)
     }
 
     private fun deleteRemote(name: String) {
