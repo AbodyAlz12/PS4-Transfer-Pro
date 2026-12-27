@@ -1314,7 +1314,7 @@ class MainActivity : Activity() {
                     o.optLong("size", 0L), o.optString("uri"), o.optString("url"), o.optLong("updatedAt", 0L)))
             }
         } catch (_: Exception) {}
-        result.removeAll { it.id == "chordwave" }
+        if (result.removeAll { it.id == "chordwave" }) savePs4Apps(result)
         val builtInApps = listOf(
             Ps4AppEntry("apollo", "Apollo Save Tool", "إدارة وحفظ ونسخ واستعادة ملفات حفظ الألعاب. المصدر الرسمي: bucanero/apollo-ps4.", "أدوات", "v2.5.0", 23330816L, "", "https://github.com/bucanero/apollo-ps4/releases/latest/download/IV0000-APOL00004_00-APOLLO0000000PS4.pkg"),
             Ps4AppEntry("sspi", "SSPI Package Installer", "مدير حزم homebrew مع تنزيلات قابلة للاستئناف. يتطلب PS4 مفعلاً لتشغيل homebrew.", "متاجر", "v5.11.7", 157351936L, "", "https://github.com/Xyhlo/SSPI/releases/latest/download/sspi5.11.7.pkg"),
@@ -1944,7 +1944,6 @@ class MainActivity : Activity() {
                         "itemzflow" -> intArrayOf(Color.parseColor("#286B9C"), Color.parseColor("#102B48"))
                         "ps4xplorer" -> intArrayOf(Color.parseColor("#287A69"), Color.parseColor("#123B34"))
                         "orbisrpc" -> intArrayOf(Color.parseColor("#D7B928"), Color.parseColor("#51410B"))
-                        "chordwave" -> intArrayOf(Color.parseColor("#6A5840"), Color.parseColor("#2B241B"))
                         "emusuni" -> intArrayOf(Color.parseColor("#273C9A"), Color.parseColor("#111C49"))
                         "ps4sx2" -> intArrayOf(Color.parseColor("#512C93"), Color.parseColor("#160B31"))
                         "rpcs3ps4" -> intArrayOf(Color.parseColor("#303030"), Color.parseColor("#090909"))
@@ -2000,7 +1999,6 @@ class MainActivity : Activity() {
                         "orbit" -> "https://store.brewology.com/v2/shots/ps4/7739/icon-5e5bebf7f7f0.png"
                         "tvhp" -> "https://store.brewology.com/v2/shots/ps4/428/icon-b7a409c3575f.png"
                         "orbisrpc" -> "https://store.brewology.com/v2/shots/ps4/438/icon-9175c8bdf869.png"
-                        "chordwave" -> "https://store.brewology.com/v2/shots/ps4/5130/icon-b394c9011f87.png"
                         "emusuni" -> "https://store.brewology.com/v2/shots/ps4/375/icon-60b085347b66.png"
                         "ps4sx2" -> "https://store.brewology.com/v2/shots/ps4/5129/icon-3f31610e7a5e.png"
                         "rpcs3ps4" -> "https://store.brewology.com/v2/shots/ps4/5172/icon-e06573ed6b54.png"
@@ -2031,7 +2029,7 @@ class MainActivity : Activity() {
                     line.addView(info)
                     val sourceOnly = isPs4AppSourceOnly(entry)
                     line.addView(Button(this@MainActivity).apply {
-                        text = "تثبيت"
+                        text = if (sourceOnly) "فتح المصدر" else "تثبيت"
                         textSize = 14f
                         typeface = Typeface.DEFAULT_BOLD
                         isAllCaps = false
