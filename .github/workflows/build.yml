@@ -38,7 +38,7 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add app/src/main/java/com/abody/ps4transfer/MainActivity.kt
             git commit -m "Fix file manager, PS4 app catalog and connection cleanup"
-            git push
+            git push origin HEAD:refs/heads/${GITHUB_REF_NAME}
           fi
 
       - name: Build debug APK
