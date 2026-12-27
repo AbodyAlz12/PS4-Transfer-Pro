@@ -195,7 +195,7 @@ class MainActivity : Activity() {
             val remaining = (liveTransferTotal - liveTransferSent).coerceAtLeast(0L)
             val eta = if (speed > 1.0 && remaining > 0L) formatEta(kotlin.math.ceil(remaining / speed).toLong())
                 else if (remaining == 0L) "0 ثانية" else "جارٍ انتظار البيانات..."
-            speedText.text = liveTransferName + "\\n" + fmt(liveTransferSent) +
+            speedText.text = liveTransferName + "\n" + fmt(liveTransferSent) +
                 (if (liveTransferTotal > 0L) " / " + fmt(liveTransferTotal) else "") +
                 " • " + String.format(Locale.US, "%.2f MB/s", speed / 1048576.0) +
                 "\\nالوقت المتبقي: " + eta
@@ -5355,9 +5355,9 @@ runOnUiThread {
                         runOnUiThread {
                             progress.max = 1000
                             progress.progress = if (totalSize > 0L) ((copied.toDouble() / totalSize) * 1000.0).toInt().coerceIn(0, 1000) else 0
-                            speedText.text = "نسخ داخل PS4: " + targetName + "\\n" + fmt(copied) +
+                            speedText.text = "نسخ داخل PS4: " + targetName + "\n" + fmt(copied) +
                                 (if (totalSize > 0L) " / " + fmt(totalSize) else "") + " • " +
-                                String.format(Locale.US, "%.2f MB/s", speed) + "\\n" + tr("الوقت المتبقي: ") + eta
+                                String.format(Locale.US, "%.2f MB/s", speed) + "\n" + tr("الوقت المتبقي: ") + eta
                         }
                         lastUpdate = now
                     }
