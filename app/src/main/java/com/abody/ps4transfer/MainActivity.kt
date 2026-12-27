@@ -15,6 +15,10 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.view.ViewGroup
+import androidx.core.content.FileProvider
 import android.os.Bundle
 import android.os.BatteryManager
 import android.os.Build
@@ -92,6 +96,14 @@ class MainActivity : Activity() {
     private var currentPath = "/"
     private var pendingDownloadName = ""
     @Volatile private var discoveryRunning = false
+    private val discoveryHandler = Handler(Looper.getMainLooper())
+    private val periodicDiscovery = object : Runnable {
+        override fun run() {
+            if (isFinishing) return
+            if (::ipInput.isInitialized && !discoveryRunning) discover()
+            discoveryHandler.postDelayed(this, 45000L)
+        }
+    }
     private var sortMode = "name_asc"
     private var searchTerm = ""
     private var pendingRemoteCopyPath: String? = null
@@ -403,6 +415,8 @@ class MainActivity : Activity() {
             setOnClickListener {
                 showingPhoneFiles = true
                 updateFileSourceTabs()
+                filesBox.removeAllViews()
+                filesBox.addView(text("جارٍ فتح ملفات الهاتف...", 14f, gray, false))
                 showPhoneFiles()
             }
         }
@@ -413,6 +427,8 @@ class MainActivity : Activity() {
             setOnClickListener {
                 showingPhoneFiles = false
                 updateFileSourceTabs()
+                filesBox.removeAllViews()
+                filesBox.addView(text("جارٍ الاتصال بملفات PS4...", 14f, gray, false))
                 showFiles()
             }
         }
@@ -3572,10 +3588,10 @@ runOnUiThread {
                                     val input = BufferedInputStream(
                                         contentResolver.openInputStream(task.uri)
                                             ?: throw Exception("تعذر قراءة الملف من الهاتف"),
-                                        1024 * 1024
+                                        4 * 1024 * 1024
                                     )
-                                    val out = BufferedOutputStream(ds.getOutputStream(), 1024 * 1024)
-                                    val buffer = ByteArray(1024 * 1024)
+                                    val out = BufferedOutputStream(ds.getOutputStream(), 4 * 1024 * 1024)
+                                    val buffer = ByteArray(4 * 1024 * 1024)
                                     var sent = 0L
                                     val startTime = System.currentTimeMillis()
                                     var lastUiUpdate = 0L
@@ -3833,6 +3849,8 @@ runOnUiThread {
         runOnUiThread {
             phoneFolderSelectButton?.visibility = View.GONE
             pasteButton?.visibility = if (pendingRemoteCopyPath != null) View.VISIBLE else View.GONE
+            filesBox.removeAllViews()
+            filesBox.addView(text("جارٍ تحميل ملفات جهاز PS4...", 14f, gray, false).apply { setPadding(8, 18, 8, 18) })
         }
         saveAll()
         if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("remember_path", false))
@@ -4015,13 +4033,16 @@ runOnUiThread {
             return
         }
         var current = try { File(phoneCurrentPath).canonicalFile } catch (_: Exception) { root }
-        if (!current.path.startsWith(root.path) || !current.exists() || !current.isDirectory) current = root
+        val insidePhoneRoot = current == root || current.path.startsWith(root.path + File.separator)
+        if (!insidePhoneRoot || !current.exists() || !current.isDirectory) current = root
         phoneCurrentPath = current.absolutePath
         getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("phone_current_path", phoneCurrentPath).apply()
         runOnUiThread {
             phoneFolderSelectButton?.visibility = View.GONE
             pasteButton?.visibility = if (pendingPhoneCopyUri != null) View.VISIBLE else View.GONE
             pathText.text = "📱 الهاتف / " + current.relativeToOrSelf(root).path.let { if (it == ".") "الرئيسية" else it }
+            filesBox.removeAllViews()
+            filesBox.addView(text("جارٍ قراءة محتويات المجلد...", 14f, gray, false).apply { setPadding(8, 18, 8, 18) })
         }
         setStatus("جارٍ قراءة ملفات الهاتف...")
         Thread {
@@ -4046,24 +4067,61 @@ runOnUiThread {
                 runOnUiThread {
                     if (!showingPhoneFiles || phoneCurrentPath != current.absolutePath) return@runOnUiThread
                     filesBox.removeAllViews()
-                    var gridRow: LinearLayout? = null; var gridCount = 0
-                    if (sorted.isEmpty()) filesBox.addView(text(if (searchTerm.isBlank()) "المجلد فارغ" else "لا توجد نتائج للبحث", 14f, gray, false))
-                    for (entry in sorted) {
-                        val icon = when { entry.isDirectory -> "📁"; entry.name.endsWith(".pkg", true) -> "🎮"; entry.mimeType.startsWith("image/") -> "🖼"; else -> "📄" }
-                        val dateLabel = if (entry.modified > 0L) java.text.SimpleDateFormat("yyyy/MM/dd", Locale.US).format(java.util.Date(entry.modified)) else "التاريخ غير متاح"
-                        val file = fileCard(icon, entry.name, if (entry.isDirectory) "مجلد • اضغط لفتحه" else fmt(entry.size) + " • " + dateLabel, fileGridMode, entry.uri)
-                        file.setOnClickListener { if (entry.isDirectory) { phoneCurrentPath = entry.documentId; showPhoneFiles() } else showPhoneFileInformation(entry) }
-                        file.setOnLongClickListener { showPhoneFileActions(entry); true }
-                        if (fileGridMode) {
-                            if (gridRow == null || gridCount >= 2) { gridRow = row().apply { gravity = Gravity.TOP; layoutParams = LinearLayout.LayoutParams(-1, -2) }; filesBox.addView(gridRow); gridCount = 0 }
-                            file.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(5, 5, 5, 5) }
-                            gridRow?.addView(file); gridCount++
-                        } else filesBox.addView(file)
+                    var gridRow: LinearLayout? = null
+                    var gridCount = 0
+                    var displayed = 0
+                    lateinit var renderNextBatch: () -> Unit
+                    renderNextBatch = {
+                        val end = minOf(displayed + 80, sorted.size)
+                        for (entry in sorted.subList(displayed, end)) {
+                            val icon = when { entry.isDirectory -> "📁"; entry.name.endsWith(".pkg", true) -> "🎮"; entry.mimeType.startsWith("image/") -> "🖼"; else -> "📄" }
+                            val dateLabel = if (entry.modified > 0L) java.text.SimpleDateFormat("yyyy/MM/dd", Locale.US).format(java.util.Date(entry.modified)) else "التاريخ غير متاح"
+                            val file = fileCard(icon, entry.name, if (entry.isDirectory) "مجلد • اضغط لفتحه" else fmt(entry.size) + " • اضغط لفتح الملف", fileGridMode, entry.uri)
+                            file.isClickable = true
+                            file.isFocusable = true
+                            file.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                            file.setOnClickListener {
+                                if (entry.isDirectory) {
+                                    phoneCurrentPath = entry.documentId
+                                    showPhoneFiles()
+                                } else openPhoneFile(entry)
+                            }
+                            file.setOnLongClickListener { showPhoneFileActions(entry); true }
+                            if (fileGridMode) {
+                                if (gridRow == null || gridCount >= 2) { gridRow = row().apply { gravity = Gravity.TOP; layoutParams = LinearLayout.LayoutParams(-1, -2) }; filesBox.addView(gridRow); gridCount = 0 }
+                                file.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(5, 5, 5, 5) }
+                                gridRow?.addView(file)
+                                gridCount++
+                            } else filesBox.addView(file)
+                        }
+                        displayed = end
+                        if (sorted.isEmpty()) filesBox.addView(text(if (searchTerm.isBlank()) "المجلد فارغ" else "لا توجد نتائج للبحث", 14f, gray, false))
+                        if (displayed < sorted.size) {
+                            val more = smallBtn("عرض المزيد (" + (sorted.size - displayed) + ")") {
+                                filesBox.removeView(it as View)
+                                renderNextBatch()
+                            }
+                            more.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 48).apply { setMargins(0, 8, 0, 12) }
+                            filesBox.addView(more)
+                        }
                     }
+                    renderNextBatch()
                 }
                 setStatus("تم جلب " + sorted.size + " عنصر من الهاتف.")
             } catch (e: Exception) { setStatus("فشل قراءة ملفات الهاتف: " + (e.message ?: "تعذر الوصول إلى المجلد.")) }
         }.start()
+    }
+
+    private fun openPhoneFile(entry: PhoneFileEntry) {
+        try {
+            val uri = if (entry.uri.scheme == "file") FileProvider.getUriForFile(this, "$packageName.fileprovider", File(entry.documentId)) else entry.uri
+            val mime = if (entry.mimeType.isBlank()) "*/*" else entry.mimeType
+            val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(intent, "فتح باستخدام"))
+        } catch (e: Exception) {
+            showPhoneFileInformation(entry)
+            setStatus("لا يوجد تطبيق مناسب لفتح هذا النوع من الملفات. " + (e.message ?: ""))
+        }
     }
 
     private fun showPhoneFileActions(entry: PhoneFileEntry) {
@@ -4502,9 +4560,17 @@ runOnUiThread {
     override fun onResume() {
         super.onResume()
         if (::pages.isInitialized && pages.size > 2 && (pages[2].parent as View).visibility == View.VISIBLE && showingPhoneFiles && hasPhoneStorageAccess()) showPhoneFiles()
+        discoveryHandler.removeCallbacks(periodicDiscovery)
+        discoveryHandler.postDelayed(periodicDiscovery, 1500L)
+    }
+
+    override fun onPause() {
+        discoveryHandler.removeCallbacks(periodicDiscovery)
+        super.onPause()
     }
 
     override fun onDestroy() {
+        discoveryHandler.removeCallbacks(periodicDiscovery)
         try { unregisterReceiver(transferCommandReceiver) } catch (_: Exception) {}
         super.onDestroy()
     }
