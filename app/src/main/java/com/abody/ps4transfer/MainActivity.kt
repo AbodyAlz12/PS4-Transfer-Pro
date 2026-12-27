@@ -33,6 +33,8 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.URL
+import java.net.HttpURLConnection
 import java.util.Locale
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorCompletionService
@@ -84,6 +86,7 @@ class MainActivity : Activity() {
     private lateinit var queueSummary: TextView
     private lateinit var statsBytesText: TextView
     private lateinit var statsCountText: TextView
+    @Volatile private var directInstallServer: LocalPkgHttpServer? = null
 
     private fun rounded(color: Int, radius: Float): GradientDrawable {
         val d = GradientDrawable()
@@ -219,6 +222,7 @@ class MainActivity : Activity() {
         val r1 = row()
         r1.addView(smallBtn("＋ اختيار ملفات") { pickFiles() })
         r1.addView(smallBtn("↑ بدء النقل") { upload() })
+        r1.addView(smallBtn("تثبيت مباشر من ملف") { pickPkgForInstall() })
         home.addView(r1)
 
         val queueCard = card()
@@ -467,6 +471,7 @@ class MainActivity : Activity() {
             "🏠\nالرئيسية" to "🏠\nHome", "🔌\nالاتصال" to "🔌\nConnection", "📁\nالملفات" to "📁\nFiles", "⚙\nالإعدادات" to "⚙\nSettings",
             "مركز النقل" to "Transfer Center", "الحالة: جاهز" to "Status: Ready",
             "＋ اختيار ملفات" to "＋ Select files", "↑ رفع إلى PS4" to "↑ Upload to PS4",
+            "↑ بدء النقل" to "↑ Start transfer", "تثبيت مباشر من ملف" to "Install directly from file",
             "▦ مدير الملفات" to "▦ File manager", "⌁ الاتصال" to "⌁ Connection",
             "الملفات المختارة" to "Selected files", "لم تختر ملفات بعد. اضغط «اختيار ملفات» للبدء." to "No files selected. Tap Select files to begin.",
             "اتصال جديد" to "New connection", "عنوان IP لجهاز PS4" to "PS4 IP address",
@@ -666,6 +671,10 @@ class MainActivity : Activity() {
     private fun translateStatus(message: String): String {
         val prefixes = listOf(
             "جارٍ رفع:" to "Uploading:",
+            "تم تجهيز خادم الملف. جارٍ إرسال أمر التثبيت إلى PS4..." to "File server is ready. Sending the install request to PS4...",
+            "قبل PS4 طلب التثبيت. جارٍ إرسال " to "PS4 accepted the install request. Sending ",
+            "أرسل PS4 جميع بيانات الملف. تحقق من شاشة التنزيلات على الجهاز لاكتمال التثبيت." to "PS4 received all package data. Check the console Downloads screen to confirm installation.",
+            "فشل بدء التثبيت المباشر:" to "Could not start direct installation:",
             "جارٍ تنزيل " to "Downloading ",
             "تم تنزيل " to "Downloaded ",
             "فشل التنزيل:" to "Download failed:",
@@ -870,6 +879,14 @@ class MainActivity : Activity() {
         }.start()
     }
 
+    private fun pickPkgForInstall() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        intent.type = "*/*"
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        startActivityForResult(intent, 102)
+    }
+
     private fun pickFiles() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
         intent.type = "*/*"
@@ -893,6 +910,18 @@ class MainActivity : Activity() {
             }
             enqueueFiles(list)
             setStatus("تمت إضافة " + list.size + " ملف إلى قائمة الانتظار.")
+        } else if (requestCode == 102 && resultCode == RESULT_OK && data?.data != null) {
+            val uri = data.data!!
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            val name = fileName(uri)
+            val size = fileSize(uri)
+            if (!name.lowercase(Locale.ROOT).endsWith(".pkg")) {
+                setStatus("التثبيت المباشر يقبل ملفات PKG فقط.")
+            } else if (size <= 0L) {
+                setStatus("حجم ملف PKG غير صالح أو تعذر قراءته.")
+            } else {
+                startDirectInstall(uri, name, size)
+            }
         } else if (requestCode == 101 && resultCode == RESULT_OK && data?.data != null) {
             val targetUri = data.data!!
             val remoteName = pendingDownloadName
@@ -927,6 +956,92 @@ class MainActivity : Activity() {
                 } catch (e: Exception) { setStatus("فشل التنزيل: " + e.message) }
             }.start()
         }
+    }
+
+    private fun startDirectInstall(uri: Uri, name: String, size: Long) {
+        saveAll()
+        val host = try { ps4Ip() } catch (e: Exception) { setStatus(e.message ?: "عنوان PS4 غير صالح"); return }
+        val localHost = try { localIpv4() } catch (e: Exception) { setStatus(e.message ?: "تعذر تحديد عنوان الهاتف على الشبكة"); return }
+        try {
+            contentResolver.openInputStream(uri)?.use { if (it.read() < 0) throw Exception("الملف فارغ أو غير قابل للقراءة") }
+                ?: throw Exception("تعذر فتح ملف PKG من الهاتف")
+        } catch (e: Exception) { setStatus("تعذر قراءة ملف PKG: " + (e.message ?: "خطأ غير معروف")); return }
+
+        Thread {
+            var server: LocalPkgHttpServer? = null
+            var connection: HttpURLConnection? = null
+            try {
+                directInstallServer?.close()
+                server = LocalPkgHttpServer(
+                    name, size,
+                    { contentResolver.openInputStream(uri) ?: throw IllegalStateException("تعذر إعادة فتح ملف PKG") },
+                    { sent, total, speed ->
+                        runOnUiThread {
+                            progress.max = 1000
+                            progress.progress = ((sent.toDouble() / total.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
+                            speedText.text = name + "\n" + fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed)
+                        }
+                    },
+                    {
+                        runOnUiThread {
+                            progress.progress = 1000
+                            setStatus("أرسل PS4 جميع بيانات الملف. تحقق من شاشة التنزيلات على الجهاز لاكتمال التثبيت.")
+                        }
+                    }
+                )
+                directInstallServer = server
+                val port = server.start()
+                val packageUrl = "http://" + localHost + ":" + port + server.requestPath
+                setStatus("تم تجهيز خادم الملف. جارٍ إرسال أمر التثبيت إلى PS4...")
+                val endpoint = URL("http://" + host + ":12800/api/install")
+                connection = (endpoint.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10000
+                    readTimeout = 20000
+                    doOutput = true
+                    useCaches = false
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                }
+                val payload = JSONObject().put("type", "direct").put("packages", JSONArray().put(packageUrl)).toString()
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)); it.flush() }
+                val code = connection.responseCode
+                val response = try {
+                    (if (code in 200..299) connection.inputStream else connection.errorStream)
+                        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                } catch (_: Exception) { "" }
+                if (code !in 200..299 || !response.contains("success", ignoreCase = true)) {
+                    throw Exception("رفض خادم التثبيت الطلب (HTTP " + code + "): " + response.take(240))
+                }
+                setStatus("قبل PS4 طلب التثبيت. جارٍ إرسال " + name + " من الهاتف؛ اترك التطبيق مفتوحاً حتى يكتمل الإرسال.")
+                runOnUiThread { progress.progress = 0; speedText.text = name + "\n" + fmt(0L) + " / " + fmt(size) }
+            } catch (e: Exception) {
+                server?.close()
+                if (directInstallServer === server) directInstallServer = null
+                setStatus("فشل بدء التثبيت المباشر: " + (e.message ?: "خطأ غير معروف") + ". تأكد من تشغيل Remote Package Installer على PS4 والمنفذ 12800.")
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
+    }
+
+    private fun localIpv4(): String {
+        val found = mutableListOf<Pair<Int, String>>()
+        val interfaces = NetworkInterface.getNetworkInterfaces() ?: throw Exception("لا توجد واجهات شبكة متاحة")
+        while (interfaces.hasMoreElements()) {
+            val network = interfaces.nextElement()
+            val n = network.name.lowercase(Locale.US)
+            if (!network.isUp || network.isLoopback || n.startsWith("lo") || n.startsWith("tun") || n.startsWith("rmnet")) continue
+            for (address in network.interfaceAddresses) {
+                val ip = address.address
+                if (ip is Inet4Address && ip.isSiteLocalAddress && !ip.isLoopbackAddress) {
+                    val priority = if (n.startsWith("wlan") || n.startsWith("wifi") || n.startsWith("p2p")) 0 else 1
+                    found.add(priority to ip.hostAddress)
+                }
+            }
+        }
+        return found.sortedBy { it.first }.firstOrNull()?.second
+            ?: throw Exception("اتصل بشبكة Wi-Fi نفسها المتصل بها جهاز PS4 ثم أعد المحاولة")
     }
 
     private fun fileCard(icon: String, name: String, sub: String): LinearLayout {
