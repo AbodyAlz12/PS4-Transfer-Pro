@@ -1584,7 +1584,16 @@ class MainActivity : Activity() {
             "LapyGames — تطبيقات المطور",
             "GameBrew — دليل تطبيقات PS4",
             "PSX-Place — مكتبة موارد PS4 Homebrew",
-            "دليل تطبيقات Homebrew — GitHub"
+            "دليل تطبيقات Homebrew — GitHub",
+            "Brewology — كل الإصدارات الجديدة",
+            "Brewology — محاكيات PS4",
+            "PKG-Zone — تطبيقات Homebrew فقط",
+            "ConsoleMods — دليل Homebrew Store",
+            "FPKGi Catalog Hub — تطبيقات",
+            "FPKGi Catalog Hub — Homebrew",
+            "دليل Homebrew — تطبيقات النظام",
+            "PS4 4PT — مدير مستودعات PKG",
+            "Jobee'sLair — متجر PS4 (تطبيقات وأدوات)"
         )
         val urls = arrayOf(
             "https://github.com/LightningMods/PS4-Store",
@@ -1605,7 +1614,16 @@ class MainActivity : Activity() {
             "https://lapygames.wordpress.com/apps/",
             "https://www.gamebrew.org/wiki/Category:PlayStation_4_homebrew",
             "https://www.psx-place.com/resources/",
-            "https://github.com/CaptainTuckerRvB/PS4-Native-Ports-Recomps-Emulators-Apps-Directory"
+            "https://github.com/CaptainTuckerRvB/PS4-Native-Ports-Recomps-Emulators-Apps-Directory",
+            "https://store.brewology.com/ps4/new/",
+            "https://store.brewology.com/ps4/emulators/",
+            "https://pkg-zone.com/?category=hb",
+            "https://consolemods.org/wiki/PS4:Homebrew_Store",
+            "https://raw.githubusercontent.com/Dinos17/FPKGi-Catalog-Hub/main/ps4/apps.json",
+            "https://raw.githubusercontent.com/Dinos17/FPKGi-Catalog-Hub/main/ps4/homebrew.json",
+            "https://github.com/CaptainTuckerRvB/PS4-Native-Ports-Recomps-Emulators-Apps-Directory/tree/main/docs",
+            "https://github.com/victorrjimenezz/PS4-4PT",
+            "https://jobees.org/"
         )
         showDarkDialog(AlertDialog.Builder(this)
             .setTitle("مكتبات ومصادر PS4 الرسمية")
