@@ -1108,6 +1108,39 @@ class MainActivity : Activity() {
         return dialog
     }
 
+    private fun showModernChoiceDialog(
+        title: String,
+        subtitle: String? = null,
+        choices: List<Pair<String, String>>,
+        onChoice: (Int) -> Unit
+    ) {
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(18, 8, 18, 8) }
+        if (!subtitle.isNullOrBlank()) content.addView(text(subtitle, 12f, gray, false).apply { setPadding(2, 0, 2, 12) })
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(ScrollView(this).apply { addView(content) })
+            .setNegativeButton("إغلاق", null)
+            .create()
+        choices.forEachIndexed { index, choice ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded(surfaceAlt, 15f)
+                setPadding(16, 13, 16, 13)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 5, 0, 5) }
+                addView(text(choice.first, 14f, Color.WHITE, true))
+                if (choice.second.isNotBlank()) addView(text(choice.second, 11f, gray, false).apply { setPadding(0, 4, 0, 0) })
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { dialog.dismiss(); onChoice(index) }
+            }
+            content.addView(item)
+        }
+        dialog.show()
+        dialog.window?.setBackgroundDrawable(rounded(cardColor, 22f))
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.90f).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(Color.parseColor("#72AFFF"))
+    }
+
     private fun updateFileSourceTabs() {
         if (!::phoneSourceTab.isInitialized || !::ps4SourceTab.isInitialized) return
         val phoneSelected = showingPhoneFiles
@@ -1508,40 +1541,45 @@ class MainActivity : Activity() {
     }
 
     private fun showPs4AppInstallTarget(entry: Ps4AppEntry) {
-        showDarkDialog(AlertDialog.Builder(this)
-            .setTitle("اختر وجهة التطبيق")
-            .setItems(arrayOf("تثبيت على جهاز PS4", "تنزيل ملف PKG إلى الهاتف")) { _, which ->
-                if (which == 0) {
-                    showDarkDialog(AlertDialog.Builder(this)
-                        .setTitle("تثبيت " + entry.name + " على PS4")
-                        .setMessage("تأكد من اتصال PS4 وتشغيل GoldHEN وRemote Package Installer. التثبيت المباشر يعتمد على توافق الجهاز والـFirmware.")
-                        .setPositiveButton("ابدأ التثبيت") { _, _ -> installPs4App(entry) }
-                        .setNegativeButton("إلغاء", null))
-                } else if (which == 1) {
-                    showDarkDialog(AlertDialog.Builder(this)
-                        .setTitle("تنزيل PKG إلى الهاتف")
-                        .setMessage("ملف PS4 PKG لا يُثبت كتطبيق Android؛ سيتم تنزيله إلى Download داخل مجلد PS4 Transfer Pro.")
-                        .setPositiveButton("تنزيل") { _, _ -> downloadPs4AppToDownloads(entry) }
-                        .setNegativeButton("إلغاء", null))
-                }
-            }.setNegativeButton("إلغاء", null))
+        showModernChoiceDialog(
+            "اختر وجهة التطبيق",
+            entry.name + " • اختر ما تريد فعله بملف PKG.",
+            listOf(
+                "تثبيت على جهاز PS4" to "إرسال الحزمة عبر الشبكة إلى Remote Package Installer على PS4.",
+                "تنزيل إلى الهاتف" to "حفظ تلقائياً داخل Download/PS4 Transfer Pro مع إشعار تقدم وإكمال."
+            )
+        ) { which ->
+            if (which == 0) {
+                showModernChoiceDialog(
+                    "تأكيد التثبيت على PS4",
+                    "تأكد من اتصال الهاتف وPS4 بالشبكة نفسها، وتشغيل GoldHEN وRemote Package Installer على المنفذ 12800.",
+                    listOf("ابدأ التثبيت" to "سيتم إرسال ملف PKG إلى جهاز PS4.")
+                ) { installPs4App(entry) }
+            } else downloadPs4AppToDownloads(entry)
+        }
     }
 
     private fun showPs4AppActions(entry: Ps4AppEntry) {
-        showDarkDialog(AlertDialog.Builder(this).setTitle(entry.name)
-            .setItems(arrayOf("تثبيت على PS4", "تنزيل PKG إلى Download في الهاتف", "حذف من المكتبة", "معلومات التطبيق")) { _, which ->
-                when (which) {
-                    0 -> installPs4App(entry)
-                    1 -> downloadPs4AppToDownloads(entry)
-                    2 -> showDarkDialog(AlertDialog.Builder(this).setTitle("حذف من المكتبة")
-                        .setMessage("سيُحذف العنصر من المكتبة فقط، ولن يُحذف ملف PKG الأصلي.")
-                        .setPositiveButton("حذف") { _, _ ->
-                            savePs4Apps(loadPs4Apps().filterNot { it.id == entry.id })
-                            renderPs4Apps()
-                        }.setNegativeButton("إلغاء", null))
-                    3 -> showPs4AppDetails(entry)
+        showModernChoiceDialog(
+            entry.name,
+            "إدارة التطبيق داخل مكتبة PS4 Transfer Pro.",
+            listOf(
+                "تثبيت على PS4" to "إرسال ملف PKG إلى جهاز PS4.",
+                "تنزيل إلى الهاتف" to "حفظ نسخة داخل مجلد Download.",
+                "حذف من المكتبة" to "إزالة البطاقة من المكتبة فقط، دون حذف ملف المصدر.",
+                "معلومات التطبيق" to "عرض الإصدار والحجم والمصدر."
+            )
+        ) { which ->
+            when (which) {
+                0 -> showPs4AppInstallTarget(entry)
+                1 -> downloadPs4AppToDownloads(entry)
+                2 -> showModernChoiceDialog("حذف من المكتبة", "سيُحذف العنصر من المكتبة فقط، ولن يُحذف ملف PKG الأصلي.", listOf("تأكيد الحذف" to entry.name)) {
+                    savePs4Apps(loadPs4Apps().filterNot { it.id == entry.id })
+                    renderPs4Apps()
                 }
-            }.setNegativeButton("إلغاء", null))
+                3 -> showPs4AppDetails(entry)
+            }
+        }
     }
 
     private fun installPs4App(entry: Ps4AppEntry) {
