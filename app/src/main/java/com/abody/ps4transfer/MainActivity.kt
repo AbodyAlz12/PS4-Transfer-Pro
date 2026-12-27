@@ -582,7 +582,7 @@ class MainActivity : Activity() {
         fun data(): Socket {
             val reply = send("PASV")
             if (!reply.startsWith("2")) throw Exception("فشل فتح قناة بيانات FTP: " + reply)
-            val match = Regex("""\\((\\d{1,3}(?:,\\d{1,3}){5})\\)""").find(reply)
+            val match = Regex("""\((\d{1,3}(?:,\d{1,3}){5})\)""").find(reply)
                 ?: throw Exception("رد PASV غير مفهوم من PS4: " + reply)
             val parts = match.groupValues[1].split(",").mapNotNull { it.trim().toIntOrNull() }
             if (parts.size != 6 || parts.any { it !in 0..255 }) throw Exception("عنوان PASV غير صالح: " + reply)
