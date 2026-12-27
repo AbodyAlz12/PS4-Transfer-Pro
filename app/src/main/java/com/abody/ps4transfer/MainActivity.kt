@@ -2717,6 +2717,8 @@ class MainActivity : Activity() {
             queueLock.notifyAll()
         }
         if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
+        if (::progress.isInitialized) { progress.max = 1000; progress.progress = 0 }
+        if (::speedText.isInitialized) speedText.text = ""
         renderQueue()
         stopTransferKeepAlive()
         setStatus("تم إلغاء العملية الحالية ومسح قائمة النقل. لم يتم حذف ملفات الهاتف أو PS4.")
