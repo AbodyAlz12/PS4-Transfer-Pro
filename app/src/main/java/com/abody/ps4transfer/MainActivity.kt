@@ -111,6 +111,11 @@ class MainActivity : Activity() {
     private var pendingRemoteCopyName: String? = null
     private var fileGridMode = true
     private var pasteButton: Button? = null
+    private var filesFloatingPasteButton: Button? = null
+    private var filesVisited = false
+    private var appsVisited = false
+    private var navigationCount = 0
+    private val sessionStartedAt = System.currentTimeMillis()
     @Volatile private var phoneCopyCancelRequested = false
     @Volatile private var phoneCopyDataSocket: Socket? = null
     private var phoneCopyDialog: AlertDialog? = null
@@ -423,6 +428,7 @@ class MainActivity : Activity() {
             includeFontPadding = true
             setOnClickListener {
                 showingPhoneFiles = true
+                updateFloatingPasteButton()
                 updateFileSourceTabs()
                 pasteButton?.visibility = if (pendingPhoneCopyUri != null || pendingRemoteCopyPath != null) View.VISIBLE else View.GONE
                 filesBox.removeAllViews()
@@ -436,6 +442,7 @@ class MainActivity : Activity() {
             includeFontPadding = true
             setOnClickListener {
                 showingPhoneFiles = false
+                updateFloatingPasteButton()
                 updateFileSourceTabs()
                 pasteButton?.visibility = if (pendingPhoneCopyUri != null || pendingRemoteCopyPath != null) View.VISIBLE else View.GONE
                 filesBox.removeAllViews()
@@ -510,16 +517,21 @@ class MainActivity : Activity() {
         files.addView(fileToolbar)
 
         filesFloatingBackButton = Button(this).apply {
-            text = "↶"; textSize = 25f; isAllCaps = false; setTextColor(Color.WHITE)
-            background = rounded(blue, 28f); elevation = 10f
+            text = "↑"; textSize = 23f; isAllCaps = false; setTextColor(Color.WHITE)
+            background = rounded(blue, 24f); elevation = 9f
             minimumWidth = 0; minimumHeight = 0; minHeight = 0
-            contentDescription = tr("الرجوع للمجلد السابق")
-            visibility = View.GONE
+            contentDescription = tr("الرجوع للمجلد السابق"); visibility = View.GONE
             setOnClickListener { goUp() }
         }
-        frame.addView(filesFloatingBackButton, FrameLayout.LayoutParams(50, 50, Gravity.BOTTOM or Gravity.START).apply {
-            leftMargin = 16; bottomMargin = 10
-        })
+        frame.addView(filesFloatingBackButton, FrameLayout.LayoutParams(44, 44, Gravity.BOTTOM or Gravity.START).apply { leftMargin = 14; bottomMargin = 12 })
+        filesFloatingPasteButton = Button(this).apply {
+            text = "📋"; textSize = 19f; isAllCaps = false; setTextColor(Color.WHITE)
+            background = rounded(Color.parseColor("#252A32"), 24f); elevation = 9f
+            minimumWidth = 0; minimumHeight = 0; minHeight = 0
+            contentDescription = tr("لصق الملف المنسوخ في PS4"); visibility = View.GONE
+            setOnClickListener { if (!showingPhoneFiles && pendingPhoneCopyUri != null) transferPhoneCopyToPs4() else if (!showingPhoneFiles && pendingRemoteCopyPath != null) pasteRemoteCopy() }
+        }
+        frame.addView(filesFloatingPasteButton, FrameLayout.LayoutParams(44, 44, Gravity.BOTTOM or Gravity.END).apply { rightMargin = 14; bottomMargin = 12 })
 
         filesBox = LinearLayout(this)
         filesBox.orientation = LinearLayout.VERTICAL
@@ -549,6 +561,15 @@ class MainActivity : Activity() {
         transferSettings.addView(switchRow("وضع السرعة القصوى للنقل", "max_speed"))
         transferSettings.addView(switchRow("وضع الاستقرار للاتصالات البطيئة", "stable"))
         settings.addView(transferSettings)
+        val feedbackCard = settingCard()
+        feedbackCard.addView(text("💡 اقتراحاتك تهمنا", 16f, Color.WHITE, true))
+        feedbackCard.addView(text("أرسل اقتراحاً لتطوير التطبيق أو بلّغ عن مشكلة واجهتك.", 12f, gray, false))
+        val feedbackActions = row()
+        feedbackActions.addView(smallBtn("إرسال اقتراح") { openFeedbackForm("اقتراح تطوير") })
+        feedbackActions.addView(smallBtn("الإبلاغ عن خطأ") { openFeedbackForm("بلاغ عن خطأ") })
+        feedbackCard.addView(feedbackActions)
+        feedbackCard.addView(smallBtn("⭐ قيّم التطبيق") { showRatingDialog() })
+        settings.addView(feedbackCard)
 
         val connectionSettings = settingCard()
         connectionSettings.addView(text("🔌 الاتصال بجهاز PS4", 16f, Color.WHITE, true))
@@ -603,6 +624,16 @@ class MainActivity : Activity() {
         val aboutText = if (prefs.getString("language", "ar") == "en") "PS4 Transfer Pro\\nTransfer PKG files from your phone to PS4 over FTP\\nDefault port: 2121" else "PS4 Transfer Pro\\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\\nالمنفذ الافتراضي 2121"
         info.addView(text(aboutText, 13f, gray, false))
         settings.addView(info)
+        val supportCard = settingCard()
+        supportCard.addView(text("💙 ادعمنا", 16f, Color.WHITE, true))
+        supportCard.addView(text("دعمك يساعدنا على مواصلة التطوير وتحسين السرعة وإضافة ميزات جديدة. أي مساهمة اختيارية محل تقدير كبير.", 13f, gray, false))
+        supportCard.addView(smallBtn("💙 ادعم عبر Keeper") { openSupportWallet() })
+        settings.addView(supportCard)
+        val usageCard = settingCard()
+        usageCard.addView(text("📘 طريقة الاستخدام", 16f, Color.WHITE, true))
+        usageCard.addView(text("دليل مقسّم حسب أقسام التطبيق يشرح الأزرار وخطوات الاستخدام وحلول المشكلات.", 12f, gray, false))
+        usageCard.addView(smallBtn("فتح دليل الاستخدام") { showUsageGuide() })
+        settings.addView(usageCard)
 
         // ===== مكتبة تطبيقات PS4 =====
         val apps = page()
@@ -625,15 +656,17 @@ class MainActivity : Activity() {
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
         }
-        val appsSearchRow = row().apply {
-            gravity = Gravity.CENTER
-            setPadding(24, 0, 24, 0)
-        }
-        appsSearch.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 46).apply {
-            setMargins(0, 2, 0, 4)
-        }
+        val appsSearchRow = FrameLayout(this).apply { setPadding(24, 0, 24, 0); layoutParams = LinearLayout.LayoutParams(-1, 50) }
+        appsSearch.layoutParams = FrameLayout.LayoutParams(-1, 46, Gravity.CENTER)
+        appsSearch.setPadding(16, 8, 52, 8)
         appsSearch.textSize = 13f
         appsSearchRow.addView(appsSearch)
+        appsSearchRow.addView(text("⋮", 23f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(44, 42, Gravity.END or Gravity.CENTER_VERTICAL).apply { rightMargin = 28 }
+            contentDescription = "خيارات العرض والترتيب والتصفية"
+            setOnClickListener { showPs4AppsOptions() }
+        })
         apps.addView(appsSearchRow)
         ps4AppsCategoryBar = row().apply { gravity = Gravity.CENTER }
         apps.addView(ps4AppsCategoryBar)
@@ -1513,13 +1546,6 @@ class MainActivity : Activity() {
         runOnUiThread {
             if (renderGeneration != ps4AppsRenderGeneration) return@runOnUiThread
             ps4AppsCategoryBar.removeAllViews()
-            ps4AppsCategoryBar.addView(text("⋮", 25f, Color.WHITE, true).apply {
-                gravity = Gravity.CENTER
-                contentDescription = "خيارات العرض والترتيب والتصفية"
-                background = rounded(surfaceAlt, 12f)
-                layoutParams = LinearLayout.LayoutParams(42, 52).apply { setMargins(2, 2, 5, 2) }
-                setOnClickListener { showPs4AppsOptions() }
-            })
             listOf("الكل", "أدوات", "متاجر", "مشغلات", "إعدادات", "أخرى").forEach { category ->
                 val active = ps4AppsCategory == category
                 val tab = text(category, 12.5f, if (active) Color.WHITE else gray, active)
@@ -2200,6 +2226,7 @@ class MainActivity : Activity() {
 
     private fun showPage(index: Int) {
         if (index !in pages.indices) return
+        navigationCount++
         for (i in pages.indices) (pages[i].parent as View).visibility = if (i == index) View.VISIBLE else View.GONE
         val navIndex = navPageIndices.indexOf(index)
         if (navIndex >= 0) {
@@ -2209,8 +2236,66 @@ class MainActivity : Activity() {
         }
         filesBackButton.visibility = if (index == 2) View.VISIBLE else View.GONE
         filesFloatingBackButton.visibility = if (index == 2) View.VISIBLE else View.GONE
-        if (index == 2) { updateFileSourceTabs(); if (showingPhoneFiles) showPhoneFiles() else showFiles() }
-        else if (index == 4) { if (ps4AppsBox.childCount == 0) renderPs4Apps(); refreshPs4AppCatalog() }
+        updateFloatingPasteButton()
+        if (index == 2) {
+            updateFileSourceTabs()
+            if (!filesVisited) { filesVisited = true; if (showingPhoneFiles) showPhoneFiles() else showFiles() }
+        } else if (index == 4 && !appsVisited) {
+            appsVisited = true
+            if (ps4AppsBox.childCount == 0) renderPs4Apps()
+            refreshPs4AppCatalog()
+        }
+        if (!getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("rating_prompted", false) && navigationCount >= 8 && System.currentTimeMillis() - sessionStartedAt >= 120000L) {
+            window.decorView.postDelayed({ if (!isFinishing) showRatingDialog() }, 700L)
+        }
+    }
+
+    private fun updateFloatingPasteButton() {
+        val visiblePage = pages.getOrNull(2)?.parent as? View
+        val show = visiblePage?.visibility == View.VISIBLE && !showingPhoneFiles && (pendingPhoneCopyUri != null || pendingRemoteCopyPath != null)
+        filesFloatingPasteButton?.visibility = if (show) View.VISIBLE else View.GONE
+    }
+
+    private fun openExternal(url: String) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) { setStatus("تعذر فتح الرابط. تحقق من وجود متصفح أو Keeper.") }
+    }
+    private fun openSupportWallet() {
+        AlertDialog.Builder(this).setTitle("💙 ادعم PS4 Transfer Pro")
+            .setMessage("دعمك يساعدنا على الاستمرار في تطوير التطبيق وتحسين سرعته وإضافة ميزات جديدة. أي مساهمة اختيارية محل تقدير كبير. شكراً لك.")
+            .setPositiveButton("فتح Keeper للدعم") { _, _ -> openExternal("https://app.tonkeeper.com/transfer/UQAaudGJwDeqpZrgJH0YYhk7wVX_BYqV8fojCbBE-E6eRsGp") }
+            .setNegativeButton("لاحقاً", null).show()
+    }
+    private fun openFeedbackForm(kind: String) {
+        val title = java.net.URLEncoder.encode("PS4 Transfer Pro - " + kind, "UTF-8")
+        val body = java.net.URLEncoder.encode("نوع الرسالة: " + kind + "\nالإصدار: 1.1-BETA\n\nالتفاصيل:", "UTF-8")
+        openExternal("https://github.com/AbodyAlz12/PS4-Transfer-Pro/issues/new?title=" + title + "&body=" + body)
+    }
+    private fun showRatingDialog() {
+        if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("rating_prompted", false)) return
+        val stars = arrayOf("⭐", "⭐⭐", "⭐⭐⭐", "⭐⭐⭐⭐", "⭐⭐⭐⭐⭐")
+        AlertDialog.Builder(this).setTitle("ما تقييمك للتطبيق؟").setMessage("اختر تقييماً من نجمة إلى خمس نجوم. يمكنك إرسال التقييم للمطور بعد الاختيار.")
+            .setItems(stars) { _, which ->
+                val rating = which + 1
+                getSharedPreferences("ps4", MODE_PRIVATE).edit().putBoolean("rating_prompted", true).putInt("last_rating", rating).apply()
+                val title = java.net.URLEncoder.encode("تقييم PS4 Transfer Pro: " + rating + "/5", "UTF-8")
+                val body = java.net.URLEncoder.encode("تقييمي: " + rating + " من 5 نجوم.\nملاحظاتي:", "UTF-8")
+                openExternal("https://github.com/AbodyAlz12/PS4-Transfer-Pro/issues/new?title=" + title + "&body=" + body)
+            }.setNegativeButton("ليس الآن", null).show()
+    }
+    private fun showUsageGuide() {
+        val sections = arrayOf("🏠 الرئيسية والنقل", "🔌 الاتصال", "📁 ملفات الهاتف وPS4", "🎮 تطبيقات PS4", "⏸️ الإيقاف والاستئناف والإلغاء", "⚡ السرعة والتثبيت المباشر", "🛡️ الأخطاء والحلول")
+        val details = arrayOf(
+            "اختيار الملفات يحدد ملفات الهاتف. بدء النقل يرسل قائمة الانتظار. تثبيت مباشر يرسل ملف PKG إلى خادم التثبيت على PS4. تابع النسبة والسرعة والوقت المتبقي.",
+            "أدخل IP جهاز PS4 والمنفذ الظاهر في خادم FTP (غالباً 2121)، ثم اختبر الاتصال. يجب أن يكون الهاتف وPS4 على الشبكة نفسها وأن يعمل FTP على الجهاز.",
+            "اختر الهاتف أو PS4. اضغط مطولاً على الملف لعرض الخيارات. لنسخ ملف من الهاتف: ضغط مطول ثم نسخ إلى الحافظة، انتقل إلى تبويب PS4 وافتح المجلد واضغط زر 📋 الأسود. يمكنك النسخ بين مجلدات PS4 بالطريقة نفسها.",
+            "ابحث باسم التطبيق واختر الفئة. زر ⋮ داخل مربع البحث يتيح تغيير العرض والترتيب والتصفية. اقرأ وصف التطبيق ومتطلباته قبل التثبيت؛ التوافق يختلف حسب إصدار النظام.",
+            "الإيقاف المؤقت يوقف الإرسال، والاستئناف يكمل إذا ظل الاتصال صالحاً. الإلغاء ينهي المهمة وقد يترك ملفاً جزئياً؛ افحص مجلد الوجهة واحذف الملف غير المكتمل قبل إعادة المحاولة.",
+            "استخدم Wi‑Fi 5 GHz إن توفر، قرّب الهاتف وPS4 من الراوتر وأوقف التنزيلات الأخرى. السرعة تتأثر بالراوتر وقراءة الهاتف وخادم FTP/التثبيت. لا تغلق التطبيق أثناء التثبيت المباشر.",
+            "عند فشل الاتصال تحقق من IP والمنفذ وتشغيل FTP. عند فشل التثبيت تحقق من خادم التثبيت وصحة PKG وتوافقه. احتفظ برسالة الخطأ لإرسال بلاغ."
+        )
+        AlertDialog.Builder(this).setTitle("📘 طريقة الاستخدام").setItems(sections) { _, which ->
+            AlertDialog.Builder(this).setTitle(sections[which]).setMessage(details[which]).setPositiveButton("رجوع للأقسام") { _, _ -> showUsageGuide() }.setNegativeButton("إغلاق", null).show()
+        }.setNegativeButton("إغلاق", null).show()
     }
 
     private fun saveAll() {
@@ -4143,6 +4228,7 @@ runOnUiThread {
         runOnUiThread {
             phoneFolderSelectButton?.visibility = View.GONE
             pasteButton?.visibility = if (pendingRemoteCopyPath != null || pendingPhoneCopyUri != null) View.VISIBLE else View.GONE
+            updateFloatingPasteButton()
             filesBox.removeAllViews()
             filesBox.addView(text("جارٍ تحميل ملفات جهاز PS4...", 14f, gray, false).apply { setPadding(8, 18, 8, 18) })
         }
@@ -4479,8 +4565,8 @@ runOnUiThread {
                     1 -> {
                         pendingPhoneCopyUri = entry.uri
                         pendingPhoneCopyName = entry.name
-                        runOnUiThread { pasteButton?.visibility = View.VISIBLE }
-                        setStatus("تم نسخ الملف من الهاتف. افتح تبويب PS4 واضغط زر لصق لنقله.")
+                        runOnUiThread { pasteButton?.visibility = View.VISIBLE; updateFloatingPasteButton() }
+                        setStatus("تم نسخ الملف من الهاتف. افتح تبويب PS4 واضغط زر اللصق الأسود العائم لنقله.")
                     }
                     2 -> askName("الاسم الجديد") { renamePhoneFile(entry, it) }
                     3 -> requestDeletePhoneFile(entry)
