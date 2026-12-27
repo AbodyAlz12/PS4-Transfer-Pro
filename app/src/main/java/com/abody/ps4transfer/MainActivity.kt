@@ -159,6 +159,7 @@ class MainActivity : Activity() {
     private val ps4AppCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
     private val ps4CoverExecutor = Executors.newFixedThreadPool(4)
     private val ps4AppCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val appSizeLookupAttempted = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private data class TransferTask(
         val id: String, val uri: Uri, val name: String, val size: Long,
         var state: String = "queued", var sent: Long = 0L,
@@ -1364,6 +1365,20 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave11_20261227", true).apply()
             if (changed) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave12_20261227", false)) {
+            val newApps = listOf(
+                Ps4AppEntry("harissa64", "Harissa64 — محاكي Nintendo 64", "محاكي N64 يدعم دقة حتى 4x والعرض العريض وحالات الحفظ وأربعة لاعبين وRetroAchievements. لا يتضمن ألعاباً؛ استخدم ملفات ROM التي تملكها. المطور اختبر هذا الإصدار على PS4 أساسي بنظام 5.05 فقط، لذلك توافق 13.52 وPS4 Pro غير مؤكد.", "مشغلات", "v0.3.2", 0L, "", "https://store.brewology.com/dl/30233/Harissa64-PS4-0.3.2.pkg"),
+                Ps4AppEntry("nps64", "NPS64 — محاكي Nintendo 64", "محاكي N64 مع مكتبة أغلفة وحالات حفظ ودعم Rumble Pak ودقة أصلية أو 2x. لا يتضمن ألعاباً؛ ضع ملفات الألعاب التي تملكها في مجلد /data/NPS64/games. يتطلب GoldHEN.", "مشغلات", "v0.77.0", 0L, "", "https://store.brewology.com/dl/29786/NPS64-by-lTunix-00.77.pkg"),
+                Ps4AppEntry("duckstation", "DuckStation — محاكي PS1", "محاكي PlayStation 1 بواجهة Big Picture ورسم Vulkan ورفع دقة حتى 16x وحالات حفظ. يتطلب BIOS وألعاباً تملكها أنت؛ لا يتضمنها. يحتاج اتصال إنترنت صحيحاً لتنزيل الأغلفة وRetroAchievements.", "مشغلات", "v00.05", 0L, "", "https://store.brewology.com/dl/27918/DuckStation-v00.05.pkg"),
+                Ps4AppEntry("ps4cloudsave", "PS4 Cloud Save — حفظ سحابي", "نسخة مبنية على Apollo لنسخ ملفات حفظ PS4 إلى Google Drive واستعادتها على جهاز آخر. خذ نسخة احتياطية منفصلة قبل الاستبدال؛ المطور يذكر احتمال تعطل أثناء الاستعادة. يتطلب حساب Google واتصالاً بالإنترنت.", "أدوات", "v1.0.0", 0L, "", "https://store.brewology.com/dl/16533/PS4-Cloud-Save-by-Znichka-v1.0.0.pkg"),
+                Ps4AppEntry("ps4hddtools", "PS4 HDD Tools — فحص القرص", "يعرض بيانات SMART للأقراص الداخلية وUSB ويفحص سطح القرص قراءة فقط. الفحص قد يبطئ الجهاز؛ لا تشغله إلا مع مراقبة الحرارة. ملاحظة: إصدار 1.3.2.5 أقدم من إصلاح 1.3.2.6 المذكور في المصدر لبعض مشاكل تشغيل الخدمة؛ تحقق من التوافق قبل الاعتماد عليه.", "أدوات", "v1.3.2.5", 0L, "", "https://store.brewology.com/dl/16454/IV0000-BREW00089_00-PS4HDDTOOLS00000.pkg"),
+                Ps4AppEntry("wiliwili", "wiliwili — عميل Bilibili", "عميل فيديو ومجتمعات لمنصة Bilibili مع بحث وتعليقات وبث مباشر. واجهته بالصينية المبسطة والتقليدية واليابانية والكورية والإنجليزية، ولا تتضمن العربية. فك الفيديو على PS4 برمجي وقد يحتاج جودة منخفضة؛ يتطلب حساباً واتصالاً بالإنترنت.", "مشغلات", "v1.6.0", 0L, "", "https://store.brewology.com/dl/6496/wiliwili-PS4.pkg")
+            )
+            var changed = false
+            newApps.forEach { app -> if (result.none { it.id == app.id }) { result.add(app); changed = true } }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave12_20261227", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         return result
     }
 
@@ -1524,11 +1539,16 @@ class MainActivity : Activity() {
             "orbit" to "https://store.brewology.com/v2/shots/ps4/7739/icon-5e5bebf7f7f0.png",
             "tvhp" to "https://store.brewology.com/v2/shots/ps4/428/icon-b7a409c3575f.png",
             "orbisrpc" to "https://store.brewology.com/v2/shots/ps4/438/icon-9175c8bdf869.png",
-            "chordwave" to "https://store.brewology.com/v2/shots/ps4/5130/icon-b394c9011f87.png",
             "emusuni" to "https://store.brewology.com/v2/shots/ps4/375/icon-60b085347b66.png",
             "ps4sx2" to "https://store.brewology.com/v2/shots/ps4/5129/icon-3f31610e7a5e.png",
             "rpcs3ps4" to "https://store.brewology.com/v2/shots/ps4/5172/icon-e06573ed6b54.png",
-            "mundocraft" to "https://store.brewology.com/v2/shots/ps4/395/icon-4f84ca212958.png"
+            "mundocraft" to "https://store.brewology.com/v2/shots/ps4/395/icon-4f84ca212958.png",
+            "harissa64" to "https://store.brewology.com/v2/shots/ps4/5126/icon-83dec110e9fe.png",
+            "nps64" to "https://store.brewology.com/v2/shots/ps4/5168/icon-c7c6c330032c.png",
+            "duckstation" to "https://store.brewology.com/v2/shots/ps4/5110/icon-fe77ca45b7d5.png",
+            "ps4cloudsave" to "https://store.brewology.com/v2/shots/ps4/5141/icon-1835cad40530.png",
+            "ps4hddtools" to "https://store.brewology.com/v2/shots/ps4/5112/icon-d2af0499ee38.png",
+            "wiliwili" to "https://store.brewology.com/v2/shots/ps4/446/icon-7398f658f03a.png"
         )
         val key = urls[appId] ?: return
         ps4AppCoverCache[key]?.let { target.imageTintList = null; target.setImageBitmap(it); return }
@@ -1552,6 +1572,57 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun appSizeLabel(entry: Ps4AppEntry): String = when {
+        entry.size > 0L -> fmt(entry.size)
+        appSizeLookupAttempted.contains(entry.id) -> "الحجم غير متاح من المصدر"
+        else -> "جارٍ تحديد الحجم..."
+    }
+
+    private fun resolveUnknownAppSizes(entries: List<Ps4AppEntry>) {
+        for (entry in entries) {
+            if (entry.size > 0L || isPs4AppSourceOnly(entry) || !entry.url.startsWith("http") ||
+                !appSizeLookupAttempted.add(entry.id)) continue
+            Thread {
+                var actualSize = -1L
+                var connection: HttpURLConnection? = null
+                try {
+                    connection = (URL(entry.url).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "HEAD"
+                        connectTimeout = 7000
+                        readTimeout = 9000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
+                    }
+                    if (connection.responseCode in 200..299) actualSize = connection.contentLengthLong
+                } catch (_: Exception) {
+                } finally { connection?.disconnect() }
+                if (actualSize <= 0L) {
+                    connection = null
+                    try {
+                        connection = (URL(entry.url).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "GET"
+                            connectTimeout = 7000
+                            readTimeout = 9000
+                            instanceFollowRedirects = true
+                            setRequestProperty("Range", "bytes=0-0")
+                            setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
+                        }
+                        val code = connection.responseCode
+                        val range = connection.getHeaderField("Content-Range")
+                        actualSize = Regex("/(\\d+)").find(range.orEmpty())?.groupValues?.getOrNull(1)?.toLongOrNull()
+                            ?: if (code in 200..299) connection.contentLengthLong else -1L
+                    } catch (_: Exception) {
+                    } finally { connection?.disconnect() }
+                }
+                if (actualSize > 0L) {
+                    val current = loadPs4Apps().map { app -> if (app.id == entry.id) app.copy(size = actualSize) else app }
+                    savePs4Apps(current)
+                    runOnUiThread { if (!isFinishing && !isDestroyed) renderPs4Apps() }
+                }
+            }.start()
+        }
+    }
+
     private fun renderPs4Apps() {
         if (!::ps4AppsBox.isInitialized || !::ps4AppsCategoryBar.isInitialized) return
         val renderGeneration = ++ps4AppsRenderGeneration
@@ -1570,6 +1641,7 @@ class MainActivity : Activity() {
             }
             ps4AppsBox.removeAllViews()
             val all = loadPs4Apps()
+            resolveUnknownAppSizes(all)
             val filtered = all.filter { entry ->
                 (ps4AppsCategory == "الكل" || entry.category == ps4AppsCategory) &&
                 (ps4AppsSearchTerm.isBlank() || entry.name.contains(ps4AppsSearchTerm, true)) &&
@@ -1713,7 +1785,7 @@ class MainActivity : Activity() {
                             if (ps4AppsGridMode) { gravity = Gravity.CENTER; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
                         })
                         addView(text(entry.category + " • " + entry.version + " • " +
-                            (if (entry.size > 0L) fmt(entry.size) else "الحجم غير معروف"), if (ps4AppsGridMode) 9f else 10f, gray, false).apply {
+                            appSizeLabel(entry), if (ps4AppsGridMode) 9f else 10f, gray, false).apply {
                             if (ps4AppsGridMode) { gravity = Gravity.CENTER; maxLines = 2 }
                         })
                     }
@@ -1892,7 +1964,7 @@ class MainActivity : Activity() {
         val sourceOnly = isPs4AppSourceOnly(entry)
         val message = entry.description + "\n\nالتصنيف: " + entry.category +
             "\nالإصدار: " + entry.version + "\nالحجم: " +
-            (if (entry.size > 0L) fmt(entry.size) else "غير معروف") +
+            appSizeLabel(entry) +
             "\nالمصدر: " + (if (sourceOnly) "صفحة المشروع الرسمية (لا يوجد رابط PKG مباشر)" else if (entry.url.isNotBlank()) "رابط PKG مباشر" else "ملف محفوظ على الهاتف")
         showDarkDialog(AlertDialog.Builder(this).setTitle(entry.name).setMessage(message)
             .setPositiveButton(if (sourceOnly) "فتح المصدر" else "تثبيت") { _, _ ->
