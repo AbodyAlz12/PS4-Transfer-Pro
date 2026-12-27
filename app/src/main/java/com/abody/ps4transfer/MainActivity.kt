@@ -42,6 +42,9 @@ import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebChromeClient
 import java.io.BufferedReader
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -2550,7 +2553,20 @@ class MainActivity : Activity() {
     private fun openFeedbackForm(kind: String) {
         val title = java.net.URLEncoder.encode("PS4 Transfer Pro - " + kind, "UTF-8")
         val body = java.net.URLEncoder.encode("نوع الرسالة: " + kind + "\nالإصدار: 1.1-BETA\n\nالتفاصيل:", "UTF-8")
-        openExternal("https://github.com/AbodyAlz12/PS4-Transfer-Pro/issues/new?title=" + title + "&body=" + body)
+        val url = "https://github.com/AbodyAlz12/PS4-Transfer-Pro/issues/new?title=" + title + "&body=" + body
+        val webView = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            webViewClient = WebViewClient()
+            webChromeClient = WebChromeClient()
+        }
+        val dialog = AlertDialog.Builder(this).setTitle(kind).setView(webView)
+            .setNegativeButton("إغلاق", null).create()
+        dialog.setOnDismissListener { try { webView.stopLoading(); webView.destroy() } catch (_: Exception) {} }
+        dialog.show()
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.96f).toInt(),
+            (resources.displayMetrics.heightPixels * 0.82f).toInt())
+        webView.loadUrl(url)
     }
     private fun showRatingDialog() {
         if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("rating_prompted", false)) return
