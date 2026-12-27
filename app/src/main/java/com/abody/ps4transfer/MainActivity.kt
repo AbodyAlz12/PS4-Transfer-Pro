@@ -1320,7 +1320,13 @@ class MainActivity : Activity() {
             "sspi" to "https://raw.githubusercontent.com/Xyhlo/SSPI/main/docs/banner.png",
             "orbiskit" to "https://raw.githubusercontent.com/hiya1985/OrbisKit/main/sce_sys/icon0.png",
             "ps4hub" to "https://raw.githubusercontent.com/laroping/ps4hub/main/media/ps4hub.png",
-            "orbisfox" to "https://raw.githubusercontent.com/Wkrotik/OrbisFox/main/assets/icon.jpg"
+            "orbisfox" to "https://raw.githubusercontent.com/Wkrotik/OrbisFox/main/assets/icon.jpg",
+            "ps4store" to "https://raw.githubusercontent.com/LightningMods/PS4-Store/master/App%20Media-Assets/sce_sys/icon0.png",
+            "ps4cheats" to "https://raw.githubusercontent.com/bucanero/PS4CheatsManager/main/assets/images/cheat.png",
+            "ezremote" to "https://store.brewology.com/v2/shots/ps4/383/icon-df543f0f349a.png",
+            "onefamily" to "https://store.brewology.com/v2/shots/ps4/447/icon-e2ef3f05d4b8.png",
+            "fpkgi" to "https://store.brewology.com/v2/shots/ps4/5566/icon-9a4a5e996b32.png",
+            "ytadblock" to "https://store.brewology.com/v2/shots/ps4/5118/icon-27a5fcbb3a22.png"
         )
         val key = urls[appId] ?: return
         ps4AppCoverCache[key]?.let { target.setImageBitmap(it); return }
@@ -1389,6 +1395,10 @@ class MainActivity : Activity() {
                         "orbiskit" -> intArrayOf(Color.parseColor("#7251A1"), Color.parseColor("#29203F"))
                         "ps4hub" -> intArrayOf(Color.parseColor("#2864B5"), Color.parseColor("#111F43"))
                         "orbisfox" -> intArrayOf(Color.parseColor("#B66B32"), Color.parseColor("#3D2334"))
+                        "ezremote" -> intArrayOf(Color.parseColor("#327D9B"), Color.parseColor("#17364B"))
+                        "onefamily" -> intArrayOf(Color.parseColor("#315B91"), Color.parseColor("#14243F"))
+                        "fpkgi" -> intArrayOf(Color.parseColor("#245DA8"), Color.parseColor("#132A52"))
+                        "ytadblock" -> intArrayOf(Color.parseColor("#B02B34"), Color.parseColor("#45171D"))
                         else -> intArrayOf(blue, cardColor)
                     }
                     val cover = ImageView(this@MainActivity).apply {
@@ -1407,6 +1417,10 @@ class MainActivity : Activity() {
                         "orbisfox" -> "https://raw.githubusercontent.com/Wkrotik/OrbisFox/main/assets/icon.jpg"
                         "ps4store" -> "https://raw.githubusercontent.com/LightningMods/PS4-Store/master/App%20Media-Assets/sce_sys/icon0.png"
                         "ps4cheats" -> "https://raw.githubusercontent.com/bucanero/PS4CheatsManager/main/assets/images/cheat.png"
+                        "ezremote" -> "https://store.brewology.com/v2/shots/ps4/383/icon-df543f0f349a.png"
+                        "onefamily" -> "https://store.brewology.com/v2/shots/ps4/447/icon-e2ef3f05d4b8.png"
+                        "fpkgi" -> "https://store.brewology.com/v2/shots/ps4/5566/icon-9a4a5e996b32.png"
+                        "ytadblock" -> "https://store.brewology.com/v2/shots/ps4/5118/icon-27a5fcbb3a22.png"
                         else -> ""
                     }
                     cover.tag = coverUrl
