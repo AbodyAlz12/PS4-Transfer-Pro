@@ -4853,6 +4853,9 @@ runOnUiThread {
                                                 }
                                             }
                                         }
+                                        if (sent != task.size) {
+                                            throw Exception("حجم الملف المقروء لا يطابق حجمه المسجل؛ أُوقف النقل لتجنب إرسال ملف ناقص.")
+                                        }
                                     } finally {
                                         try { input.close() } catch (_: Exception) {}
                                         try { out.close() } catch (_: Exception) {}
