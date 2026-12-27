@@ -248,7 +248,10 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
         fileGridMode = prefs.getBoolean("file_grid_mode", true)
-        phoneTreeUri = prefs.getString("phone_tree_uri", null)?.let { try { Uri.parse(it) } catch (_: Exception) { null } }
+        val savedPhoneTree = prefs.getString("phone_tree_uri", null)?.let { try { Uri.parse(it) } catch (_: Exception) { null } }
+        val hasSavedPhoneGrant = savedPhoneTree != null && contentResolver.persistedUriPermissions.any { it.uri == savedPhoneTree && it.isReadPermission }
+        phoneTreeUri = if (hasSavedPhoneGrant) savedPhoneTree else null
+        if (savedPhoneTree != null && !hasSavedPhoneGrant) prefs.edit().remove("phone_tree_uri").apply()
         phoneCurrentDocId = phoneTreeUri?.let { try { DocumentsContract.getTreeDocumentId(it) } catch (_: Exception) { null } }
         currentPath = if (prefs.getBoolean("remember_path", false)) prefs.getString("last_path", "/") ?: "/" else "/"
         restoreQueue()
@@ -374,7 +377,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 showingPhoneFiles = true
                 updateFileSourceTabs()
-                if (phoneTreeUri == null) pickPhoneFolder() else showPhoneFiles()
+                showPhoneFiles()
             }
         }
         ps4SourceTab = text("PS4", 15f, gray, false).apply {
@@ -686,18 +689,6 @@ class MainActivity : Activity() {
         root.requestApplyInsets()
         showPage(0)
         renderQueue()
-        if (phoneTreeUri == null && !prefs.getBoolean("phone_access_prompted_20261227", false)) {
-            prefs.edit().putBoolean("phone_access_prompted_20261227", true).apply()
-            window.decorView.postDelayed({
-                if (!isFinishing) {
-                    showDarkDialog(AlertDialog.Builder(this)
-                        .setTitle("السماح بملفات الهاتف")
-                        .setMessage("لإظهار مجلدات وملفات الهاتف داخل مدير الملفات في التطبيق، اختر مجلد التخزين مرة واحدة. بعد منح الإذن ستتصفح الملفات من داخل PS4 Transfer Pro.")
-                        .setPositiveButton("اختيار مجلد الهاتف") { _, _ -> showPage(2) }
-                        .setNegativeButton("لاحقاً", null))
-                }
-            }, 1200L)
-        }
         // Automatic LAN discovery starts on launch; no need to open the connection tab.
         if (prefs.getBoolean("auto_discover_ps4", true)) {
             window.decorView.postDelayed({ if (!isFinishing && !discoveryRunning) discover() }, 900L)
@@ -1807,7 +1798,7 @@ class MainActivity : Activity() {
         if (index == 2) {
             updateFileSourceTabs()
             if (showingPhoneFiles) {
-                if (phoneTreeUri == null) pickPhoneFolder() else showPhoneFiles()
+                showPhoneFiles()
             } else showFiles()
         } else if (index == 4) {
             renderPs4Apps()
@@ -3819,7 +3810,18 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (!showingPhoneFiles) return@runOnUiThread
                 filesBox.removeAllViews()
-                filesBox.addView(text("اختر مجلد الهاتف لعرض ملفاته ومجلداته هنا.", 14f, gray, false))
+                filesBox.addView(text("تصفح ملفات الهاتف من داخل PS4 Transfer Pro. يلزم اختيار مجلد مرة واحدة فقط للسماح لنظام Android بالوصول إليه.", 14f, gray, false).apply { setPadding(4, 12, 4, 12) })
+                val chooseFolder = TextView(this@MainActivity).apply {
+                    text = "📂  اختيار مجلد الهاتف"
+                    textSize = 14f
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    background = rounded(blue, 14f)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 52).apply { setMargins(0, 12, 0, 8) }
+                    setOnClickListener { pickPhoneFolder() }
+                }
+                filesBox.addView(chooseFolder)
             }
             setStatus("اختر مجلداً من الهاتف للبدء.")
             return
