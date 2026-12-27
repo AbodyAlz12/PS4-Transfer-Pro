@@ -4295,7 +4295,7 @@ runOnUiThread {
     private fun downloadPlayStationStoreCover(titleId: String): Bitmap? {
         val normalizedId = titleId.uppercase(Locale.US).removeSuffix("_00") + "_00"
         // Query two major regions only; avoid long serial waits across ten endpoints.
-        val regions = listOf("US/en", "GB/en")
+        val regions = listOf("US/en")
         for (region in regions) {
             var jsonConnection: HttpURLConnection? = null
             try {
@@ -4331,7 +4331,7 @@ runOnUiThread {
                         else -> 5
                     }
                 }
-                for ((_, imageUrl) in ordered) {
+                for ((_, imageUrl) in ordered.take(2)) {
                     var imageConnection: HttpURLConnection? = null
                     try {
                         imageConnection = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
