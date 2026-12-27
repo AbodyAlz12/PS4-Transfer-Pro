@@ -1586,7 +1586,7 @@ class MainActivity : Activity() {
             "اختر وجهة التطبيق",
             entry.name + " • اختر ما تريد فعله بملف PKG.",
             listOf(
-                "تثبيت على جهاز PS4" to "إرسال الحزمة عبر الشبكة إلى Remote Package Installer على PS4.",
+                "تثبيت مباشر على PS4" to "إرسال الحزمة عبر الشبكة مباشرة إلى Remote Package Installer على PS4.",
                 "تنزيل إلى الهاتف" to "حفظ تلقائياً داخل Download/PS4 Transfer Pro مع إشعار تقدم وإكمال."
             )
         ) { which ->
@@ -4168,7 +4168,7 @@ runOnUiThread {
         } else {
             listOf(
                 (if (english) "Move to PS4" else "نقل إلى PS4") to "إضافة الملف إلى قائمة الرفع ثم نقله إلى جهاز PS4.",
-                (if (english) "Copy in phone" else "نسخ داخل الهاتف") to "نسخ الملف إلى مجلد آخر في الهاتف.",
+                (if (english) "Copy to clipboard" else "نسخ إلى الحافظة") to "انسخ الملف ثم الصقه في تبويب الهاتف أو PS4.",
                 (if (english) "Rename" else "إعادة تسمية") to "تغيير اسم الملف.",
                 (if (english) "Delete" else "حذف") to "حذف الملف من الهاتف.",
                 (if (english) "Information" else "معلومات") to "عرض تفاصيل الملف."
