@@ -632,7 +632,7 @@ class MainActivity : Activity() {
         history.addView(switchRow("حفظ سجل عمليات النقل", "history_enabled"))
         settingAction(history, "📜 سجل النقل") { showHistory() }
         val statsPrefs = getSharedPreferences("ps4", MODE_PRIVATE)
-        val statsEnglish = prefs.getString("language", "ar") == "en"
+        val statsEnglish = appLanguage() == "en"
         statsBytesText = text((if (statsEnglish) "Data transferred: " else "البيانات المنقولة: ") + fmt(statsPrefs.getLong("stats_bytes", 0L)), 13f, gray, false)
         statsCountText = text((if (statsEnglish) "Successful: " else "عمليات ناجحة: ") + statsPrefs.getInt("stats_success", 0) +
             (if (statsEnglish) " • Failed: " else " • فاشلة: ") + statsPrefs.getInt("stats_failed", 0), 13f, gray, false)
@@ -642,7 +642,7 @@ class MainActivity : Activity() {
 
         val info = settingCard()
         info.addView(text("ℹ عن التطبيق", 16f, Color.WHITE, true))
-        val aboutText = if (prefs.getString("language", "ar") == "en") "PS4 Transfer Pro\\nTransfer PKG files from your phone to PS4 over FTP\\nDefault port: 2121" else "PS4 Transfer Pro\\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\\nالمنفذ الافتراضي 2121"
+        val aboutText = if (appLanguage() == "en") "PS4 Transfer Pro\\nTransfer PKG files from your phone to PS4 over FTP\\nDefault port: 2121" else "PS4 Transfer Pro\\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\\nالمنفذ الافتراضي 2121"
         info.addView(text(aboutText, 13f, gray, false))
         settings.addView(info)
         val usageCard = settingCard()
@@ -795,7 +795,7 @@ class MainActivity : Activity() {
     }
 
     private fun chooseTheme() {
-        val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+        val english = appLanguage() == "en"
         val labels = if (english) arrayOf("Night blue", "Black", "Purple") else arrayOf("أزرق ليلي", "أسود", "بنفسجي")
         val values = arrayOf("night", "black", "purple")
         val current = getSharedPreferences("ps4", MODE_PRIVATE).getString("theme", "night")
@@ -834,10 +834,17 @@ class MainActivity : Activity() {
             }.setNegativeButton(tr("إلغاء"), null).show()
     }
 
+    private fun appLanguage(): String {
+        val saved = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "system") ?: "system"
+        if (saved != "system") return saved
+        val systemLanguage = Locale.getDefault().language.lowercase(Locale.ROOT)
+        return if (systemLanguage in setOf("ar", "en", "es")) systemLanguage else "en"
+    }
+
     private fun chooseLanguage() {
-        val labels = arrayOf("العربية", "English")
-        val values = arrayOf("ar", "en")
-        val current = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar")
+        val labels = arrayOf("تلقائي حسب لغة الهاتف", "العربية", "English", "Español")
+        val values = arrayOf("system", "ar", "en", "es")
+        val current = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "system")
         val selected = values.indexOf(current).coerceAtLeast(0)
         showDarkDialog(AlertDialog.Builder(this).setTitle(tr("لغة التطبيق"))
             .setSingleChoiceItems(labels, selected) { dialog, which ->
@@ -848,7 +855,8 @@ class MainActivity : Activity() {
     }
 
     private fun tr(value: String): String {
-        if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") != "en") return value
+        val language = appLanguage()
+        if (language == "ar") return value
         val connectionPrefixes = listOf(
             "✓ الاتصال ناجح" to "✓ Connection successful",
             "✕ فشل الاتصال:" to "✕ Connection failed:",
@@ -1093,6 +1101,29 @@ class MainActivity : Activity() {
             "✓ الاتصال ناجح • " to "✓ Connected • ",
             "✕ فشل الاتصال: " to "✕ Connection failed: "
         )
+        if (language == "es") {
+            val spanish = mapOf(
+                "الرئيسية" to "Inicio", "الاتصال" to "Conexión", "الملفات" to "Archivos", "الإعدادات" to "Ajustes",
+                "مركز النقل" to "Centro de transferencias", "الحالة: جاهز" to "Estado: listo",
+                "＋ اختيار ملفات" to "＋ Elegir archivos", "↑ رفع إلى PS4" to "↑ Enviar a PS4",
+                "اختيار الملفات" to "Elegir archivos", "بدء النقل" to "Iniciar transferencia", "تثبيت مباشر" to "Instalación directa",
+                "إلغاء" to "Cancelar", "موافق" to "Aceptar", "تنزيل" to "Descargar", "إعادة تسمية" to "Renombrar",
+                "حذف" to "Eliminar", "المجلد فارغ" to "La carpeta está vacía", "لا توجد نتائج للبحث" to "No hay resultados",
+                "ابحث باسم التطبيق" to "Buscar aplicaciones", "الكل" to "Todo", "أدوات" to "Herramientas",
+                "متاجر" to "Tiendas", "مشغلات" to "Reproductores", "إعدادات" to "Ajustes", "أخرى" to "Otros",
+                "تثبيت" to "Instalar", "الحجم" to "Tamaño", "الاسم" to "Nombre",
+                "لغة التطبيق" to "Idioma de la aplicación", "تلقائي حسب لغة الهاتف" to "Automático según el idioma del teléfono",
+                "فتح دليل الاستخدام" to "Abrir guía de uso", "📘 طريقة الاستخدام" to "📘 Guía de uso",
+                "💡 اقتراحاتك تهمنا" to "💡 Tus sugerencias importan", "إرسال اقتراح" to "Enviar sugerencia",
+                "الإبلاغ عن خطأ" to "Informar de un error", "💙 ادعمنا" to "💙 Apóyanos",
+                "💙 ادعم عبر Keeper" to "💙 Apoyar con Keeper", "إغلاق" to "Cerrar", "رجوع" to "Atrás",
+                "نسخ" to "Copiar", "لصق" to "Pegar", "إيقاف مؤقت" to "Pausar", "استئناف" to "Reanudar",
+                "إلغاء النقل" to "Cancelar transferencia", "الوقت المتبقي: " to "Tiempo restante: ",
+                "جارٍ حساب الوقت..." to "Calculando tiempo...", "لا توجد تطبيقات" to "No hay aplicaciones",
+                "لا توجد نتائج مطابقة" to "No hay resultados coincidentes", "حجم غير معروف" to "Tamaño no disponible"
+            )
+            return spanish[value] ?: translations[value] ?: extraTranslations[value] ?: value
+        }
         return translations[value] ?: extraTranslations[value] ?: value
     }
 
@@ -2539,7 +2570,7 @@ class MainActivity : Activity() {
 
     private fun setStatus(t: String) {
         runOnUiThread {
-            val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+            val english = appLanguage() == "en"
             statusText.text = (if (english) "Status: " else "الحالة: ") + if (english) translateStatus(t) else t
         }
     }
@@ -3479,7 +3510,7 @@ runOnUiThread {
 
     private fun formatEta(secondsRaw: Long): String {
         val seconds = secondsRaw.coerceAtLeast(0L)
-        val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+        val english = appLanguage() == "en"
         if (english) {
             val days = seconds / 86400
             val hours = (seconds % 86400) / 3600
@@ -3696,7 +3727,7 @@ runOnUiThread {
             val done = snapshot.count { it.state == "done" }
             val failed = snapshot.count { it.state == "failed" }
             val waiting = snapshot.count { it.state == "queued" || it.state == "running" || it.state == "paused" }
-            val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+            val english = appLanguage() == "en"
             queueSummary.text = if (english) "Total: ${snapshot.size} • Waiting: $waiting • Done: $done • Failed: $failed" else "الإجمالي: " + snapshot.size + " • قيد الانتظار: " + waiting + " • مكتمل: " + done + " • فاشل: " + failed
             val currentTask = snapshot.firstOrNull { it.state == "running" }
             val visibleTasks = snapshot.filter { it.state == "running" || it.state == "queued" || it.state == "failed" }
@@ -4232,7 +4263,7 @@ runOnUiThread {
                     renderQueue()
                     runOnUiThread {
                         progress.progress = 0
-                        speedText.text = task.name + "\n" + (if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Preparing transfer..." else "جارٍ تجهيز النقل...")
+                        speedText.text = task.name + "\n" + (if (appLanguage() == "en") "Preparing transfer..." else "جارٍ تجهيز النقل...")
                     }
                     var success = false
                     var lastError = ""
@@ -4313,9 +4344,9 @@ runOnUiThread {
                                                     speedText.text = task.name + "\n" +
                                                         fmt(sent) + " / " + fmt(task.size) + "  •  " + percent + "%\n" +
                                                         String.format(Locale.US, "%.2f MB/s", displayedSpeed / 1048576.0) +
-                                                        "  •  " + (if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Avg. " else "متوسط ") + String.format(Locale.US, "%.2f MB/s", averageSpeed / 1048576.0) +
-                                                        "\n" + (if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Time left: " else "الوقت المتبقي: ") +
-                                                        (if (displayedSpeed > 1.0) formatEta(kotlin.math.ceil((task.size - sent).coerceAtLeast(0L) / displayedSpeed).toLong()) else if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Calculating..." else "جارٍ حساب الوقت...")
+                                                        "  •  " + (if (appLanguage() == "en") "Avg. " else "متوسط ") + String.format(Locale.US, "%.2f MB/s", averageSpeed / 1048576.0) +
+                                                        "\n" + (if (appLanguage() == "en") "Time left: " else "الوقت المتبقي: ") +
+                                                        (if (displayedSpeed > 1.0) formatEta(kotlin.math.ceil((task.size - sent).coerceAtLeast(0L) / displayedSpeed).toLong()) else if (appLanguage() == "en") "Calculating..." else "جارٍ حساب الوقت...")
                                                     val currentDetail = queueBox
                                                     for (i in 0 until currentDetail.childCount) {
                                                         val cardView = currentDetail.getChildAt(i) as? LinearLayout ?: continue
@@ -4428,7 +4459,7 @@ runOnUiThread {
         prefs.edit().putLong("stats_bytes", total)
             .putInt(if (success) "stats_success" else "stats_failed", count).apply()
         runOnUiThread {
-            val english = prefs.getString("language", "ar") == "en"
+            val english = appLanguage() == "en"
             if (::statsBytesText.isInitialized) statsBytesText.text =
                 (if (english) "Data transferred: " else "البيانات المنقولة: ") + fmt(total)
             if (::statsCountText.isInitialized) {
@@ -4497,7 +4528,7 @@ runOnUiThread {
     }
 
     private fun chooseFileSort() {
-        val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+        val english = appLanguage() == "en"
         val labels = if (english) arrayOf("Name A-Z", "Name Z-A", "Largest to smallest", "Smallest to largest", "Newest to oldest", "Oldest to newest")
             else arrayOf("الاسم من أ إلى ي", "الاسم من ي إلى أ", "الحجم من الأكبر إلى الأصغر", "الحجم من الأصغر إلى الأكبر", "الأحدث إلى الأقدم", "الأقدم إلى الأحدث")
         val modes = arrayOf("name_asc", "name_desc", "size_desc", "size_asc", "date_desc", "date_asc")
@@ -4813,7 +4844,7 @@ runOnUiThread {
     }
 
     private fun showPhoneFileActions(entry: PhoneFileEntry) {
-        val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+        val english = appLanguage() == "en"
         val date = if (entry.modified > 0L) java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(java.util.Date(entry.modified)) else ""
         val subtitle = (if (english) "Size: " else "الحجم: ") + (if (entry.isDirectory) "—" else fmt(entry.size)) +
             (if (date.isBlank()) "" else "\n" + (if (english) "Modified: " else "التاريخ: ") + date)
@@ -4883,7 +4914,7 @@ runOnUiThread {
             var targetFile: File? = null
             var targetUri: Uri? = null
             try {
-                val targetName = (if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Copy of " else "نسخة من ") + name
+                val targetName = (if (appLanguage() == "en") "Copy of " else "نسخة من ") + name
                 val input = if (source.scheme == "file") FileInputStream(File(source.path!!)) else contentResolver.openInputStream(source)
                     ?: throw Exception("تعذر قراءة الملف الأصلي.")
                 val output: OutputStream
@@ -5312,7 +5343,7 @@ runOnUiThread {
 
     private fun showHistory() {
         val history = getSharedPreferences("ps4", MODE_PRIVATE).getStringSet("transfer_history", emptySet())?.toList()?.sortedDescending() ?: emptyList()
-        val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+        val english = appLanguage() == "en"
         val labels = if (english) arrayOf("All", "Upload", "Download", "Rename") else arrayOf("الكل", "رفع", "تنزيل", "إعادة تسمية")
         AlertDialog.Builder(this).setTitle("سجل عمليات النقل")
             .setItems(labels) { _, which ->
