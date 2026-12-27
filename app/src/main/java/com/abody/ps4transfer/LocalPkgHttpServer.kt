@@ -56,7 +56,7 @@ class LocalPkgHttpServer(
 
     private fun acceptLoop() {
         try {
-            while (running) {
+            while (running && !TransferRuntime.cancelRequested) {
                 try {
                     val socket = server.accept()
                     lastActivity = System.currentTimeMillis()
@@ -145,9 +145,9 @@ class LocalPkgHttpServer(
                     var position = start
                     while (remaining > 0L && running) {
                         synchronized(coverageLock) {
-                            while (paused && running) coverageLock.wait(500L)
+                            while ((paused || TransferRuntime.paused) && running && !TransferRuntime.cancelRequested) coverageLock.wait(500L)
                         }
-                        if (!running) break
+                        if (!running || TransferRuntime.cancelRequested) break
                         val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
                         if (count < 0) throw IllegalStateException("Source PKG ended before expected size")
                         output.write(buffer, 0, count)
