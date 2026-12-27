@@ -321,7 +321,8 @@ class MainActivity : Activity() {
                 .setNegativeButton("إلغاء", null).show()
         })
         toolsCard.addView(toolsRow)
-        toolsCard.addView(smallBtn("↩ استعادة إعدادات الأداء الافتراضية") {
+        val resetRow = row()
+        resetRow.addView(smallBtn("↩ استعادة إعدادات الأداء الافتراضية") {
             AlertDialog.Builder(this).setTitle("استعادة الإعدادات")
                 .setMessage("سيتم إرجاع مفاتيح الأداء والعرض إلى قيمها الافتراضية.")
                 .setPositiveButton("استعادة") { _, _ ->
@@ -332,6 +333,7 @@ class MainActivity : Activity() {
                     recreate()
                 }.setNegativeButton("إلغاء", null).show()
         })
+        toolsCard.addView(resetRow)
         settings.addView(toolsCard)
         val info = card()
         info.addView(text("ℹ عن التطبيق", 16f, Color.WHITE, true))
@@ -717,7 +719,8 @@ class MainActivity : Activity() {
                         val input: InputStream = contentResolver.openInputStream(uri)
                             ?: throw Exception("لا يمكن فتح الملف")
                         val out = ds.getOutputStream()
-                        val buffer = ByteArray(262144)
+                        val fastMode = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("fast", false)
+                        val buffer = ByteArray(if (fastMode) 524288 else 131072)
                         var sent = 0L
                         val startTime = System.currentTimeMillis()
                         while (true) {
