@@ -78,6 +78,7 @@ class MainActivity : Activity() {
     private var searchTerm = ""
     private var pendingRemoteCopyPath: String? = null
     private var pendingRemoteCopyName: String? = null
+    private var lastCancelledSummary: String? = null
     private val remoteCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private data class TransferTask(
         val id: String, val uri: Uri, val name: String, val size: Long,
@@ -1568,8 +1569,12 @@ class MainActivity : Activity() {
             val percent = if (task.size > 0L) (task.sent * 100L / task.size).toInt().coerceIn(0, 100) else 0
             if (::progress.isInitialized) { progress.max = 100; progress.progress = percent }
             if (::speedText.isInitialized) speedText.text = "آخر ملف ملغى: " + task.name + "\\n" + fmt(task.sent) + " / " + fmt(task.size) + " • " + percent + "%"
-            setStatus("تم إلغاء " + task.name + " • آخر تقدم " + percent + "% • أُزيل من قائمة النقل فقط.")
-        } else setStatus("تم إلغاء الملف وإزالته من قائمة النقل فقط.")
+            lastCancelledSummary = "تم إلغاء " + task.name + " • آخر تقدم " + percent + "% • أُزيل من قائمة النقل فقط."
+            setStatus(lastCancelledSummary!!)
+        } else {
+            lastCancelledSummary = "تم إلغاء الملف وإزالته من قائمة النقل فقط."
+            setStatus(lastCancelledSummary!!)
+        }
     }
 
     private fun cancelAllTransfers() {
@@ -1692,6 +1697,7 @@ class MainActivity : Activity() {
 
     private fun upload() {
         saveAll()
+        lastCancelledSummary = null
         progress.max = 100
         TransferRuntime.cancelRequested = false
         TransferRuntime.paused = false
@@ -1877,7 +1883,8 @@ class MainActivity : Activity() {
                     if (!success && task.state == "failed") setStatus("فشل نقل " + task.name + ": " + lastError)
                 }
                 val failed = synchronized(queueLock) { transferQueue.count { it.state == "failed" } }
-                setStatus(if (TransferRuntime.cancelRequested) "تم إلغاء النقل من الإشعار." else if (failed == 0) "اكتمل نقل الملفات الموجودة في القائمة." else "انتهى النقل مع " + failed + " ملفات فاشلة.")
+                val cancelledSummary = lastCancelledSummary
+                setStatus(cancelledSummary ?: if (TransferRuntime.cancelRequested) "تم إلغاء النقل من الإشعار." else if (failed == 0) "اكتمل نقل الملفات الموجودة في القائمة." else "انتهى النقل مع " + failed + " ملفات فاشلة.")
             } catch (e: Exception) {
                 setStatus("توقف مركز النقل: " + explainFtpError(e.message ?: "خطأ غير معروف"))
             } finally {
