@@ -4075,7 +4075,56 @@ runOnUiThread {
         } catch (_: Exception) { null }
     }
 
-    private fun readPkgPrefix(input: InputStream, limit: Int = 512 * 1024): ByteArray {
+    // Read the original PKG icon0.png by seeking to its entry-table offset.
+    // This works even when icon0 is located beyond the first 512 KiB and does not require a CUSA title ID.
+    private fun extractPkgIconFromUri(uri: Uri): Bitmap? {
+        return try {
+            val descriptor = contentResolver.openFileDescriptor(uri, "r") ?: return null
+            descriptor.use { pfd ->
+                val stream = FileInputStream(pfd.fileDescriptor)
+                val channel = stream.channel
+                try {
+                    fun readAt(offset: Long, length: Int): ByteArray? {
+                        if (offset < 0L || length <= 0 || offset + length.toLong() > channel.size()) return null
+                        channel.position(offset)
+                        val buffer = java.nio.ByteBuffer.allocate(length)
+                        while (buffer.hasRemaining()) {
+                            if (channel.read(buffer) < 0) return null
+                        }
+                        return buffer.array()
+                    }
+                    val headerBytes = readAt(0L, 0x64) ?: return null
+                    if (headerBytes[0] != 0x7f.toByte() || headerBytes[1] != 0x43.toByte() ||
+                        headerBytes[2] != 0x4e.toByte() || headerBytes[3] != 0x54.toByte()) return null
+                    val header = java.nio.ByteBuffer.wrap(headerBytes).order(java.nio.ByteOrder.BIG_ENDIAN)
+                    val entryCount = header.getInt(0x10).toLong() and 0xffffffffL
+                    val tableOffset = header.getInt(0x18).toLong() and 0xffffffffL
+                    if (entryCount <= 0L || entryCount > 4096L) return null
+                    val tableLength = (entryCount * 0x20L).toInt()
+                    val tableBytes = readAt(tableOffset, tableLength) ?: return null
+                    val table = java.nio.ByteBuffer.wrap(tableBytes).order(java.nio.ByteOrder.BIG_ENDIAN)
+                    var iconOffset = -1L
+                    var iconSize = -1L
+                    for (index in 0 until entryCount.toInt()) {
+                        val pos = index * 0x20
+                        val entryId = table.getInt(pos).toLong() and 0xffffffffL
+                        if (entryId == 0x1200L) {
+                            iconOffset = table.getInt(pos + 16).toLong() and 0xffffffffL
+                            iconSize = table.getInt(pos + 20).toLong() and 0xffffffffL
+                            break
+                        }
+                    }
+                    if (iconOffset < 0L || iconSize <= 0L || iconSize > 8L * 1024L * 1024L) return null
+                    val iconBytes = readAt(iconOffset, iconSize.toInt()) ?: return null
+                    decodeCoverBitmap(iconBytes)
+                } finally {
+                    try { channel.close() } catch (_: Exception) {}
+                }
+            }
+        } catch (_: Exception) { null }
+    }
+
+    private fun readPkgPrefix(input: InputStream, limit: Int = 4 * 1024 * 1024): ByteArray {
         val output = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(32 * 1024)
         while (output.size() < limit) {
@@ -4093,10 +4142,17 @@ runOnUiThread {
             var titleId: String? = null
             var pkgIcon: Bitmap? = null
             try {
-                contentResolver.openInputStream(uri)?.use { input ->
-                    val prefix = readPkgPrefix(input)
-                    titleId = titleIdFromPkgHeader(prefix)
-                    pkgIcon = extractPkgIconFromPrefix(prefix)
+                pkgIcon = extractPkgIconFromUri(uri)
+                if (pkgIcon == null) {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val prefix = readPkgPrefix(input)
+                        titleId = titleIdFromPkgHeader(prefix)
+                        pkgIcon = extractPkgIconFromPrefix(prefix)
+                    }
+                } else {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        titleId = titleIdFromPkgHeader(readPkgPrefix(input, 0x64))
+                    }
                 }
             } catch (_: Exception) {}
             remoteCoverLoading.remove(key)
