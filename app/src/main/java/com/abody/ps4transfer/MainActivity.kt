@@ -351,6 +351,12 @@ class MainActivity : Activity() {
         )
         backParams.setMargins(20, 0, 20, 10)
 
+        fun settingAction(target: LinearLayout, label: String, action: () -> Unit) {
+            val actionRow = row()
+            actionRow.addView(smallBtn(label, action))
+            target.addView(actionRow)
+        }
+
         // ===== الإعدادات: أقسام منفصلة وخيارات مرتبطة بوظائف فعلية =====
         val settings = page()
         settings.addView(text("الإعدادات والميزات", 19f, Color.WHITE, true))
@@ -359,7 +365,7 @@ class MainActivity : Activity() {
         transferSettings.addView(text("🚀 النقل والأداء", 16f, Color.WHITE, true))
         transferSettings.addView(switchRow("إعادة محاولة الملفات المتعثرة تلقائياً", "auto_retry"))
         transferSettings.addView(text("عدد محاولات إعادة النقل", 13f, gray, false))
-        transferSettings.addView(smallBtn("تحديد عدد المحاولات") { chooseRetryLimit() })
+        settingAction(transferSettings, "تحديد عدد المحاولات") { chooseRetryLimit() }
         transferSettings.addView(switchRow("إبقاء الشاشة مضاءة أثناء استخدام التطبيق", "awake"))
         transferSettings.addView(text("تتحكم هذه الخيارات في سلوك النقل الفعلي، ولا تضمن استمرار النقل بعد إيقاف التطبيق قسرياً.", 12f, gray, false))
         settings.addView(transferSettings)
@@ -368,14 +374,14 @@ class MainActivity : Activity() {
         connectionSettings.addView(text("🔌 الاتصال بجهاز PS4", 16f, Color.WHITE, true))
         connectionSettings.addView(switchRow("الاتصال تلقائياً بجهاز PS4 عند فتح التطبيق", "auto_connect"))
         connectionSettings.addView(text("عنوان IP والمنفذ ومسار الوجهة تُدار من صفحة الاتصال وتُحفظ تلقائياً.", 12f, gray, false))
-        connectionSettings.addView(smallBtn("فتح إعدادات الاتصال") { showPage(1) })
+        settingAction(connectionSettings, "فتح إعدادات الاتصال") { showPage(1) }
         settings.addView(connectionSettings)
 
         val fileSettings = card()
         fileSettings.addView(text("📁 مدير الملفات", 16f, Color.WHITE, true))
         fileSettings.addView(switchRow("تذكر آخر مجلد في مدير الملفات", "remember_path"))
         fileSettings.addView(switchRow("إظهار الملفات المخفية", "show_hidden_files"))
-        fileSettings.addView(smallBtn("فتح مدير الملفات") { showPage(2) })
+        settingAction(fileSettings, "فتح مدير الملفات") { showPage(2) }
         settings.addView(fileSettings)
 
         val safetySettings = card()
@@ -384,7 +390,7 @@ class MainActivity : Activity() {
         safetySettings.addView(switchRow("تأكيد قبل مسح المهام غير النشطة", "confirm_clear_queue"))
         safetySettings.addView(switchRow("تنبيه عند انخفاض البطارية", "battery_alert"))
         safetySettings.addView(text("حد تنبيه البطارية", 13f, gray, false))
-        safetySettings.addView(smallBtn("تغيير حد البطارية") { chooseBatteryThreshold() })
+        settingAction(safetySettings, "تغيير حد البطارية") { chooseBatteryThreshold() }
         settings.addView(safetySettings)
 
         val notificationSettings = card()
@@ -395,13 +401,13 @@ class MainActivity : Activity() {
 
         val appearance = card()
         appearance.addView(text("🎨 المظهر واللغة", 16f, Color.WHITE, true))
-        appearance.addView(smallBtn("🎨 تغيير سمة التطبيق") { chooseTheme() })
-        appearance.addView(smallBtn("🌐 اللغة / Language") { chooseLanguage() })
+        settingAction(appearance, "🎨 تغيير سمة التطبيق") { chooseTheme() }
+        settingAction(appearance, "🌐 اللغة / Language") { chooseLanguage() }
         settings.addView(appearance)
 
         val history = card()
         history.addView(text("📊 السجل والإحصائيات", 16f, Color.WHITE, true))
-        history.addView(smallBtn("📜 سجل النقل") { showHistory() })
+        settingAction(history, "📜 سجل النقل") { showHistory() }
         val statsPrefs = getSharedPreferences("ps4", MODE_PRIVATE)
         val statsEnglish = prefs.getString("language", "ar") == "en"
         statsBytesText = text((if (statsEnglish) "Data transferred: " else "البيانات المنقولة: ") + fmt(statsPrefs.getLong("stats_bytes", 0L)), 13f, gray, false)
@@ -753,8 +759,6 @@ class MainActivity : Activity() {
         icon.includeFontPadding = true
         icon.minHeight = 64
         icon.setPadding(0, 8, 0, 12)
-        icon.clipChildren = false
-        icon.clipToPadding = false
         icon.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         )
