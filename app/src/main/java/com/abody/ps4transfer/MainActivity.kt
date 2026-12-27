@@ -1696,6 +1696,22 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave20_20261228", true).apply()
             if (changed) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave21_20261228", false)) {
+            val newApps = listOf(
+                Ps4AppEntry("claudeps4", "Claude for PS4", "عميل Claude غير رسمي على PS4 مع واجهة للتلفاز والهاتف، وأدوات لإدارة التخزين ونسخ الحفظ وتثبيت PKG وإدارة إضافات GoldHEN. يحتاج تسجيل دخول Claude؛ استخدام API key قد يترتب عليه دفع حسب الاستهلاك، وبعض وظائف الربط تحتاج كمبيوتر على الشبكة. راجع الأذونات قبل السماح بالتغييرات.", "أدوات", "v01.26", 0L, "", "https://store.brewology.com/dl/16442/IV0000-CLDE00001_00-CLAUDEFORPS40000.pkg"),
+                Ps4AppEntry("xscreensaver", "XScreenSaver", "مجموعة شاشات توقف مرئية من مشروع XScreenSaver، بمنفذ أصلي لجهاز PS4. لا تحتاج ملفات ألعاب أو خادم خارجي؛ تتطلب بيئة GoldHEN لتثبيت PKG.", "أخرى", "v0.3", 0L, "", "https://store.brewology.com/dl/16569/IV0000-BGEN00072_00-SCREENSAVERPS400.pkg"),
+                Ps4AppEntry("dolbytruehd", "Dolby TrueHD Decoder", "يفك صوت Dolby TrueHD إلى PCM باستخدام مفكك PS4 الداخلي. يستقبل المسار الصوتي عبر الشبكة من كمبيوتر على UDP 7721؛ يحتاج ffmpeg على الكمبيوتر وإعداداً يدوياً، وليس مشغلاً مستقلاً لكل ملفات الصوت.", "مشغلات", "v1.0.1", 0L, "", "https://store.brewology.com/dl/16570/IV0000-BREW03085_00-DOLBYTRUEHDDEC00.pkg")
+            )
+            var changed = false
+            newApps.forEach { app ->
+                if (result.none { it.id == app.id || it.name.equals(app.name, ignoreCase = true) }) {
+                    result.add(app)
+                    changed = true
+                }
+            }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave21_20261228", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         // One-time migration: discard catalogue sizes that were embedded as estimates.
         // Resolve each downloadable PKG size from the actual HTTP resource instead.
         if (!catalogPrefs.getBoolean("ps4_catalog_verified_sizes_v1", false)) {
