@@ -4046,33 +4046,33 @@ runOnUiThread {
     }
 
     // PS4 PKG entry 0x1200 is the package's original plaintext sce_sys/icon0.png.
-    private fun extractPkgIconFromPrefix(bytes: ByteArray): Bitmap? {
-        if (bytes.size < 0x64 || titleIdFromPkgHeader(bytes) == null &&
-            !(bytes[0] == 0x7f.toByte() && bytes[1] == 0x43.toByte() && bytes[2] == 0x4e.toByte() && bytes[3] == 0x54.toByte())) return null
+    private fun pkgIconLocationFromPrefix(bytes: ByteArray): Pair<Long, Int>? {
+        if (bytes.size < 0x64 || bytes[0] != 0x7f.toByte() || bytes[1] != 0x43.toByte() ||
+            bytes[2] != 0x4e.toByte() || bytes[3] != 0x54.toByte()) return null
         return try {
             val header = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.BIG_ENDIAN)
             val entryCount = header.getInt(0x10).toLong() and 0xffffffffL
             val tableOffset = header.getInt(0x18).toLong() and 0xffffffffL
-            if (entryCount <= 0L || entryCount > 4096L || tableOffset < 0L) return null
+            if (entryCount <= 0L || entryCount > 4096L) return null
             val tableEnd = tableOffset + entryCount * 0x20L
-            if (tableEnd > bytes.size.toLong()) return null
-            var iconOffset = -1L
-            var iconSize = -1L
-            var index = 0L
-            while (index < entryCount) {
+            if (tableOffset < 0L || tableEnd > bytes.size.toLong()) return null
+            for (index in 0 until entryCount.toInt()) {
                 val pos = (tableOffset + index * 0x20L).toInt()
-                val entryId = header.getInt(pos).toLong() and 0xffffffffL
-                if (entryId == 0x1200L) {
-                    iconOffset = header.getInt(pos + 16).toLong() and 0xffffffffL
-                    iconSize = header.getInt(pos + 20).toLong() and 0xffffffffL
-                    break
+                if ((header.getInt(pos).toLong() and 0xffffffffL) == 0x1200L) {
+                    val offset = header.getInt(pos + 16).toLong() and 0xffffffffL
+                    val size = header.getInt(pos + 20).toLong() and 0xffffffffL
+                    if (offset >= 0L && size in 1L..(8L * 1024L * 1024L)) return offset to size.toInt()
                 }
-                index++
             }
-            if (iconOffset < 0L || iconSize <= 0L || iconSize > 8L * 1024L * 1024L ||
-                iconOffset + iconSize > bytes.size.toLong()) return null
-            decodeCoverBitmap(bytes.copyOfRange(iconOffset.toInt(), (iconOffset + iconSize).toInt()))
+            null
         } catch (_: Exception) { null }
+    }
+
+    private fun extractPkgIconFromPrefix(bytes: ByteArray): Bitmap? {
+        val location = pkgIconLocationFromPrefix(bytes) ?: return null
+        val end = location.first + location.second
+        if (end > bytes.size.toLong()) return null
+        return decodeCoverBitmap(bytes.copyOfRange(location.first.toInt(), end.toInt()))
     }
 
     // Read the original PKG icon0.png by seeking to its entry-table offset.
@@ -4177,6 +4177,31 @@ runOnUiThread {
                                 val prefix = data.getInputStream().use { readPkgPrefix(it) }
                                 if (titleId == null) titleId = titleIdFromPkgHeader(prefix)
                                 pkgIcon = extractPkgIconFromPrefix(prefix)
+                                val iconLocation = pkgIconLocationFromPrefix(prefix)
+                                if (pkgIcon == null && iconLocation != null &&
+                                    iconLocation.first + iconLocation.second > prefix.size.toLong()) {
+                                    val (iconOffset, iconSize) = iconLocation
+                                    val restartReply = f.send("REST " + iconOffset)
+                                    if (restartReply.startsWith("3")) {
+                                        val iconData = f.data()
+                                        try {
+                                            val iconReply = f.send("RETR " + remotePath)
+                                            if (iconReply.startsWith("1")) {
+                                                val iconBytes = ByteArray(iconSize)
+                                                iconData.getInputStream().use { input ->
+                                                    var read = 0
+                                                    while (read < iconBytes.size) {
+                                                        val count = input.read(iconBytes, read, iconBytes.size - read)
+                                                        if (count < 0) throw IllegalStateException("انتهى نقل صورة الغلاف قبل اكتمالها")
+                                                        read += count
+                                                    }
+                                                }
+                                                pkgIcon = decodeCoverBitmap(iconBytes)
+                                            }
+                                        } finally { try { iconData.close() } catch (_: Exception) {} }
+                                        try { f.readReply() } catch (_: Exception) {}
+                                    }
+                                }
                             }
                         } finally { try { data.close() } catch (_: Exception) {} }
                         try { f.readReply() } catch (_: Exception) {}
