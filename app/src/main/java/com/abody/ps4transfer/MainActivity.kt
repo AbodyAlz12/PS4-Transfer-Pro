@@ -1491,10 +1491,11 @@ class MainActivity : Activity() {
             return
         }
         setStatus("جارٍ تنزيل " + entry.name + " إلى مجلد Download...")
+        if (!startTransferKeepAlive()) return
         Thread {
             var connection: HttpURLConnection? = null
             var target: Uri? = null
-            var serviceStarted = false
+            var serviceStarted = true
             try {
                 val safeName = (if (entry.name.endsWith(".pkg", true)) entry.name else entry.name + ".pkg")
                     .map { if (it in "/\\\\:*?\"<>|") '_' else it }.joinToString("")
@@ -1519,8 +1520,6 @@ class MainActivity : Activity() {
                     connection!!.inputStream
                 }
                 val total = connection?.getHeaderFieldLong("Content-Length", entry.size) ?: entry.size
-                if (!startTransferKeepAlive()) throw Exception("تعذر تشغيل خدمة التنزيل في الخلفية.")
-                serviceStarted = true
                 updateTransferNotification(safeName, 0, "Starting download")
                 var copied = 0L
                 source.use { input ->
