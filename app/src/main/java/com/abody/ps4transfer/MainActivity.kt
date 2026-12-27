@@ -25,6 +25,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -78,6 +79,9 @@ class MainActivity : Activity() {
     private var searchTerm = ""
     private var pendingRemoteCopyPath: String? = null
     private var pendingRemoteCopyName: String? = null
+    private var fileGridMode = true
+    private var pasteButton: Button? = null
+    private var fileViewModeButton: Button? = null
     private var lastCancelledSummary: String? = null
     private val remoteCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private data class TransferTask(
@@ -318,26 +322,34 @@ class MainActivity : Activity() {
         pathCard.addView(text("اضغط على المجلد لفتحه، أو اضغط مطولاً على الملف لحذفه.", 12f, gray, false))
         files.addView(pathCard)
         val r4 = row()
-        r4.addView(smallBtn("🔄 عرض الملفات") { showFiles() })
-        r4.addView(smallBtn("المجلد الرئيسي") {
+        r4.addView(smallBtn("🔄 تحديث") { showFiles() })
+        fileViewModeButton = smallBtn("☰ قائمة") {
+            fileGridMode = !fileGridMode
+            fileViewModeButton?.text = if (fileGridMode) "☰ قائمة" else "▦ مربعات"
+            showFiles()
+        }
+        r4.addView(fileViewModeButton)
+        files.addView(r4)
+        val r5 = row()
+        r5.addView(smallBtn("المجلد الرئيسي") {
             currentPath = "/"
             pathText.text = "📂 " + currentPath
             showFiles()
         })
-        files.addView(r4)
-        val r5 = row()
         r5.addView(smallBtn("＋ مجلد جديد") {
             askName("اسم المجلد الجديد") { makeFolder(it) }
         })
-        r5.addView(smallBtn("⌕ بحث") { askName("ابحث عن ملف أو مجلد") { searchTerm = it.trim(); showFiles() } })
         files.addView(r5)
         val r6 = row()
-        r6.addView(smallBtn("↕ ترتيب الملفات") { chooseFileSort() })
-        r6.addView(smallBtn("إلغاء البحث") { searchTerm = ""; showFiles() })
+        r6.addView(smallBtn("⌕ بحث") { showFileSearchDialog() })
+        r6.addView(smallBtn("↕ ترتيب") { chooseFileSort() })
         files.addView(r6)
-        val r7 = row()
-        r7.addView(smallBtn("📋 لصق الملف المنسوخ") { pasteRemoteCopy() })
-        files.addView(r7)
+        val pasteRow = row()
+        pasteButton = smallBtn("📋 لصق الملف المنسوخ") { pasteRemoteCopy() }.apply {
+            visibility = View.GONE
+        }
+        pasteRow.addView(pasteButton)
+        files.addView(pasteRow)
         filesBox = LinearLayout(this)
         filesBox.orientation = LinearLayout.VERTICAL
         filesBox.addView(text("اضغط «عرض الملفات» لعرض محتويات المجلد هنا.", 13f, gray, false))
@@ -356,12 +368,16 @@ class MainActivity : Activity() {
             actionRow.addView(smallBtn(label, action))
             target.addView(actionRow)
         }
+        fun settingCard(): LinearLayout = card().apply {
+            setPadding(16, 12, 16, 12)
+            (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, 0, 0, 10)
+        }
 
         // ===== الإعدادات: أقسام منفصلة وخيارات مرتبطة بوظائف فعلية =====
         val settings = page()
         settings.addView(text("الإعدادات والميزات", 19f, Color.WHITE, true))
 
-        val transferSettings = card()
+        val transferSettings = settingCard()
         transferSettings.addView(text("🚀 النقل والأداء", 16f, Color.WHITE, true))
         transferSettings.addView(switchRow("إعادة محاولة الملفات المتعثرة تلقائياً", "auto_retry"))
         transferSettings.addView(text("عدد محاولات إعادة النقل", 13f, gray, false))
@@ -370,21 +386,21 @@ class MainActivity : Activity() {
         transferSettings.addView(text("تتحكم هذه الخيارات في سلوك النقل الفعلي، ولا تضمن استمرار النقل بعد إيقاف التطبيق قسرياً.", 12f, gray, false))
         settings.addView(transferSettings)
 
-        val connectionSettings = card()
+        val connectionSettings = settingCard()
         connectionSettings.addView(text("🔌 الاتصال بجهاز PS4", 16f, Color.WHITE, true))
         connectionSettings.addView(switchRow("الاتصال تلقائياً بجهاز PS4 عند فتح التطبيق", "auto_connect"))
         connectionSettings.addView(text("عنوان IP والمنفذ ومسار الوجهة تُدار من صفحة الاتصال وتُحفظ تلقائياً.", 12f, gray, false))
         settingAction(connectionSettings, "فتح إعدادات الاتصال") { showPage(1) }
         settings.addView(connectionSettings)
 
-        val fileSettings = card()
+        val fileSettings = settingCard()
         fileSettings.addView(text("📁 مدير الملفات", 16f, Color.WHITE, true))
         fileSettings.addView(switchRow("تذكر آخر مجلد في مدير الملفات", "remember_path"))
         fileSettings.addView(switchRow("إظهار الملفات المخفية", "show_hidden_files"))
         settingAction(fileSettings, "فتح مدير الملفات") { showPage(2) }
         settings.addView(fileSettings)
 
-        val safetySettings = card()
+        val safetySettings = settingCard()
         safetySettings.addView(text("🛡️ التنبيهات والحماية", 16f, Color.WHITE, true))
         safetySettings.addView(switchRow("تأكيد قبل حذف الملفات من PS4", "confirm_delete"))
         safetySettings.addView(switchRow("تأكيد قبل مسح المهام غير النشطة", "confirm_clear_queue"))
@@ -393,19 +409,21 @@ class MainActivity : Activity() {
         settingAction(safetySettings, "تغيير حد البطارية") { chooseBatteryThreshold() }
         settings.addView(safetySettings)
 
-        val notificationSettings = card()
+        val notificationSettings = settingCard()
         notificationSettings.addView(text("🔔 الإشعارات", 16f, Color.WHITE, true))
         notificationSettings.addView(switchRow("أزرار التحكم في إشعار النقل", "notification_controls"))
         notificationSettings.addView(text("عند إيقافها تختفي أزرار الإيقاف والاستئناف والإلغاء من إشعار خدمة النقل.", 12f, gray, false))
         settings.addView(notificationSettings)
 
-        val appearance = card()
+        val appearance = settingCard()
         appearance.addView(text("🎨 المظهر واللغة", 16f, Color.WHITE, true))
-        settingAction(appearance, "🎨 تغيير سمة التطبيق") { chooseTheme() }
-        settingAction(appearance, "🌐 اللغة / Language") { chooseLanguage() }
+        val appearanceActions = row()
+        appearanceActions.addView(smallBtn("🎨 تغيير السمة") { chooseTheme() })
+        appearanceActions.addView(smallBtn("🌐 اللغة") { chooseLanguage() })
+        appearance.addView(appearanceActions)
         settings.addView(appearance)
 
-        val history = card()
+        val history = settingCard()
         history.addView(text("📊 السجل والإحصائيات", 16f, Color.WHITE, true))
         settingAction(history, "📜 سجل النقل") { showHistory() }
         val statsPrefs = getSharedPreferences("ps4", MODE_PRIVATE)
@@ -417,7 +435,7 @@ class MainActivity : Activity() {
         history.addView(statsCountText)
         settings.addView(history)
 
-        val info = card()
+        val info = settingCard()
         info.addView(text("ℹ عن التطبيق", 16f, Color.WHITE, true))
         val aboutText = if (prefs.getString("language", "ar") == "en") "PS4 Transfer Pro\\nTransfer PKG files from your phone to PS4 over FTP\\nDefault port: 2121" else "PS4 Transfer Pro\\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\\nالمنفذ الافتراضي 2121"
         info.addView(text(aboutText, 13f, gray, false))
@@ -941,7 +959,7 @@ class MainActivity : Activity() {
             return
         }
         saveAll()
-        setConnectionStatus("جارٍ تحديد شبكة Wi-Fi والبحث عن جهاز PS4...")
+        setConnectionStatus("جارٍ البحث السريع عن خادم PS4 المتوافق عبر Wi-Fi...")
         Thread {
             var executor: java.util.concurrent.ExecutorService? = null
             try {
@@ -952,62 +970,77 @@ class MainActivity : Activity() {
                     val network = interfaces.nextElement()
                     val interfaceName = network.name.lowercase(Locale.US)
                     if (!network.isUp || network.isLoopback ||
-                        interfaceName.startsWith("lo") ||
-                        interfaceName.startsWith("tun") ||
-                        interfaceName.startsWith("rmnet")) continue
+                        interfaceName.startsWith("lo") || interfaceName.startsWith("tun") ||
+                        interfaceName.startsWith("rmnet") || interfaceName.startsWith("ppp")) continue
                     for (interfaceAddress in network.interfaceAddresses) {
                         val address = interfaceAddress.address
-                        if (address !is Inet4Address || address.isLoopbackAddress) continue
-                        val prefix = interfaceAddress.networkPrefixLength.toInt().coerceIn(1, 32)
-                        val scanPrefix = maxOf(prefix, 24)
-                        val mask = -1 shl (32 - scanPrefix)
-                        var localIp = 0
-                        for (byte in address.address) localIp = (localIp shl 8) or (byte.toInt() and 0xFF)
+                        if (address !is Inet4Address || !address.isSiteLocalAddress ||
+                            address.isLoopbackAddress || address.isLinkLocalAddress) continue
+                        val prefix = interfaceAddress.networkPrefixLength.toInt().coerceIn(1, 30)
+                        // Scan the actual subnet for normal home networks; cap unusually large
+                        // subnets to the phone's /24 segment to avoid a 65K-host scan.
+                        val scanPrefix = if (prefix >= 22) prefix else 24
+                        val mask = (-1L shl (32 - scanPrefix)) and 0xFFFFFFFFL
+                        val bytes = address.address
+                        val localIp = ((bytes[0].toLong() and 255L) shl 24) or
+                            ((bytes[1].toLong() and 255L) shl 16) or
+                            ((bytes[2].toLong() and 255L) shl 8) or
+                            (bytes[3].toLong() and 255L)
                         val subnet = localIp and mask
-                        val broadcast = subnet or mask.inv()
-                        for (candidate in (subnet + 1) until broadcast) {
-                            if (candidate == localIp) continue
-                            val host = listOf(
-                                (candidate ushr 24) and 0xFF,
-                                (candidate ushr 16) and 0xFF,
-                                (candidate ushr 8) and 0xFF,
-                                candidate and 0xFF
-                            ).joinToString(".")
-                            hosts.add(host)
+                        val broadcast = subnet or (mask.inv() and 0xFFFFFFFFL)
+                        var candidate = subnet + 1L
+                        while (candidate < broadcast) {
+                            if (candidate != localIp) {
+                                hosts.add(
+                                    ((candidate ushr 24) and 255L).toString() + "." +
+                                    ((candidate ushr 16) and 255L).toString() + "." +
+                                    ((candidate ushr 8) and 255L).toString() + "." +
+                                    (candidate and 255L).toString()
+                                )
+                            }
+                            candidate++
                         }
                     }
                 }
-                if (hosts.isEmpty()) throw Exception("لم يتم العثور على شبكة محلية. تأكد من اتصال الهاتف بشبكة Wi-Fi.")
-                executor = Executors.newFixedThreadPool(32)
-                val completion = ExecutorCompletionService<String?>(executor)
-                val savedIp = ps4Ip()
-                var foundIp: String? = if (savedIp.isNotBlank() && hasFtpService(savedIp, port)) savedIp else null
-                if (foundIp == null) {
-                    for (host in hosts) {
-                        if (host == savedIp) continue
-                        completion.submit(Callable { if (hasFtpService(host, port)) host else null })
+                if (hosts.isEmpty()) throw Exception("لم يتم العثور على شبكة Wi-Fi محلية قابلة للفحص.")
+                val savedIp = try { ps4Ip() } catch (_: Exception) { "" }
+                if (savedIp.isNotBlank() && hasFtpService(savedIp, port)) {
+                    runOnUiThread {
+                        ipInput.setText(savedIp)
+                        saveAll()
+                        setConnectionStatus("عنوان الجهاز المحفوظ يستجيب لخادم FTP: " + savedIp, true)
                     }
+                    return@Thread
+                }
+                val candidates = hosts.filter { it != savedIp }
+                executor = Executors.newFixedThreadPool(48)
+                val completion = ExecutorCompletionService<String?>(executor)
+                candidates.forEach { host ->
+                    completion.submit(Callable { if (hasFtpService(host, port)) host else null })
                 }
                 var completed = 0
-                while (foundIp == null && completed < hosts.size) {
-                    val future = completion.poll(12, TimeUnit.SECONDS) ?: break
-                    completed++
-                    val candidate = future.get()
-                    if (candidate != null) {
-                        foundIp = candidate
-                        break
+                var foundIp: String? = null
+                while (completed < candidates.size && foundIp == null) {
+                    val future = completion.poll(250, TimeUnit.MILLISECONDS)
+                    if (future != null) {
+                        completed++
+                        val candidateHost = try { future.get() } catch (_: Exception) { null }
+                        if (candidateHost != null) foundIp = candidateHost
+                        if (completed % 24 == 0 || completed == candidates.size) {
+                            setConnectionStatus("جارٍ فحص الشبكة بدقة: $completed من ${candidates.size} عنواناً...")
+                        }
                     }
-                    if (completed % 32 == 0) setConnectionStatus("جارٍ فحص أجهزة الشبكة: " + completed + " من " + hosts.size)
                 }
                 if (foundIp != null) {
                     val discoveredIp = foundIp
                     runOnUiThread {
                         ipInput.setText(discoveredIp)
                         saveAll()
-                        setConnectionStatus("تم العثور على خادم FTP في الجهاز: " + discoveredIp, true)
+                        setConnectionStatus("تم العثور على خادم FTP يستجيب عند: " + discoveredIp +
+                            " • تأكد أن هذا هو جهاز PS4 المقصود.", true)
                     }
                 } else {
-                    setConnectionStatus("لم يتم العثور على PS4. تأكد من تشغيل خادم FTP على الجهاز، واتصال الهاتف وPS4 بالشبكة نفسها، وصحة المنفذ.", false)
+                    setConnectionStatus("لم يتم العثور على خادم FTP على المنفذ المحدد. تأكد من تشغيل خادم FTP على PS4 وأن الهاتف والجهاز على الشبكة نفسها.", false)
                 }
             } catch (e: Exception) {
                 setConnectionStatus("تعذر البحث عن PS4: " + (e.message ?: "تحقق من اتصال Wi-Fi."), false)
@@ -1020,18 +1053,43 @@ class MainActivity : Activity() {
     private fun hasFtpService(host: String, port: Int): Boolean {
         val socket = Socket()
         return try {
-            socket.connect(InetSocketAddress(host, port), 450)
-            socket.soTimeout = 800
-            val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
-            val greeting = reader.readLine() ?: return false
-            if (!greeting.startsWith("220")) return false
-            true
+            socket.tcpNoDelay = true
+            socket.connect(InetSocketAddress(host, port), 350)
+            socket.soTimeout = 650
+            val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.ISO_8859_1))
+            val writer = socket.getOutputStream()
+            fun readFtpReply(): String {
+                var line = reader.readLine() ?: return ""
+                if (line.length > 3 && line[3] == '-') {
+                    val code = line.substring(0, 3)
+                    repeat(20) {
+                        val next = reader.readLine() ?: return line
+                        line = next
+                        if (next.length > 3 && next.substring(0, 3) == code && next[3] == ' ') return line
+                    }
+                }
+                return line
+            }
+            if (!readFtpReply().startsWith("220")) return false
+            writer.write("USER anonymous\r\n".toByteArray(Charsets.ISO_8859_1))
+            writer.flush()
+            var reply = readFtpReply()
+            if (reply.startsWith("331")) {
+                writer.write("PASS anonymous@\r\n".toByteArray(Charsets.ISO_8859_1))
+                writer.flush()
+                reply = readFtpReply()
+            }
+            if (!reply.startsWith("2")) return false
+            writer.write("PWD\r\n".toByteArray(Charsets.ISO_8859_1))
+            writer.flush()
+            readFtpReply().startsWith("2")
         } catch (_: Exception) {
             false
         } finally {
-            try { socket.close() } catch (_: Exception) { }
+            try { socket.close() } catch (_: Exception) {}
         }
     }
+
     private fun testConnection() {
         saveAll()
         setConnectionStatus("جارٍ اختبار الاتصال...")
@@ -1155,7 +1213,8 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             progress.max = 1000
                             progress.progress = ((sent.toDouble() / total.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
-                            speedText.text = name + "\n" + fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed)
+                            val eta = if (speed > 1.0) formatEta(kotlin.math.ceil((total - sent).coerceAtLeast(0L) / speed).toLong()) else "جارٍ حساب الوقت..."
+                            speedText.text = name + "\n" + fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed) + "\nالوقت المتبقي: " + eta
                             updateTransferNotification(name, ((sent * 100L) / total).toInt(), fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed))
                         }
                     },
@@ -1242,7 +1301,38 @@ class MainActivity : Activity() {
             ?: throw Exception("اتصل بشبكة Wi-Fi نفسها المتصل بها جهاز PS4 ثم أعد المحاولة")
     }
 
-    private fun fileCard(icon: String, name: String, sub: String): LinearLayout {
+    private fun fileCard(icon: String, name: String, sub: String, grid: Boolean = false): LinearLayout {
+        if (grid) {
+            val c = LinearLayout(this)
+            c.orientation = LinearLayout.VERTICAL
+            c.gravity = Gravity.CENTER_HORIZONTAL
+            c.background = rounded(cardColor, 16f)
+            c.setPadding(10, 10, 10, 10)
+            if (icon == "🎮") {
+                val cover = ImageView(this)
+                cover.scaleType = ImageView.ScaleType.CENTER_CROP
+                cover.background = rounded(surfaceAlt, 10f)
+                cover.setImageResource(android.R.drawable.ic_menu_gallery)
+                cover.layoutParams = LinearLayout.LayoutParams(88, 88)
+                c.addView(cover)
+                loadRemoteGameCover(currentPath.trimEnd('/') + "/" + name, name, cover)
+            } else {
+                val iconView = text(icon, 34f, Color.WHITE, false)
+                iconView.gravity = Gravity.CENTER
+                iconView.layoutParams = LinearLayout.LayoutParams(88, 88)
+                c.addView(iconView)
+            }
+            val title = text(name, 12f, Color.WHITE, true)
+            title.maxLines = 2
+            title.gravity = Gravity.CENTER
+            title.setPadding(0, 7, 0, 2)
+            c.addView(title)
+            val detail = text(sub, 10f, gray, false)
+            detail.gravity = Gravity.CENTER
+            detail.maxLines = 2
+            c.addView(detail)
+            return c
+        }
         val c = card()
         val r = row()
         r.gravity = Gravity.CENTER_VERTICAL
@@ -1269,6 +1359,44 @@ class MainActivity : Activity() {
         r.addView(col)
         c.addView(r)
         return c
+    }
+
+    private fun showFileSearchDialog() {
+        val query = EditText(this).apply { setText(searchTerm); setSelection(text.length) }
+        AlertDialog.Builder(this)
+            .setTitle("البحث في المجلد الحالي")
+            .setView(query)
+            .setPositiveButton("بحث") { _, _ ->
+                searchTerm = query.text.toString().trim()
+                showFiles()
+            }
+            .setNeutralButton("مسح البحث") { _, _ ->
+                searchTerm = ""
+                showFiles()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun showRemoteFileActions(name: String, size: Long) {
+        val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+        val actions = if (english) arrayOf("Download to phone", "Copy inside PS4", "Rename", "Delete")
+            else arrayOf("تنزيل إلى الهاتف", "نسخ داخل PS4", "إعادة تسمية", "حذف")
+        AlertDialog.Builder(this@MainActivity).setTitle(name)
+            .setMessage(tr("الحجم: ") + fmt(size) + "\n" + tr("المسار: ") + currentPath)
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> startDownload(name)
+                    1 -> {
+                        pendingRemoteCopyPath = currentPath.trimEnd('/') + "/" + name
+                        pendingRemoteCopyName = name
+                        pasteButton?.visibility = View.VISIBLE
+                        setStatus("تم نسخ الملف إلى الحافظة. انتقل إلى المجلد المطلوب ثم اضغط لصق الملف المنسوخ.")
+                    }
+                    2 -> askName("الاسم الجديد") { newName -> renameRemote(name, newName) }
+                    3 -> requestDeleteRemote(name)
+                }
+            }.setNegativeButton("إلغاء", null).show()
     }
 
     private fun fileName(uri: Uri): String {
@@ -1300,6 +1428,35 @@ class MainActivity : Activity() {
         if (bytes < 1024 * 1024) return String.format(Locale.US, "%.1f KB", bytes / 1024.0)
         if (bytes < 1024L * 1024 * 1024) return String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
         return String.format(Locale.US, "%.2f GB", bytes / 1073741824.0)
+    }
+
+    private fun formatEta(secondsRaw: Long): String {
+        val seconds = secondsRaw.coerceAtLeast(0L)
+        val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+        if (english) {
+            val days = seconds / 86400
+            val hours = (seconds % 86400) / 3600
+            val minutes = (seconds % 3600) / 60
+            val secs = seconds % 60
+            return when {
+                days > 0 -> "${days}d ${hours}h"
+                hours > 0 -> "${hours}h ${minutes}m"
+                minutes > 0 -> "${minutes}m ${secs}s"
+                else -> "${secs}s"
+            }
+        }
+        val days = seconds / 86400
+        val hours = (seconds % 86400) / 3600
+        val minutes = (seconds % 3600) / 60
+        val secs = seconds % 60
+        fun unit(value: Long, one: String, two: String, many: String): String =
+            value.toString() + " " + when (value) { 1L -> one; 2L -> two; else -> many }
+        return when {
+            days > 0 -> unit(days, "يوم", "يومان", "أيام") + (if (hours > 0) " و" + unit(hours, "ساعة", "ساعتان", "ساعات") else "")
+            hours > 0 -> unit(hours, "ساعة", "ساعتان", "ساعات") + (if (minutes > 0) " و" + unit(minutes, "دقيقة", "دقيقتان", "دقائق") else "")
+            minutes > 0 -> unit(minutes, "دقيقة", "دقيقتان", "دقائق") + (if (secs > 0) " و" + unit(secs, "ثانية", "ثانيتان", "ثوانٍ") else "")
+            else -> unit(secs, "ثانية", "ثانيتان", "ثوانٍ")
+        }
     }
 
     inner class Ftp(private val host: String, private val port: Int) {
@@ -1364,8 +1521,15 @@ class MainActivity : Activity() {
         }
 
         fun close() {
-            try { send("QUIT") } catch (e: Exception) { }
-            try { socket.close() } catch (e: Exception) { }
+            // Send QUIT without waiting for a reply: some PS4 FTP daemons leave
+            // the control read pending even though the command was accepted.
+            try {
+                if (socket.isConnected && !socket.isClosed) {
+                    writer.write("QUIT\r\n".toByteArray(Charsets.ISO_8859_1))
+                    writer.flush()
+                }
+            } catch (_: Exception) {}
+            try { socket.close() } catch (_: Exception) {}
         }
     }
 
@@ -1964,7 +2128,9 @@ class MainActivity : Activity() {
                                                     speedText.text = task.name + "\n" +
                                                         fmt(sent) + " / " + fmt(task.size) + "  •  " + percent + "%\n" +
                                                         String.format(Locale.US, "%.2f MB/s", displayedSpeed / 1048576.0) +
-                                                        "  •  " + (if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Avg. " else "متوسط ") + String.format(Locale.US, "%.2f MB/s", averageSpeed / 1048576.0)
+                                                        "  •  " + (if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Avg. " else "متوسط ") + String.format(Locale.US, "%.2f MB/s", averageSpeed / 1048576.0) +
+                                                        "\n" + (if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Time left: " else "الوقت المتبقي: ") +
+                                                        (if (displayedSpeed > 1.0) formatEta(kotlin.math.ceil((task.size - sent).coerceAtLeast(0L) / displayedSpeed).toLong()) else if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Calculating..." else "جارٍ حساب الوقت...")
                                                     val currentDetail = queueBox
                                                     for (i in 0 until currentDetail.childCount) {
                                                         val cardView = currentDetail.getChildAt(i) as? LinearLayout ?: continue
@@ -2165,6 +2331,8 @@ class MainActivity : Activity() {
                     })
                     runOnUiThread {
                         filesBox.removeAllViews()
+                        var gridRow: LinearLayout? = null
+                        var gridCount = 0
                         if (sorted.isEmpty()) filesBox.addView(text(if (searchTerm.isBlank()) "المجلد فارغ" else "لا توجد نتائج للبحث", 14f, gray, false))
                         for (entry in sorted) {
                             val name = entry.first
@@ -2173,43 +2341,54 @@ class MainActivity : Activity() {
                             val icon = when {
                                 isDir -> "📁"
                                 name.lowercase().endsWith(".pkg") -> "🎮"
-                                name.lowercase().endsWith(".png") || name.lowercase().endsWith(".jpg") -> "🖼"
+                                name.lowercase().endsWith(".png") || name.lowercase().endsWith(".jpg") || name.lowercase().endsWith(".jpeg") -> "🖼"
                                 else -> "📄"
                             }
-                            val file = fileCard(icon, name, if (isDir) "مجلد • اضغط لفتحه" else fmt(size))
+                            val stamp = modifiedByName[name] ?: 0L
+                            val dateLabel = if (stamp > 0L) java.text.SimpleDateFormat("yyyy/MM/dd", Locale.US).format(java.util.Date(stamp)) else "التاريخ غير متاح"
+                            val detail = if (isDir) "مجلد • اضغط لفتحه" else fmt(size) + " • " + dateLabel
+                            val file = fileCard(icon, name, detail, fileGridMode)
                             file.setOnClickListener {
                                 if (isDir) {
                                     currentPath = currentPath.trimEnd('/') + "/" + name
                                     pathText.text = "📂 " + currentPath
                                     showFiles()
                                 } else {
-                                    val englishActions = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
-                                    val actions = if (englishActions) arrayOf("Download to phone", "Copy on PS4", "Rename", "Delete")
-                                        else arrayOf("تنزيل إلى الهاتف", "نسخ داخل PS4", "إعادة تسمية", "حذف")
-                                    AlertDialog.Builder(this@MainActivity).setTitle(name)
-                                        .setMessage(tr("الحجم: ") + fmt(size) + "\\n" + tr("المسار: ") + currentPath)
-                                        .setItems(actions) { _, which ->
-                                            when (which) {
-                                                0 -> startDownload(name)
-                                                1 -> {
-                                                    pendingRemoteCopyPath = currentPath.trimEnd('/') + "/" + name
-                                                    pendingRemoteCopyName = name
-                                                    setStatus("تم نسخ الملف إلى الحافظة. انتقل إلى المجلد المطلوب ثم اضغط لصق الملف المنسوخ.")
-                                                }
-                                                2 -> askName("الاسم الجديد") { newName -> renameRemote(name, newName) }
-                                                3 -> requestDeleteRemote(name)
-                                            }
-                                        }.setNegativeButton("إلغاء", null).show()
+                                    showRemoteFileActions(name, size)
                                 }
                             }
                             file.setOnLongClickListener {
-                                AlertDialog.Builder(this@MainActivity).setTitle("تأكيد الحذف")
-                                    .setMessage("هل تريد حذف «" + name + "» من جهاز PS4؟")
-                                    .setPositiveButton("حذف") { _, _ -> requestDeleteRemote(name) }
-                                    .setNegativeButton("إلغاء", null).show()
+                                if (isDir) {
+                                    AlertDialog.Builder(this@MainActivity).setTitle(name)
+                                        .setItems(arrayOf("فتح المجلد", "حذف المجلد")) { _, which ->
+                                            if (which == 0) {
+                                                currentPath = currentPath.trimEnd('/') + "/" + name
+                                                pathText.text = "📂 " + currentPath
+                                                showFiles()
+                                            } else requestDeleteRemote(name)
+                                        }.setNegativeButton("إلغاء", null).show()
+                                } else {
+                                    showRemoteFileActions(name, size)
+                                }
                                 true
                             }
-                            filesBox.addView(file)
+                            if (fileGridMode) {
+                                if (gridRow == null || gridCount >= 2) {
+                                    gridRow = row().apply {
+                                        gravity = Gravity.TOP
+                                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                                    }
+                                    filesBox.addView(gridRow)
+                                    gridCount = 0
+                                }
+                                val params = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                                params.setMargins(5, 5, 5, 5)
+                                file.layoutParams = params
+                                gridRow?.addView(file)
+                                gridCount++
+                            } else {
+                                filesBox.addView(file)
+                            }
                         }
                     }
                     setStatus("تم جلب " + sorted.size + " عنصر")
