@@ -3818,25 +3818,64 @@ runOnUiThread {
         return Regex("(?i)(CUSA[0-9]{5}|PPSA[0-9]{5})").find(contentId)?.value?.uppercase(Locale.US)
     }
 
+    // PS4 PKG entry 0x1200 is the package's original plaintext sce_sys/icon0.png.
+    private fun extractPkgIconFromPrefix(bytes: ByteArray): Bitmap? {
+        if (bytes.size < 0x64 || titleIdFromPkgHeader(bytes) == null &&
+            !(bytes[0] == 0x7f.toByte() && bytes[1] == 0x43.toByte() && bytes[2] == 0x4e.toByte() && bytes[3] == 0x54.toByte())) return null
+        return try {
+            val header = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.BIG_ENDIAN)
+            val entryCount = header.getInt(0x10).toLong() and 0xffffffffL
+            val tableOffset = header.getLong(0x18)
+            if (entryCount <= 0L || entryCount > 4096L || tableOffset < 0L) return null
+            val tableEnd = tableOffset + entryCount * 0x20L
+            if (tableEnd > bytes.size.toLong()) return null
+            var iconOffset = -1L
+            var iconSize = -1L
+            var index = 0L
+            while (index < entryCount) {
+                val pos = (tableOffset + index * 0x20L).toInt()
+                val entryId = header.getInt(pos).toLong() and 0xffffffffL
+                if (entryId == 0x1200L) {
+                    iconOffset = header.getInt(pos + 16).toLong() and 0xffffffffL
+                    iconSize = header.getInt(pos + 20).toLong() and 0xffffffffL
+                    break
+                }
+                index++
+            }
+            if (iconOffset < 0L || iconSize <= 0L || iconSize > 8L * 1024L * 1024L ||
+                iconOffset + iconSize > bytes.size.toLong()) return null
+            decodeCoverBitmap(bytes.copyOfRange(iconOffset.toInt(), (iconOffset + iconSize).toInt()))
+        } catch (_: Exception) { null }
+    }
+
+    private fun readPkgPrefix(input: InputStream, limit: Int = 1024 * 1024): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(32 * 1024)
+        while (output.size() < limit) {
+            val count = input.read(buffer, 0, minOf(buffer.size, limit - output.size()))
+            if (count < 0) break
+            if (count > 0) output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
+    }
+
     private fun loadLocalGameCover(uri: Uri, target: ImageView) {
         val key = "local:" + uri.toString()
         if (!remoteCoverLoading.add(key)) return
         Thread {
             var titleId: String? = null
+            var pkgIcon: Bitmap? = null
             try {
                 contentResolver.openInputStream(uri)?.use { input ->
-                    val header = ByteArray(0x64)
-                    var offset = 0
-                    while (offset < header.size) {
-                        val count = input.read(header, offset, header.size - offset)
-                        if (count < 0) break
-                        offset += count
-                    }
-                    if (offset == header.size) titleId = titleIdFromPkgHeader(header)
+                    val prefix = readPkgPrefix(input)
+                    titleId = titleIdFromPkgHeader(prefix)
+                    pkgIcon = extractPkgIconFromPrefix(prefix)
                 }
             } catch (_: Exception) {}
             remoteCoverLoading.remove(key)
-            if (titleId != null) loadGameCover(titleId!!, target, false)
+            val embedded = pkgIcon
+            if (embedded != null) runOnUiThread { if (!isFinishing && !isDestroyed) target.setImageBitmap(embedded) }
+            else if (titleId != null) loadGameCover(titleId!!, target, false)
         }.start()
     }
 
@@ -3844,33 +3883,27 @@ runOnUiThread {
         if (!remoteCoverLoading.add(remotePath)) return
         Thread {
             var titleId = Regex("(?i)(CUSA[0-9]{5}|PPSA[0-9]{5})").find(fileName)?.value?.uppercase(Locale.US)
-            if (titleId == null) {
-                try {
-                    synchronized(gameCoverFtpLock) {
+            var pkgIcon: Bitmap? = null
+            try {
+                synchronized(gameCoverFtpLock) {
                     ftp { f ->
                         val data = f.data()
                         try {
                             val reply = f.send("RETR " + remotePath)
                             if (reply.startsWith("1")) {
-                                val header = ByteArray(0x64)
-                                var offset = 0
-                                data.getInputStream().use { input ->
-                                    while (offset < header.size) {
-                                        val count = input.read(header, offset, header.size - offset)
-                                        if (count < 0) break
-                                        offset += count
-                                    }
-                                }
-                                if (offset == header.size) titleId = titleIdFromPkgHeader(header)
+                                val prefix = data.getInputStream().use { readPkgPrefix(it) }
+                                if (titleId == null) titleId = titleIdFromPkgHeader(prefix)
+                                pkgIcon = extractPkgIconFromPrefix(prefix)
                             }
                         } finally { try { data.close() } catch (_: Exception) {} }
                         try { f.readReply() } catch (_: Exception) {}
                     }
-                    }
-                } catch (_: Exception) {}
-            }
+                }
+            } catch (_: Exception) {}
             remoteCoverLoading.remove(remotePath)
-            if (titleId != null) loadGameCover(titleId!!, target, true)
+            val embedded = pkgIcon
+            if (embedded != null) runOnUiThread { if (!isFinishing && !isDestroyed) target.setImageBitmap(embedded) }
+            else if (titleId != null) loadGameCover(titleId!!, target, true)
         }.start()
     }
 
