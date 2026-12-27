@@ -23,7 +23,7 @@ class UsageGuideActivity : Activity() {
         val localeLanguage = if (language == "system") java.util.Locale.getDefault().language else language
         val isArabic = localeLanguage == "ar"
         val isSpanish = localeLanguage == "es"
-        val background = Color.rgb(11, 18, 32)
+        val backgroundColor = Color.rgb(11, 18, 32)
         val cardColor = Color.rgb(22, 33, 58)
         val muted = Color.rgb(168, 182, 200)
         val accent = Color.rgb(47, 128, 237)
@@ -42,7 +42,7 @@ class UsageGuideActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(background)
+            setBackgroundColor(backgroundColor)
             layoutDirection = if (isArabic) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
         }
         val header = LinearLayout(this).apply {
@@ -58,7 +58,7 @@ class UsageGuideActivity : Activity() {
             }
             isAllCaps = false
             setTextColor(Color.WHITE)
-            background = GradientDrawable().apply {
+            this.background = GradientDrawable().apply {
                 setColor(accent)
                 cornerRadius = dp(12).toFloat()
             }
