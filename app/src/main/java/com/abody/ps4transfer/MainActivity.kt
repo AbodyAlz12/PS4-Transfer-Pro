@@ -1418,6 +1418,12 @@ class MainActivity : Activity() {
     }
 
     private fun installPs4App(entry: Ps4AppEntry) {
+        val needsPackageDownload = entry.uri.isBlank()
+        if (needsPackageDownload) {
+            TransferRuntime.cancelRequested = false
+            TransferRuntime.paused = false
+            if (!startTransferKeepAlive()) return
+        }
         setStatus("جارٍ التحقق من اتصال PS4...")
         Thread {
             try {
@@ -1442,17 +1448,23 @@ class MainActivity : Activity() {
                         connection.connect()
                         if (connection.responseCode !in 200..299) throw Exception("HTTP " + connection.responseCode)
                         val total = connection.getHeaderFieldLong("Content-Length", -1L)
+                        updateTransferNotification(entry.name, 0, "Downloading package before install")
                         connection.inputStream.use { source ->
                             file.outputStream().use { target ->
                                 val buffer = ByteArray(256 * 1024)
                                 var received = 0L
                                 var lastUi = 0L
                                 while (true) {
+                                    while (TransferRuntime.paused && !TransferRuntime.cancelRequested) Thread.sleep(250L)
+                                    if (TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل PKG قبل التثبيت.")
                                     val count = source.read(buffer); if (count < 0) break
+                                    if (TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل PKG قبل التثبيت.")
                                     target.write(buffer, 0, count); received += count
                                     val now = System.currentTimeMillis()
                                     if (now - lastUi > 500L) {
                                         lastUi = now
+                                        val percent = if (total > 0L) (received * 100L / total).toInt().coerceIn(0, 99) else 0
+                                        updateTransferNotification(entry.name, percent, fmt(received) + (if (total > 0L) " / " + fmt(total) else ""))
                                         runOnUiThread {
                                             progress.max = 1000
                                             progress.progress = if (total > 0L) (received * 1000L / total).toInt().coerceIn(0, 1000) else 0
@@ -1472,6 +1484,7 @@ class MainActivity : Activity() {
                     }
                 }
             } catch (e: Exception) {
+                if (needsPackageDownload) stopTransferKeepAlive()
                 val reason = e.message ?: "تعذر الاتصال"
                 setStatus("اتصل بـ PS4 أولاً أو تحقق من الاتصال. " + reason)
             }
