@@ -1611,75 +1611,94 @@ class MainActivity : Activity() {
     }
 
     private fun installPs4App(entry: Ps4AppEntry) {
-        val needsPackageDownload = entry.uri.isBlank()
-        if (needsPackageDownload) {
-            TransferRuntime.cancelRequested = false
-            TransferRuntime.paused = false
-            if (!startTransferKeepAlive()) return
+        if (entry.uri.isBlank() && entry.url.isBlank()) {
+            setStatus("لا يوجد ملف PKG أو رابط تنزيل صالح لهذا التطبيق.")
+            return
         }
-        setStatus("جارٍ التحقق من اتصال PS4...")
+        if (queueRunning || urlDownloadRunning || directInstallServer != null) {
+            setStatus("أنه عملية النقل أو التثبيت الحالية أولاً ثم حاول تثبيت التطبيق.")
+            return
+        }
+        val needsPackageDownload = entry.uri.isBlank()
+        TransferRuntime.cancelRequested = false
+        TransferRuntime.paused = false
+        if (needsPackageDownload && !startTransferKeepAlive()) return
+        setStatus("جارٍ تجهيز ملف " + entry.name + " للتثبيت المباشر...")
         Thread {
+            var connection: HttpURLConnection? = null
             try {
-                ftp { f ->
-                    val reply = f.send("PWD")
-                    if (!reply.startsWith("2")) throw Exception(reply)
-                }
                 if (entry.uri.isNotBlank()) {
                     val uri = Uri.parse(entry.uri)
-                    val name = if (entry.name.endsWith(".pkg", true)) entry.name else entry.name + ".pkg"
+                    val sourceName = try { fileName(uri) } catch (_: Exception) { entry.name }
+                    val pkgName = if (sourceName.endsWith(".pkg", true)) sourceName else entry.name + ".pkg"
                     val size = fileSize(uri).takeIf { it > 0L } ?: entry.size
                     if (size <= 0L) throw Exception("تعذر تحديد حجم ملف PKG.")
-                    runOnUiThread { setStatus("تم الاتصال. جارٍ بدء تثبيت " + entry.name) }
-                    startDirectInstall(uri, name, size)
+                    runOnUiThread {
+                        setStatus("تم تجهيز " + pkgName + ". جارٍ إرسال أمر التثبيت إلى PS4...")
+                        startDirectInstall(uri, pkgName, size)
+                    }
                 } else {
+                    val parsed = URL(entry.url)
+                    if (parsed.protocol != "http" && parsed.protocol != "https") throw Exception("رابط PKG غير مدعوم.")
+                    var pkgName = try {
+                        java.net.URLDecoder.decode(parsed.path.substringAfterLast('/'), "UTF-8")
+                    } catch (_: Exception) { "" }
+                    if (pkgName.isBlank() || !pkgName.endsWith(".pkg", true)) pkgName = entry.id + ".pkg"
                     val file = java.io.File(cacheDir, "ps4-app-" + entry.id + ".pkg")
-                    val connection = (URL(entry.url).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 15000; readTimeout = 30000
+                    connection = (parsed.openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 20000
+                        readTimeout = 45000
+                        instanceFollowRedirects = true
                         setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
                     }
-                    try {
-                        connection.connect()
-                        if (connection.responseCode !in 200..299) throw Exception("HTTP " + connection.responseCode)
-                        val total = connection.getHeaderFieldLong("Content-Length", -1L)
-                        updateTransferNotification(entry.name, 0, "Downloading package before install")
-                        connection.inputStream.use { source ->
-                            file.outputStream().use { target ->
-                                val buffer = ByteArray(256 * 1024)
-                                var received = 0L
-                                var lastUi = 0L
-                                while (true) {
-                                    while (TransferRuntime.paused && !TransferRuntime.cancelRequested) Thread.sleep(250L)
-                                    if (TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل PKG قبل التثبيت.")
-                                    val count = source.read(buffer); if (count < 0) break
-                                    if (TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل PKG قبل التثبيت.")
-                                    target.write(buffer, 0, count); received += count
-                                    val now = System.currentTimeMillis()
-                                    if (now - lastUi > 500L) {
-                                        lastUi = now
-                                        val percent = if (total > 0L) (received * 100L / total).toInt().coerceIn(0, 99) else 0
-                                        updateTransferNotification(entry.name, percent, fmt(received) + (if (total > 0L) " / " + fmt(total) else ""))
-                                        runOnUiThread {
-                                            progress.max = 1000
-                                            progress.progress = if (total > 0L) (received * 1000L / total).toInt().coerceIn(0, 1000) else 0
-                                            speedText.text = "تنزيل PKG قبل التثبيت: " + fmt(received) +
-                                                (if (total > 0L) " / " + fmt(total) else "")
-                                        }
+                    connection!!.connect()
+                    if (connection!!.responseCode !in 200..299) throw Exception("تعذر تنزيل ملف PKG (HTTP " + connection!!.responseCode + ").")
+                    val total = connection!!.getHeaderFieldLong("Content-Length", entry.size)
+                    updateTransferNotification(entry.name, 0, "Downloading package before PS4 install")
+                    var received = 0L
+                    var lastUi = 0L
+                    connection!!.inputStream.use { source ->
+                        file.outputStream().use { target ->
+                            val buffer = ByteArray(256 * 1024)
+                            while (true) {
+                                while (TransferRuntime.paused && !TransferRuntime.cancelRequested) Thread.sleep(250L)
+                                if (TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل PKG قبل التثبيت.")
+                                val count = source.read(buffer)
+                                if (count < 0) break
+                                if (TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل PKG قبل التثبيت.")
+                                target.write(buffer, 0, count)
+                                received += count
+                                val now = System.currentTimeMillis()
+                                if (now - lastUi >= 500L) {
+                                    lastUi = now
+                                    val percent = if (total > 0L) (received * 100L / total).toInt().coerceIn(0, 99) else 0
+                                    updateTransferNotification(entry.name, percent, fmt(received) + (if (total > 0L) " / " + fmt(total) else ""))
+                                    runOnUiThread {
+                                        progress.max = 1000
+                                        progress.progress = if (total > 0L) (received * 1000L / total).toInt().coerceIn(0, 1000) else 0
+                                        speedText.text = "تنزيل PKG قبل التثبيت: " + fmt(received) + (if (total > 0L) " / " + fmt(total) else "")
                                     }
                                 }
                             }
+                            target.flush()
                         }
-                    } finally { connection.disconnect() }
+                    }
+                    if (received <= 0L || (total > 0L && received != total)) {
+                        throw Exception("حجم ملف PKG الذي تم تنزيله غير مكتمل.")
+                    }
                     val size = file.length()
                     if (size <= 0L) throw Exception("ملف PKG الذي تم تنزيله فارغ.")
                     runOnUiThread {
-                        setStatus("تم تنزيل PKG. جارٍ إرساله إلى PS4...")
-                        startDirectInstall(Uri.fromFile(file), file.name, size)
+                        setStatus("اكتمل تجهيز PKG. جارٍ إرساله إلى PS4...")
+                        startDirectInstall(Uri.fromFile(file), pkgName, size)
                     }
                 }
             } catch (e: Exception) {
-                if (needsPackageDownload) stopTransferKeepAlive()
-                val reason = e.message ?: "تعذر الاتصال"
-                setStatus("اتصل بـ PS4 أولاً أو تحقق من الاتصال. " + reason)
+                if (needsPackageDownload && directInstallServer == null) stopTransferKeepAlive()
+                setStatus("تعذر تثبيت " + entry.name + ": " + (e.message ?: "خطأ غير معروف") +
+                    ". تأكد من تشغيل Remote Package Installer على PS4 والمنفذ 12800.")
+            } finally {
+                connection?.disconnect()
             }
         }.start()
     }
@@ -2587,7 +2606,11 @@ class MainActivity : Activity() {
                     (if (code in 200..299) connection.inputStream else connection.errorStream)
                         ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
                 } catch (_: Exception) { "" }
-                if (code !in 200..299 || !response.contains("success", ignoreCase = true)) {
+                val responseLower = response.lowercase(Locale.ROOT)
+                val explicitReject = responseLower.contains("\"success\":false") ||
+                    responseLower.contains("\"status\":\"error\"") ||
+                    responseLower.contains("\"error\"") || responseLower.contains("failed")
+                if (code !in 200..299 || explicitReject) {
                     throw Exception("رفض خادم التثبيت الطلب (HTTP " + code + "): " + response.take(240))
                 }
                 setStatus("قبل PS4 طلب التثبيت. جارٍ إرسال " + name + " من الهاتف؛ اترك التطبيق مفتوحاً حتى يكتمل الإرسال.")
@@ -2595,7 +2618,7 @@ class MainActivity : Activity() {
                 updateTransferNotification(name, 0, fmt(0L) + " / " + fmt(size) + " • Starting")
                 updateTransferNotification(name, 0, "Starting direct install")
             } catch (e: Exception) {
-                if (directInstallServer === server) {
+                if (directInstallServer === server || server == null) {
                     directInstallServer = null
                     stopTransferKeepAlive()
                 }
