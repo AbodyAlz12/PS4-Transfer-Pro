@@ -77,6 +77,7 @@ class MainActivity : Activity() {
     private lateinit var progress: ProgressBar
     private var currentPath = "/"
     private var pendingDownloadName = ""
+    @Volatile private var discoveryRunning = false
     private var sortMode = "name_asc"
     private var searchTerm = ""
     private var pendingRemoteCopyPath: String? = null
@@ -809,6 +810,7 @@ class MainActivity : Activity() {
             "تم العثور على خادم FTP في الجهاز:" to "FTP server found at:",
             "لم يتم العثور على PS4. تأكد من تشغيل خادم FTP على الجهاز، واتصال الهاتف وPS4 بالشبكة نفسها، وصحة المنفذ." to "PS4 was not found. Make sure FTP is running, both devices use the same network, and the port is correct.",
             "جارٍ تحديد شبكة Wi-Fi والبحث عن جهاز PS4..." to "Scanning the Wi-Fi network for PS4...",
+            "البحث عن PS4 جارٍ بالفعل." to "PS4 search is already running.",
             "جارٍ اختبار الاتصال..." to "Testing connection...",
             "✓ الاتصال ناجح • " to "✓ Connected • ",
             "✕ فشل الاتصال: " to "✕ Connection failed: "
@@ -1012,6 +1014,11 @@ class MainActivity : Activity() {
             setConnectionStatus("أدخل رقم منفذ صالحاً قبل البحث.", false)
             return
         }
+        if (discoveryRunning) {
+            setConnectionStatus("البحث عن PS4 جارٍ بالفعل.")
+            return
+        }
+        discoveryRunning = true
         saveAll()
         setConnectionStatus("جارٍ البحث السريع عن خادم PS4 المتوافق عبر Wi-Fi...")
         Thread {
@@ -1101,6 +1108,7 @@ class MainActivity : Activity() {
                 setConnectionStatus("تعذر البحث عن PS4: " + (e.message ?: "تحقق من اتصال Wi-Fi."), false)
             } finally {
                 executor?.shutdownNow()
+                discoveryRunning = false
             }
         }.start()
     }
