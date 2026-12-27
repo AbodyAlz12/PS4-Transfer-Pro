@@ -1346,6 +1346,9 @@ class MainActivity : Activity() {
                 taskProgress.max = 100
                 taskProgress.progress = percent
                 c.addView(taskProgress)
+                val cancelRow = row()
+                cancelRow.addView(smallBtn("إلغاء وإزالة من القائمة") { confirmCancelTask(task.id, task.name) })
+                c.addView(cancelRow)
                 if (task.error.isNotBlank()) c.addView(text(task.error, 11f, danger, false))
                 val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 lp.setMargins(0, 0, 0, 10)
@@ -1356,26 +1359,87 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun confirmCancelTask(id: String, name: String) {
+        AlertDialog.Builder(this)
+            .setTitle("إلغاء الملف من قائمة النقل")
+            .setMessage("سيتم إلغاء «" + name + "» وإزالته من قائمة النقل فقط. لن يُحذف أي ملف من الهاتف أو جهاز PS4.")
+            .setPositiveButton("إلغاء الملف") { _, _ -> cancelTask(id) }
+            .setNegativeButton("رجوع", null).show()
+    }
+
     private fun cancelTask(id: String) {
         synchronized(queueLock) {
             cancelledTaskIds.add(id)
-            val task = transferQueue.firstOrNull { it.id == id } ?: return
-            if (task.state != "running") task.state = "cancelled"
             if (activeTaskId == id) try { activeDataSocket?.close() } catch (_: Exception) {}
+            transferQueue.removeAll { it.id == id }
             persistQueueLocked()
+            queueLock.notifyAll()
         }
         renderQueue()
+        setStatus("تم إلغاء الملف وإزالته من قائمة النقل فقط.")
+    }
+
+    private fun cancelAllTransfers() {
+        directInstallServer?.close()
+        directInstallServer = null
+        synchronized(queueLock) {
+            activeTaskId?.let { cancelledTaskIds.add(it) }
+            try { activeDataSocket?.close() } catch (_: Exception) {}
+            transferQueue.clear()
+            queuePaused = false
+            TransferRuntime.cancelRequested = true
+            TransferRuntime.paused = false
+            persistQueueLocked()
+            queueLock.notifyAll()
+        }
+        if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
+        renderQueue()
+        stopTransferKeepAlive()
+        setStatus("تم إلغاء العملية الحالية ومسح قائمة النقل. لم يتم حذف ملفات الهاتف أو PS4.")
     }
 
     private fun pauseQueue() {
+        val direct = directInstallServer
+        if (direct != null) {
+            val paused = !TransferRuntime.paused
+            TransferRuntime.paused = paused
+            direct.setPaused(paused)
+            queuePaused = paused
+            if (::pauseButton.isInitialized) pauseButton.text = tr(if (paused) "استئناف النقل" else "إيقاف مؤقت")
+            sendNotificationCommand(if (paused) TransferKeepAliveService.ACTION_PAUSE else TransferKeepAliveService.ACTION_RESUME)
+            setStatus(if (paused) "تم إيقاف التثبيت المباشر مؤقتاً." else "تم استئناف التثبيت المباشر.")
+            return
+        }
         if (!queueRunning) {
             setStatus("لا يوجد نقل جارٍ لإيقافه.")
             return
         }
         queuePaused = !queuePaused
+        TransferRuntime.paused = queuePaused
         if (::pauseButton.isInitialized) pauseButton.text = tr(if (queuePaused) "استئناف النقل" else "إيقاف مؤقت")
+        sendNotificationCommand(if (queuePaused) TransferKeepAliveService.ACTION_PAUSE else TransferKeepAliveService.ACTION_RESUME)
         setStatus(if (queuePaused) "تم إيقاف قائمة النقل مؤقتاً." else "تمت متابعة قائمة النقل.")
         synchronized(queueLock) { queueLock.notifyAll() }
+    }
+
+    private fun sendNotificationCommand(action: String) {
+        try { startService(Intent(this, TransferKeepAliveService::class.java).setAction(action)) } catch (_: Exception) {}
+    }
+
+    private fun updateTransferNotification(name: String, percent: Int, detail: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastNotificationUpdate < 900L && percent < 100) return
+        lastNotificationUpdate = now
+        TransferRuntime.currentName = name
+        TransferRuntime.progressPercent = percent.coerceIn(0, 100)
+        TransferRuntime.progressText = detail
+        try {
+            startService(Intent(this, TransferKeepAliveService::class.java)
+                .setAction(TransferKeepAliveService.ACTION_UPDATE)
+                .putExtra(TransferKeepAliveService.EXTRA_NAME, name)
+                .putExtra(TransferKeepAliveService.EXTRA_PERCENT, percent)
+                .putExtra(TransferKeepAliveService.EXTRA_TEXT, detail))
+        } catch (_: Exception) {}
     }
 
     private fun retryFailedTasks() {
@@ -1404,9 +1468,9 @@ class MainActivity : Activity() {
 
     private fun awaitQueueResume(task: TransferTask) {
         synchronized(queueLock) {
-            while (queuePaused && !cancelledTaskIds.contains(task.id)) queueLock.wait(1000L)
+            while ((queuePaused || TransferRuntime.paused) && !cancelledTaskIds.contains(task.id) && !TransferRuntime.cancelRequested) queueLock.wait(500L)
         }
-        if (cancelledTaskIds.contains(task.id)) throw InterruptedException("ألغيت المهمة")
+        if (cancelledTaskIds.contains(task.id) || TransferRuntime.cancelRequested) throw InterruptedException("ألغيت المهمة")
     }
 
 
@@ -1435,6 +1499,8 @@ class MainActivity : Activity() {
 
     private fun upload() {
         saveAll()
+        TransferRuntime.cancelRequested = false
+        TransferRuntime.paused = false
         synchronized(queueLock) {
             if (queueRunning) {
                 queuePaused = false
@@ -1517,7 +1583,7 @@ class MainActivity : Activity() {
                                             synchronized(queueLock) { task.sent = sent }
                                             val battery = getSystemService(BATTERY_SERVICE) as BatteryManager
                                             val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-                                            if (level in 1..15 && !lowBatteryWarned) {
+                                            if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("battery_alert", true) && level in 1..15 && !lowBatteryWarned) {
                                                 lowBatteryWarned = true
                                                 setStatus("تنبيه: بطارية الهاتف منخفضة (" + level + "%).")
                                             }
@@ -1554,6 +1620,7 @@ class MainActivity : Activity() {
                                                         }
                                                     }
                                                 }
+                                                updateTransferNotification(task.name, percent, String.format(Locale.US, "%.2f MB/s", displayedSpeed / 1048576.0))
                                             }
                                         }
                                         out.flush()
