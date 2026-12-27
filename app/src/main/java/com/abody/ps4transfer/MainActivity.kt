@@ -569,6 +569,9 @@ class MainActivity : Activity() {
             "لا توجد مهام نشطة. أضف ملفات PKG للبدء." to "No active tasks. Add PKG files to begin.",
             "متوسط " to "Avg. ",
             "تم إيقاف قائمة النقل مؤقتاً." to "Transfer queue paused.",
+            "تم إيقاف التثبيت المباشر مؤقتاً." to "Direct installation paused.",
+            "تم استئناف التثبيت المباشر." to "Direct installation resumed.",
+            "تم إلغاء الملف وإزالته من قائمة النقل فقط." to "File cancelled and removed from the transfer queue only.",
             "تمت متابعة قائمة النقل." to "Transfer resumed.",
             "البيانات المنقولة:" to "Data transferred:",
             "عمليات ناجحة:" to "Successful:" ,
@@ -1044,6 +1047,7 @@ class MainActivity : Activity() {
                             progress.max = 1000
                             progress.progress = ((sent.toDouble() / total.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
                             speedText.text = name + "\n" + fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed)
+                            updateTransferNotification(name, ((sent * 100L) / total).toInt(), String.format(Locale.US, "%.2f MB/s", speed))
                         }
                     },
                     {
@@ -1087,6 +1091,7 @@ class MainActivity : Activity() {
                 }
                 setStatus("قبل PS4 طلب التثبيت. جارٍ إرسال " + name + " من الهاتف؛ اترك التطبيق مفتوحاً حتى يكتمل الإرسال.")
                 runOnUiThread { progress.progress = 0; speedText.text = name + "\n" + fmt(0L) + " / " + fmt(size) }
+                updateTransferNotification(name, 0, "Starting direct install")
             } catch (e: Exception) {
                 server?.close()
                 if (directInstallServer === server) directInstallServer = null
@@ -1327,17 +1332,39 @@ class MainActivity : Activity() {
                 c.orientation = LinearLayout.VERTICAL
                 c.background = rounded(surfaceAlt, 16f)
                 c.setPadding(16, 14, 16, 14)
-                val titleRow = row()
+                val gameRow = row()
+                val titleId = Regex("(?i)(CUSA[0-9]{5}|PPSA[0-9]{5})").find(task.name)?.value?.uppercase(Locale.US)
+                val cover = ImageView(this)
+                cover.scaleType = ImageView.ScaleType.CENTER_CROP
+                cover.background = rounded(cardColor, 10f)
+                cover.setImageDrawable(android.graphics.drawable.ColorDrawable(cardColor))
+                val coverParams = LinearLayout.LayoutParams(76, 76)
+                coverParams.setMargins(0, 0, 12, 6)
+                cover.layoutParams = coverParams
+                gameRow.addView(cover)
+                if (titleId != null) {
+                    val cached = gameCoverCache[titleId]
+                    if (cached != null) cover.setImageBitmap(cached) else loadGameCover(titleId, cover)
+                } else {
+                    val placeholder = text("🎮", 25f, gray, true)
+                    placeholder.gravity = Gravity.CENTER
+                    placeholder.layoutParams = LinearLayout.LayoutParams(76, 76)
+                    gameRow.addView(placeholder)
+                }
+                val info = LinearLayout(this)
+                info.orientation = LinearLayout.VERTICAL
+                info.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 val titleView = text(task.name, 13f, Color.WHITE, true)
-                titleView.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                titleRow.addView(titleView)
-                titleRow.addView(text(when (task.state) {
+                info.addView(titleView)
+                info.addView(text(titleId ?: "ملف PKG", 10f, gray, false))
+                info.addView(text(when (task.state) {
                     "running" -> "جارٍ النقل"
                     "queued" -> "في الانتظار"
                     "failed" -> "فشل"
                     else -> task.state
                 }, 11f, if (task.state == "failed") danger else if (task.state == "running") green else gray, true))
-                c.addView(titleRow)
+                gameRow.addView(info)
+                c.addView(gameRow)
                 val percent = if (task.size > 0) (task.sent * 100 / task.size).toInt().coerceIn(0, 100) else 0
                 val detail = text(fmt(task.sent) + " / " + fmt(task.size) + "  •  " + percent + "%", 12f, gray, false)
                 detail.setPadding(0, 8, 0, 4)
@@ -1357,6 +1384,43 @@ class MainActivity : Activity() {
                 queueBox.addView(c)
             }
         }
+    }
+
+    private fun loadGameCover(titleId: String, target: ImageView) {
+        if (!gameCoverLoading.add(titleId)) return
+        Thread {
+            var bitmap: Bitmap? = null
+            try {
+                ftp { f ->
+                    val data = f.data()
+                    try {
+                        val reply = f.send("RETR /user/appmeta/" + titleId + "/icon0.png")
+                        if (!reply.startsWith("1")) throw Exception(reply)
+                        val bytes = data.getInputStream().use { input ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(16 * 1024)
+                            var total = 0
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                if (total > 2 * 1024 * 1024) throw Exception("Cover too large")
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        }
+                        bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    } finally { try { data.close() } catch (_: Exception) {} }
+                    f.readReply()
+                }
+            } catch (_: Exception) {
+            } finally { gameCoverLoading.remove(titleId) }
+            val result = bitmap
+            if (result != null) {
+                gameCoverCache[titleId] = result
+                runOnUiThread { if (!isFinishing) target.setImageBitmap(result) }
+            }
+        }.start()
     }
 
     private fun confirmCancelTask(id: String, name: String) {
