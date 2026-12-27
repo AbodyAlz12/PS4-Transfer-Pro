@@ -3993,7 +3993,8 @@ runOnUiThread {
                 val restoredSize = item.optLong("size", 0L).takeIf { it > 0L }
                     ?: try { fileSize(uri) } catch (_: Exception) { 0L }
                 if (restoredSize <= 0L) {
-                    setStatus("تم تجاهل مهمة محفوظة تعذر معرفة حجم ملفها أو الوصول إليه: " + item.optString("name", "file.pkg"))
+                    // restoreQueue() runs before the status view is created in onCreate.
+                    // Skip inaccessible legacy entries here; never touch UI during restoration.
                     continue
                 }
                 transferQueue.add(TransferTask(
