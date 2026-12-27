@@ -2989,7 +2989,7 @@ runOnUiThread {
                 ds.connect(InetSocketAddress(targetIp, dataPort), 10000)
                 ds.soTimeout = ioTimeout
                 ds.tcpNoDelay = true
-                val bufferSize = if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("max_speed", true)) 1024 * 1024 else 256 * 1024
+                val bufferSize = if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("max_speed", true)) 4 * 1024 * 1024 else 256 * 1024
                 try { ds.sendBufferSize = bufferSize } catch (_: Exception) {}
                 try { ds.receiveBufferSize = bufferSize } catch (_: Exception) {}
                 dataSockets.add(ds)
@@ -4364,9 +4364,9 @@ runOnUiThread {
                 if (!readReply.startsWith("1")) throw Exception(readReply)
                 val writeReply = targetFtp.send("STOR " + targetPath)
                 if (!writeReply.startsWith("1")) throw Exception(writeReply)
-                val input = BufferedInputStream(sourceData.getInputStream(), 1024 * 1024)
-                val output = BufferedOutputStream(targetData.getOutputStream(), 1024 * 1024)
-                val buffer = ByteArray(1024 * 1024)
+                val input = BufferedInputStream(sourceData.getInputStream(), 4 * 1024 * 1024)
+                val output = BufferedOutputStream(targetData.getOutputStream(), 4 * 1024 * 1024)
+                val buffer = ByteArray(4 * 1024 * 1024)
                 var copied = 0L
                 val started = System.currentTimeMillis()
                 var lastUpdate = started
