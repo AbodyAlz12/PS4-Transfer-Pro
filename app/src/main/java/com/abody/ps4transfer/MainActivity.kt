@@ -286,7 +286,7 @@ class MainActivity : Activity() {
     private fun smallBtn(t: String, action: () -> Unit): Button {
         val b = Button(this)
         b.text = tr(t)
-        b.textSize = 13f
+        b.textSize = 14f
         b.isAllCaps = false
         b.typeface = Typeface.DEFAULT_BOLD
         b.setTextColor(Color.WHITE)
@@ -299,11 +299,11 @@ class MainActivity : Activity() {
             else -> surfaceAlt
         }
         b.background = rounded(fill, 14f)
-        b.setPadding(10, 8, 10, 8)
+        b.setPadding(12, 12, 12, 12)
         b.includeFontPadding = true
         b.gravity = Gravity.CENTER
-        b.minimumHeight = 50
-        b.minHeight = 50
+        b.minimumHeight = 60
+        b.minHeight = 60
         b.elevation = if (fill == surfaceAlt) 0f else 1f
         val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         lp.setMargins(7, 7, 7, 7)
@@ -622,8 +622,8 @@ class MainActivity : Activity() {
         val supportActionRow = row().apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         }
-        supportActionRow.addView(smallBtn("💙 دعم عبر المحفظة") {
-            openExternal("https://app.tonkeeper.com/transfer/UQAaudGJwDeqpZrgJH0YYhk7wVX_BYqV8fojCbBE-E6eRsGp")
+        supportActionRow.addView(smallBtn("💙 ادعمنا الآن") {
+            openSupportWallet()
         })
         supportCard.addView(supportActionRow)
         settings.addView(supportCard)
@@ -2015,12 +2015,12 @@ class MainActivity : Activity() {
                         text = "تثبيت"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
                         setTextColor(Color.WHITE); gravity = Gravity.CENTER
                         background = rounded(if (sourceOnly) blue else green, 11f)
-                        setPadding(if (ps4AppsGridMode) 4 else 15, if (ps4AppsGridMode) 4 else 10, if (ps4AppsGridMode) 4 else 15, if (ps4AppsGridMode) 4 else 10)
+                        setPadding(if (ps4AppsGridMode) 8 else 15, if (ps4AppsGridMode) 10 else 14, if (ps4AppsGridMode) 8 else 15, if (ps4AppsGridMode) 10 else 14)
                         includeFontPadding = true
-                        setLineSpacing(2f, 1.04f)
-                        minWidth = if (ps4AppsGridMode) 0 else 72
-                        minHeight = if (ps4AppsGridMode) 42 else 50
-                        layoutParams = LinearLayout.LayoutParams(if (ps4AppsGridMode) -1 else -2, if (ps4AppsGridMode) 44 else 50)
+                        setLineSpacing(4f, 1.08f)
+                        minWidth = if (ps4AppsGridMode) 0 else 76
+                        minHeight = if (ps4AppsGridMode) 56 else 66
+                        layoutParams = LinearLayout.LayoutParams(if (ps4AppsGridMode) -1 else -2, if (ps4AppsGridMode) 58 else 66)
                         setOnClickListener {
                             if (sourceOnly) openPs4AppSource(entry) else showPs4AppInstallTarget(entry)
                         }
