@@ -217,6 +217,7 @@ class MainActivity : Activity() {
     private lateinit var statsCountText: TextView
     @Volatile private var directInstallServer: LocalPkgHttpServer? = null
     private val gameCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    private val gameCoverMissCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val localPackageCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
     private val remotePackageCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
     private val gameCoverExecutor = Executors.newFixedThreadPool(4)
@@ -689,6 +690,7 @@ class MainActivity : Activity() {
         fileSettings.addView(text("📁 مدير الملفات", 16f, Color.WHITE, true))
         fileSettings.addView(switchRow("تذكر آخر مجلد في مدير الملفات", "remember_path"))
         fileSettings.addView(switchRow("إظهار الملفات المخفية", "show_hidden_files"))
+        settingAction(fileSettings, "🔐 صلاحية الوصول إلى ملفات الهاتف") { requestPhoneStorageAccess() }
         settings.addView(fileSettings)
 
         val safetySettings = settingCard()
@@ -817,7 +819,12 @@ class MainActivity : Activity() {
         window.navigationBarColor = Color.parseColor("#0F1A2E")
         setContentView(root)
         try {
-            if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 501)
+            if (Build.VERSION.SDK_INT >= 33 &&
+                checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 501)
+            } else {
+                window.decorView.postDelayed({ showInitialPhoneAccessPrompt() }, 700L)
+            }
             val filter = IntentFilter(TransferKeepAliveService.ACTION_COMMAND)
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(transferCommandReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
             else registerReceiver(transferCommandReceiver, filter)
@@ -1599,6 +1606,38 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave17_20261228", true).apply()
             if (changed) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave18_20261228", false)) {
+            // 21 additional downloadable PS4 packages/builds verified against release assets.
+            val newApps = listOf(
+                Ps4AppEntry("pcps4", "PCPS4 — Windows Games Launcher", "مشغل Wine لتشغيل بعض ألعاب وبرامج Windows على PS4 معدل. الحزمة كبيرة (نحو 482MB)، تجريبية، وتتطلب GoldHEN وملفات الألعاب/البرامج التي تملكها. التوافق مع Firmware 13.52 غير مضمون.", "أخرى", "v0.5.1-alpha", 481558528L, "", "https://github.com/Skysbed/PCPS4/releases/download/v0.5.1-alpha/PCPS4-launcher-0.5.1.pkg"),
+                Ps4AppEntry("touhou06", "Touhou 6 — Embodiment of Scarlet Devil", "منفذ PS4 للعبة Touhou 6. الحزمة Thin؛ قد تحتاج ملفات اللعبة الأصلية حسب تعليمات المشروع.", "ألعاب وبث", "v1.1.0", 9109504L, "", "https://github.com/EmiiBytee/Touhou-PS4/releases/download/v1.1.0/TH06.ps4-thin.pkg"),
+                Ps4AppEntry("touhou07", "Touhou 7 — Perfect Cherry Blossom", "منفذ PS4 للعبة Touhou 7. الحزمة Thin؛ راجع تعليمات المشروع لملفات اللعبة المطلوبة قبل التشغيل.", "ألعاب وبث", "v1.1.0", 9830400L, "", "https://github.com/EmiiBytee/Touhou-PS4/releases/download/v1.1.0/TH07.ps4-thin.pkg"),
+                Ps4AppEntry("touhou08", "Touhou 8 — Imperishable Night", "منفذ PS4 للعبة Touhou 8. الحزمة Thin؛ راجع تعليمات المشروع لملفات اللعبة المطلوبة قبل التشغيل.", "ألعاب وبث", "v1.1.0", 9437184L, "", "https://github.com/EmiiBytee/Touhou-PS4/releases/download/v1.1.0/TH08.ps4-thin.pkg"),
+                Ps4AppEntry("mkxpzps4", "mkxp-z — RPG Maker Runtime", "محرك مفتوح المصدر لتشغيل ألعاب RPG Maker XP وVX وVX Ace على PS4 معدل. يتطلب ملفات اللعبة الأصلية؛ لا تتضمن الحزمة ألعاباً.", "ألعاب وبث", "v0.2.0-alpha", 26017792L, "", "https://github.com/igi4474/mkxp-z-ps4/releases/download/v0.2.0-alpha/mkxp-z-ps4-v0.2.0-alpha.pkg"),
+                Ps4AppEntry("funkinnative", "FunkinNative — Friday Night Funkin'", "منفذ أصلي للعبة إيقاع على PS4. راجع صفحة المشروع لمعرفة ملفات المحتوى المطلوبة والتوافق قبل التثبيت.", "ألعاب وبث", "v1.0.1", 108134400L, "", "https://github.com/KSOFCCS/FunkinNative/releases/download/v1.0.1/FunkinNative-1.0.1.pkg"),
+                Ps4AppEntry("np2kaips4", "NP2kai — PC-98 Emulator", "محاكي NEC PC-9801 على PS4. يتطلب ملفات BIOS وصور الأقراص والألعاب التي تملكها؛ لا تتضمن الحزمة تلك الملفات.", "ألعاب وبث", "v1.1", 9895936L, "", "https://github.com/EmiiBytee/np2kai-ps4/releases/download/v1.1/IV0000-BREW00984_00-NP2KAIBOOTSTRAP0.pkg"),
+                Ps4AppEntry("avpps4", "Aliens vs. Predator — PS4 Port", "منفذ PS4 للعبة كلاسيكية. يتطلب ملفات اللعبة الأصلية واتباع تعليمات المطور؛ الحزمة لا تضمن وجود بيانات اللعبة الكاملة.", "ألعاب وبث", "v0.4.0", 28246016L, "", "https://github.com/NichlasEk/AVP-PS4/releases/download/v0.4.0/AvP-PS4-v0.4.0.pkg"),
+                Ps4AppEntry("umgps4", "UMG — Untitled Momentum Game", "لعبة تصويب وحركة سريعة بمنصة Godot مع منفذ PS4 أصلي. إصدار مبكر v0.1.1؛ توقع أخطاء وتغييرات مستقبلية.", "ألعاب وبث", "v0.1.1", 6619136L, "", "https://github.com/narezy/UMG/releases/download/v0.1.1/umg-0.1.1-ps4.pkg"),
+                Ps4AppEntry("portisstore", "PortIS Store", "متجر Homebrew تجريبي يجمع منافذ الألعاب والمحاكيات والتطبيقات ومتاجر أخرى. المشروع قيد التطوير والحزمة كبيرة (نحو 340MB).", "متاجر", "v1", 339804160L, "", "https://github.com/PortIS4/PortIS-Store/releases/download/v1/IV0000-PORT00001_00-PORTIS0000000000.pkg"),
+                Ps4AppEntry("playtimeguard", "Playtime Guard", "تطبيق وخدمة خلفية لمراقبة وقت اللعب ووضع حد زمني على PS4. يتطلب GoldHEN لتشغيل الخدمة الخلفية.", "أدوات", "v1.1.0", 17104896L, "", "https://github.com/hmz4z/ps4-playtime-guard/releases/download/v1.1.0/PlaytimeGuard-PS4.pkg"),
+                Ps4AppEntry("playtubekids", "PlayTube Kids", "نسخة أطفال من مشغل PlayTube على PS4. راجع إعدادات المحتوى والاتصال قبل الاستخدام؛ لا يعني الاسم وجود رقابة أبوية مضمونة على كل محتوى الشبكة.", "مشغلات", "v1.4.0-kids.1", 53739520L, "", "https://github.com/kidseib/PlaytubePS4-kidsyoutube/releases/download/v1.4.0-kids.1/Playtube-Kids.pkg"),
+                Ps4AppEntry("calizaps4", "Caliza — PS2 Emulator", "محاكي PlayStation 2 أصلي على PS4 مبني على PCSX2. توافق الألعاب يختلف؛ استخدم صور الألعاب وملفات BIOS التي تملكها فقط.", "ألعاب وبث", "v0.7.0", 64684032L, "", "https://github.com/felipebasurto/caliza/releases/download/v0.7.0/caliza-v0.7.0-ps4.pkg"),
+                Ps4AppEntry("v7playerlite", "V7 Player Lite", "مشغل وسائط IPTV وStremio على PS4. أضف مصادر البث القانونية التي تملك حق الوصول إليها؛ لا يتضمن اشتراكاً أو قنوات.", "مشغلات", "v1.2.0", 54067200L, "", "https://github.com/realityofai32-stack/PS4-IPTV-STREMIO/releases/download/v1.2.0/V7-Player-Lite-1.2.0.pkg"),
+                Ps4AppEntry("hearbridge1352", "HearBridge — Firmware 13.52 Build", "نسخة HearBridge المخصصة لإصدارات PS4 حتى 13.52. اختَر هذه الحزمة بدلاً من إصدار 14.xx على جهازك؛ تحتاج GoldHEN وملحقات الصوت المتوافقة.", "أدوات", "v1.2.0 • حتى 13.52", 6619136L, "", "https://github.com/X-F1REBALL-X/HearBridge-PS4/releases/download/v1.2.0/HearBridge-PS4-1.2.0-up-to-13.52.pkg"),
+                Ps4AppEntry("xcloud4ps4", "XCloud4 — Xbox Cloud Gaming", "عميل بث Xbox Cloud Gaming على PS4. يتطلب اشتراك Game Pass Ultimate صالحاً واتصالاً سريعاً؛ ليس تابعاً لمايكروسوفت أو سوني. إصدار Beta.", "مشغلات", "v1.3.0-beta", 18219008L, "", "https://github.com/asp11edgr/XCloud4/releases/download/v1.3.0-beta/XCloud4-1.3.0-beta-publico.pkg"),
+                Ps4AppEntry("ioquake3q00", "ioQuake3 — Package Variant 00", "حزمة ioQuake3 بمعرّف تثبيت QUAK03000. نسخة تثبيت منفصلة من نفس المنفذ؛ تتطلب ملفات اللعبة الأصلية.", "ألعاب وبث", "v1.8", 13762560L, "", "https://github.com/Mayo1970/ioQuake3-PS4/releases/download/1.8/IV0000-QUAK03000_00-IOQ3PS4PORT00000.pkg"),
+                Ps4AppEntry("ioquake3q01", "ioQuake3 — Package Variant 01", "حزمة ioQuake3 بمعرّف تثبيت QUAK03001. نسخة منفصلة من نفس المنفذ؛ تتطلب ملفات اللعبة الأصلية.", "ألعاب وبث", "v1.8", 13762560L, "", "https://github.com/Mayo1970/ioQuake3-PS4/releases/download/1.8/IV0000-QUAK03001_00-IOQ3PS4PORT00000.pkg"),
+                Ps4AppEntry("ioquake3q02", "ioQuake3 — Package Variant 02", "حزمة ioQuake3 بمعرّف تثبيت QUAK03002. نسخة منفصلة من نفس المنفذ؛ تتطلب ملفات اللعبة الأصلية.", "ألعاب وبث", "v1.8", 13762560L, "", "https://github.com/Mayo1970/ioQuake3-PS4/releases/download/1.8/IV0000-QUAK03002_00-IOQ3PS4PORT00000.pkg"),
+                Ps4AppEntry("ioquake3q03", "ioQuake3 — Package Variant 03", "حزمة ioQuake3 بمعرّف تثبيت QUAK03003. نسخة منفصلة من نفس المنفذ؛ تتطلب ملفات اللعبة الأصلية.", "ألعاب وبث", "v1.8", 13107200L, "", "https://github.com/Mayo1970/ioQuake3-PS4/releases/download/1.8/IV0000-QUAK03003_00-IOQ3PS4PORT00000.pkg"),
+                Ps4AppEntry("ioquake3q04", "ioQuake3 — Package Variant 04", "حزمة ioQuake3 بمعرّف تثبيت QUAK03004. نسخة منفصلة من نفس المنفذ؛ تتطلب ملفات اللعبة الأصلية.", "ألعاب وبث", "v1.8", 13762560L, "", "https://github.com/Mayo1970/ioQuake3-PS4/releases/download/1.8/IV0000-QUAK03004_00-IOQ3PS4PORT00000.pkg")
+            )
+            var changed = false
+            newApps.forEach { app ->
+                if (result.none { it.id == app.id }) { result.add(app); changed = true }
+            }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave18_20261228", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         // One-time migration: discard catalogue sizes that were embedded as estimates.
         // Resolve each downloadable PKG size from the actual HTTP resource instead.
         if (!catalogPrefs.getBoolean("ps4_catalog_verified_sizes_v1", false)) {
@@ -1679,6 +1718,27 @@ class MainActivity : Activity() {
                     "ps4mountpanel" to "Vld439/PS4Mount-PS4",
                     "orbisdesk" to "jl-casella/OrbisDesk",
                     "wineps4" to "iHaiDeeZ/WinePS4",
+                    "pcps4" to "Skysbed/PCPS4",
+                    "touhou06" to "EmiiBytee/Touhou-PS4",
+                    "touhou07" to "EmiiBytee/Touhou-PS4",
+                    "touhou08" to "EmiiBytee/Touhou-PS4",
+                    "mkxpzps4" to "igi4474/mkxp-z-ps4",
+                    "funkinnative" to "KSOFCCS/FunkinNative",
+                    "np2kaips4" to "EmiiBytee/np2kai-ps4",
+                    "avpps4" to "NichlasEk/AVP-PS4",
+                    "umgps4" to "narezy/UMG",
+                    "portisstore" to "PortIS4/PortIS-Store",
+                    "playtimeguard" to "hmz4z/ps4-playtime-guard",
+                    "playtubekids" to "kidseib/PlaytubePS4-kidsyoutube",
+                    "calizaps4" to "felipebasurto/caliza",
+                    "v7playerlite" to "realityofai32-stack/PS4-IPTV-STREMIO",
+                    "hearbridge1352" to "X-F1REBALL-X/HearBridge-PS4",
+                    "xcloud4ps4" to "asp11edgr/XCloud4",
+                    "ioquake3q00" to "Mayo1970/ioQuake3-PS4",
+                    "ioquake3q01" to "Mayo1970/ioQuake3-PS4",
+                    "ioquake3q02" to "Mayo1970/ioQuake3-PS4",
+                    "ioquake3q03" to "Mayo1970/ioQuake3-PS4",
+                    "ioquake3q04" to "Mayo1970/ioQuake3-PS4",
                     "vcfg" to "vcfg-labs/vcfg"
                 )
                 val current = loadPs4Apps().toMutableList()
@@ -4173,6 +4233,8 @@ runOnUiThread {
             runOnUiThread { if (!isFinishing && !isDestroyed) target.setImageBitmap(cached) }
             return
         }
+        val missAt = gameCoverMissCache[titleId]
+        if (missAt != null && System.currentTimeMillis() - missAt < TimeUnit.MINUTES.toMillis(3)) return
         synchronized(gameCoverLoading) {
             val targets = gameCoverTargets.computeIfAbsent(titleId) {
                 java.util.concurrent.ConcurrentHashMap.newKeySet<ImageView>()
@@ -4216,7 +4278,12 @@ runOnUiThread {
             if (bitmap == null) bitmap = downloadPlayStationStoreCover(titleId)
             val result = bitmap
             val waitingViews = synchronized(gameCoverLoading) {
-                if (result != null) gameCoverCache[titleId] = result
+                if (result != null) {
+                    gameCoverCache[titleId] = result
+                    gameCoverMissCache.remove(titleId)
+                } else {
+                    gameCoverMissCache[titleId] = System.currentTimeMillis()
+                }
                 val views = gameCoverTargets.remove(titleId)?.toList() ?: listOf(target)
                 gameCoverLoading.remove(titleId)
                 views
@@ -4234,7 +4301,8 @@ runOnUiThread {
 
     private fun downloadPlayStationStoreCover(titleId: String): Bitmap? {
         val normalizedId = titleId.uppercase(Locale.US).removeSuffix("_00") + "_00"
-        val regions = listOf("US/en", "GB/en", "DE/de", "AU/en", "FR/fr", "ES/es", "IT/it", "JP/ja", "CA/en", "BR/pt")
+        // Query two major regions only; avoid long serial waits across ten endpoints.
+        val regions = listOf("US/en", "GB/en")
         for (region in regions) {
             var jsonConnection: HttpURLConnection? = null
             try {
@@ -4242,8 +4310,8 @@ runOnUiThread {
                     region + "/999/" + normalizedId
                 jsonConnection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
-                    connectTimeout = 4500
-                    readTimeout = 5500
+                    connectTimeout = 2500
+                    readTimeout = 3000
                     setRequestProperty("User-Agent", "Mozilla/5.0")
                     setRequestProperty("Accept", "application/json")
                 }
@@ -4274,8 +4342,8 @@ runOnUiThread {
                     var imageConnection: HttpURLConnection? = null
                     try {
                         imageConnection = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
-                            connectTimeout = 4500
-                            readTimeout = 5500
+                            connectTimeout = 2500
+                            readTimeout = 3000
                             setRequestProperty("User-Agent", "Mozilla/5.0")
                         }
                         if (imageConnection.responseCode !in 200..299) continue
@@ -4447,6 +4515,13 @@ runOnUiThread {
     }
 
     private fun loadLocalGameCover(uri: Uri, target: ImageView) {
+        // Use a Title ID already present in the filename before opening/seeking a large PKG.
+        val titleIdFromName = Regex("(?i)(CUSA[0-9]{5}|PPSA[0-9]{5})")
+            .find(uri.toString())?.value?.uppercase(Locale.US)
+        if (titleIdFromName != null) {
+            loadGameCover(titleIdFromName, target, false)
+            return
+        }
         val key = "local:" + uri.toString()
         localPackageCoverCache[key]?.let { cached ->
             runOnUiThread { if (!isFinishing && !isDestroyed) target.setImageBitmap(cached) }
@@ -5311,6 +5386,29 @@ runOnUiThread {
         }.start()
     }
 
+    private fun showInitialPhoneAccessPrompt() {
+        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        if (prefs.getBoolean("phone_access_intro_shown", false) || hasPhoneStorageAccess()) return
+        prefs.edit().putBoolean("phone_access_intro_shown", true).apply()
+        AlertDialog.Builder(this)
+            .setTitle("السماح بالوصول إلى ملفات الهاتف")
+            .setMessage("يحتاج التطبيق إلى صلاحية ملفات الهاتف حتى يعرض المجلدات وملفات PKG والأغلفة داخل مدير الملفات. ستظهر لك شاشة أندرويد الرسمية لتفعيل الصلاحية.")
+            .setPositiveButton("متابعة") { _, _ -> requestPhoneStorageAccess() }
+            .setNegativeButton("لاحقاً", null)
+            .setCancelable(true)
+            .show()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 501) {
+            window.decorView.postDelayed({ showInitialPhoneAccessPrompt() }, 500L)
+        } else if (requestCode == 506) {
+            setStatus(if (hasPhoneStorageAccess()) "تم منح صلاحية ملفات الهاتف." else "لم يتم منح صلاحية ملفات الهاتف. يمكنك المحاولة من الإعدادات.")
+            if (hasPhoneStorageAccess() && ::filesBox.isInitialized && showingPhoneFiles) showPhoneFiles()
+        }
+    }
+
     private fun requestPhoneStorageAccess() {
         if (Build.VERSION.SDK_INT >= 30) {
             if (Environment.isExternalStorageManager()) return
@@ -5330,10 +5428,7 @@ runOnUiThread {
         if (!hasPhoneStorageAccess()) {
             runOnUiThread {
                 filesBox.removeAllViews()
-                filesBox.addView(text("لعرض واجهة ملفات الهاتف كاملة مباشرةً دون اختيار مجلد، اسمح للتطبيق بإدارة الملفات من إعدادات أندرويد مرة واحدة.", 14f, gray, false).apply { setPadding(6, 16, 6, 16) })
-                val grant = smallBtn("السماح بالوصول إلى ملفات الهاتف") { requestPhoneStorageAccess() }
-                grant.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 54).apply { setMargins(0, 12, 0, 8) }
-                filesBox.addView(grant)
+                filesBox.addView(text("صلاحية ملفات الهاتف غير مفعّلة. يمكنك منحها من قسم الصلاحيات في الإعدادات أعلى التطبيق، ثم العودة إلى هنا.", 14f, gray, false).apply { setPadding(6, 16, 6, 16) })
             }
             setStatus("يلزم تفعيل صلاحية إدارة جميع الملفات لعرض مساحة الهاتف.")
             return
