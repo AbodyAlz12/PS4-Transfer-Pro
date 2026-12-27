@@ -68,6 +68,7 @@ import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
     // PS4_TRANSFER_PRO_UI_FIXES_2026_12_27
+    // Verified layout fix: install action uses a full-height Button; speed ticker uses a real newline.
 
     private var bg = Color.parseColor("#0B1220")
     private var cardColor = Color.parseColor("#16213A")
