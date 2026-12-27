@@ -1648,6 +1648,9 @@ class MainActivity : Activity() {
                         "sleepless" -> "https://store.brewology.com/v2/shots/ps4/7869/icon-349127dac322.png"
                         "orbit" -> "https://store.brewology.com/v2/shots/ps4/7739/icon-5e5bebf7f7f0.png"
                         "tvhp" -> "https://store.brewology.com/v2/shots/ps4/428/icon-b7a409c3575f.png"
+                        "orbisrpc" -> "https://store.brewology.com/v2/shots/ps4/438/icon-9175c8bdf869.png"
+                        "chordwave" -> "https://store.brewology.com/v2/shots/ps4/5130/icon-b394c9011f87.png"
+                        "emusuni" -> "https://store.brewology.com/v2/shots/ps4/375/icon-60b085347b66.png"
                         else -> ""
                     }
                     cover.tag = coverUrl
