@@ -1598,7 +1598,10 @@ class MainActivity : Activity() {
                     orientation = LinearLayout.VERTICAL
                     background = rounded(cardColor, if (ps4AppsGridMode) 13f else 18f)
                     setPadding(if (ps4AppsGridMode) 7 else 14, if (ps4AppsGridMode) 7 else 12, if (ps4AppsGridMode) 7 else 14, if (ps4AppsGridMode) 7 else 12)
-                    val line = row().apply { gravity = Gravity.CENTER_VERTICAL }
+                    val line = row().apply {
+                        gravity = Gravity.CENTER
+                        orientation = if (ps4AppsGridMode) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+                    }
                     val coverColors = when (entry.id) {
                         "apollo" -> intArrayOf(Color.parseColor("#315B91"), Color.parseColor("#14243F"))
                         "sspi" -> intArrayOf(Color.parseColor("#287C79"), Color.parseColor("#15333D"))
@@ -1682,18 +1685,25 @@ class MainActivity : Activity() {
                     loadPs4AppCover(entry.id, cover)
                     val info = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL
-                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                        setPadding(10, 0, 8, 0)
-                        addView(text(entry.name, 14f, Color.WHITE, true))
+                        layoutParams = if (ps4AppsGridMode) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        setPadding(if (ps4AppsGridMode) 0 else 10, if (ps4AppsGridMode) 5 else 0, if (ps4AppsGridMode) 0 else 8, 0)
+                        addView(text(entry.name, if (ps4AppsGridMode) 12f else 14f, Color.WHITE, true).apply {
+                            if (ps4AppsGridMode) { gravity = Gravity.CENTER; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
+                        })
                         addView(text(entry.category + " • " + entry.version + " • " +
-                            (if (entry.size > 0L) fmt(entry.size) else "الحجم غير معروف"), 10f, gray, false))
+                            (if (entry.size > 0L) fmt(entry.size) else "الحجم غير معروف"), if (ps4AppsGridMode) 9f else 10f, gray, false).apply {
+                            if (ps4AppsGridMode) { gravity = Gravity.CENTER; maxLines = 2 }
+                        })
                     }
                     line.addView(info)
                     val sourceOnly = isPs4AppSourceOnly(entry)
                     line.addView(TextView(this@MainActivity).apply {
                         text = if (sourceOnly) "المصدر" else "تثبيت"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
                         setTextColor(Color.WHITE); gravity = Gravity.CENTER
-                        background = rounded(if (sourceOnly) blue else green, 11f); setPadding(15, 10, 15, 10); minWidth = 68; minHeight = 42
+                        background = rounded(if (sourceOnly) blue else green, 11f)
+                        setPadding(if (ps4AppsGridMode) 4 else 15, if (ps4AppsGridMode) 4 else 10, if (ps4AppsGridMode) 4 else 15, if (ps4AppsGridMode) 4 else 10)
+                        minWidth = if (ps4AppsGridMode) 0 else 68; minHeight = if (ps4AppsGridMode) 34 else 42
+                        layoutParams = LinearLayout.LayoutParams(if (ps4AppsGridMode) -1 else -2, if (ps4AppsGridMode) 36 else 42)
                         setOnClickListener {
                             if (sourceOnly) openPs4AppSource(entry) else showPs4AppInstallTarget(entry)
                         }
