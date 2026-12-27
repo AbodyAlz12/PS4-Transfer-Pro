@@ -11,8 +11,8 @@ android {
         applicationId = "com.abody.ps4transfer"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1-BETA"
+        versionCode = 3
+        versionName = "1.2-BETA"
     }
 
     buildTypes {
