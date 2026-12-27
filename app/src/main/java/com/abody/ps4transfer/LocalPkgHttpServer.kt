@@ -142,7 +142,7 @@ class LocalPkgHttpServer(
                 if (method == "HEAD") return
 
                 openFile(start, end).use { input ->
-                    val buffer = ByteArray(4 * 1024 * 1024)
+                    val buffer = ByteArray(512 * 1024)
                     var remaining = length
                     var position = start
                     while (remaining > 0L && running) {
@@ -220,8 +220,8 @@ class LocalPkgHttpServer(
             progressBytes = coverage.entries.sumOf { it.value - it.key + 1L }.coerceAtMost(fileSize)
             val now = System.currentTimeMillis()
             val elapsed = now - lastProgressTime
-            if (elapsed >= 250L || progressBytes >= fileSize) {
-                speed = if (elapsed > 0L) ((progressBytes - lastProgressBytes).coerceAtLeast(0L) / 1_000_000.0) /
+            if (elapsed >= 200L || progressBytes >= fileSize) {
+                speed = if (elapsed > 0L) ((progressBytes - lastProgressBytes).coerceAtLeast(0L) / 1_048_576.0) /
                     (elapsed / 1000.0) else 0.0
                 lastProgressBytes = progressBytes
                 lastProgressTime = now
