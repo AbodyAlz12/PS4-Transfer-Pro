@@ -653,7 +653,7 @@ class MainActivity : Activity() {
         showPage(0)
         renderQueue()
         // Automatic LAN discovery starts on launch; no need to open the connection tab.
-        if (prefs.getBoolean("auto_discover_ps4", true)) {
+        if (prefs.getBoolean("auto_discover_ps4", false)) {
             window.decorView.postDelayed({ if (!isFinishing && !discoveryRunning) discover() }, 900L)
         } else if (prefs.getBoolean("auto_connect", true) && prefs.getString("ip", "").orEmpty().isNotBlank()) {
             window.decorView.postDelayed({ if (!isFinishing) testConnection() }, 450L)
@@ -2054,7 +2054,7 @@ class MainActivity : Activity() {
                     return@Thread
                 }
                 val candidates = hosts.filter { it != savedIp }
-                executor = Executors.newFixedThreadPool(48)
+                executor = Executors.newFixedThreadPool(16)
                 val completion = ExecutorCompletionService<String?>(executor)
                 candidates.forEach { host ->
                     completion.submit(Callable { if (hasFtpService(host, port)) host else null })
@@ -3757,12 +3757,11 @@ runOnUiThread {
             when (choices[which].first) {
                 "المجلد الرئيسي" -> {
                     if (showingPhoneFiles) {
-                        val tree = phoneTreeUri
-                        if (tree != null) {
-                            phoneCurrentDocId = DocumentsContract.getTreeDocumentId(tree)
+                        if (phoneTreeUri != null) {
+                            phoneCurrentDocId = DocumentsContract.getTreeDocumentId(phoneTreeUri!!)
                             phoneFolderStack.clear()
-                            showPhoneFiles()
-                        } else showPhoneFiles()
+                        } else phoneCurrentPath = Environment.getExternalStorageDirectory().absolutePath
+                        showPhoneFiles()
                     } else {
                         currentPath = "/"
                         pathText.text = "📂 " + currentPath
@@ -3938,16 +3937,18 @@ runOnUiThread {
     }
 
     private fun makePhoneFolder(name: String) {
+        val safeName = try { safeRemoteName(name) } catch (e: Exception) { setStatus(e.message ?: "اسم غير صالح"); return }
         Thread {
             try {
-                DocumentsContract.createDocument(
-                    contentResolver, phoneParentUri(), DocumentsContract.Document.MIME_TYPE_DIR, name
-                ) ?: throw Exception("تعذر إنشاء المجلد في موقع التخزين المختار.")
-                setStatus("تم إنشاء المجلد: " + name)
+                if (phoneTreeUri == null) {
+                    if (!File(phoneCurrentPath, safeName).mkdir()) throw Exception("تعذر إنشاء المجلد؛ قد يكون موجوداً بالفعل.")
+                } else {
+                    DocumentsContract.createDocument(contentResolver, phoneParentUri(), DocumentsContract.Document.MIME_TYPE_DIR, safeName)
+                        ?: throw Exception("تعذر إنشاء المجلد في موقع التخزين المختار.")
+                }
+                setStatus("تم إنشاء المجلد: " + safeName)
                 showPhoneFiles()
-            } catch (e: Exception) {
-                setStatus("فشل إنشاء المجلد: " + (e.message ?: "تحقق من صلاحية المجلد."))
-            }
+            } catch (e: Exception) { setStatus("فشل إنشاء المجلد: " + (e.message ?: "تحقق من صلاحية التخزين.")) }
         }.start()
     }
 
@@ -4096,41 +4097,39 @@ runOnUiThread {
     private fun pastePhoneCopy() {
         val source = pendingPhoneCopyUri
         val name = pendingPhoneCopyName
-        if (source == null || name.isNullOrBlank()) {
-            setStatus("لا يوجد ملف منسوخ داخل الهاتف.")
-            return
-        }
+        if (source == null || name.isNullOrBlank()) { setStatus("لا يوجد ملف منسوخ داخل الهاتف."); return }
         Thread {
-            var target: Uri? = null
+            var targetFile: File? = null
+            var targetUri: Uri? = null
             try {
-                val mime = contentResolver.getType(source) ?: "application/octet-stream"
                 val targetName = (if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Copy of " else "نسخة من ") + name
-                val created = DocumentsContract.createDocument(contentResolver, phoneParentUri(), mime, targetName)
-                    ?: throw Exception("تعذر إنشاء النسخة في المجلد الحالي.")
-                target = created
-                val input = contentResolver.openInputStream(source) ?: throw Exception("تعذر قراءة الملف الأصلي.")
-                val output = contentResolver.openOutputStream(created, "wt") ?: throw Exception("تعذر الكتابة إلى النسخة الجديدة.")
-                var copied = 0L
-                input.use { sourceStream ->
-                    output.use { targetStream ->
-                        val buffer = ByteArray(1024 * 1024)
-                        while (true) {
-                            val count = sourceStream.read(buffer)
-                            if (count < 0) break
-                            targetStream.write(buffer, 0, count)
-                            copied += count
-                        }
-                        targetStream.flush()
-                    }
+                val input = if (source.scheme == "file") FileInputStream(File(source.path!!)) else contentResolver.openInputStream(source)
+                    ?: throw Exception("تعذر قراءة الملف الأصلي.")
+                val output: OutputStream
+                if (phoneTreeUri == null) {
+                    targetFile = File(phoneCurrentPath, targetName)
+                    if (targetFile!!.exists()) throw Exception("يوجد ملف بالاسم نفسه في هذا المجلد.")
+                    output = FileOutputStream(targetFile!!)
+                    targetUri = Uri.fromFile(targetFile!!)
+                } else {
+                    val mime = contentResolver.getType(source) ?: "application/octet-stream"
+                    targetUri = DocumentsContract.createDocument(contentResolver, phoneParentUri(), mime, targetName)
+                        ?: throw Exception("تعذر إنشاء النسخة في المجلد الحالي.")
+                    output = contentResolver.openOutputStream(targetUri!!, "wt") ?: throw Exception("تعذر الكتابة إلى النسخة الجديدة.")
                 }
-                pendingPhoneCopyUri = null
-                pendingPhoneCopyName = null
+                var copied = 0L
+                input.use { src -> output.use { dst ->
+                    val buffer = ByteArray(1024 * 1024)
+                    while (true) { val count = src.read(buffer); if (count < 0) break; dst.write(buffer, 0, count); copied += count }
+                    dst.flush()
+                } }
+                pendingPhoneCopyUri = null; pendingPhoneCopyName = null
                 runOnUiThread { pasteButton?.visibility = View.GONE }
                 recordTransfer("نسخ داخل الهاتف", name)
                 setStatus("تم نسخ الملف داخل الهاتف • " + fmt(copied))
                 showPhoneFiles()
             } catch (e: Exception) {
-                if (target != null) try { DocumentsContract.deleteDocument(contentResolver, target!!) } catch (_: Exception) {}
+                try { if (targetFile != null) targetFile!!.delete() else if (targetUri != null) DocumentsContract.deleteDocument(contentResolver, targetUri!!) } catch (_: Exception) {}
                 setStatus("فشل نسخ الملف داخل الهاتف: " + (e.message ?: "خطأ غير معروف"))
             }
         }.start()
