@@ -92,7 +92,7 @@ class MainActivity : Activity() {
     private val phoneFolderStack = mutableListOf<Pair<String, String>>()
     @Volatile private var pendingPhoneCopyUri: Uri? = null
     @Volatile private var pendingPhoneCopyName: String? = null
-    @Volatile private var showingPhoneFiles = false
+    @Volatile private var showingPhoneFiles = true
     private var urlDownloadControls: LinearLayout? = null
     private var urlPauseButton: Button? = null
     @Volatile private var urlDownloadConnection: HttpURLConnection? = null
