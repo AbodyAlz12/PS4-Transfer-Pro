@@ -704,7 +704,7 @@ class MainActivity : Activity() {
         val appsSearchRow = FrameLayout(this).apply { setPadding(8, 0, 8, 0); layoutParams = LinearLayout.LayoutParams(-1, 58) }
         appsSearch.layoutParams = FrameLayout.LayoutParams(-1, 54, Gravity.CENTER)
         appsSearch.setPadding(56, 8, 16, 8)
-        appsSearch.textSize = 13f
+        appsSearch.textSize = 16f
         appsSearchRow.addView(appsSearch)
         appsSearchRow.addView(text("⋮", 23f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
