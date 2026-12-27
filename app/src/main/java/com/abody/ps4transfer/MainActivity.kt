@@ -4175,6 +4175,8 @@ runOnUiThread {
                             val reply = f.send("RETR " + remotePath)
                             if (reply.startsWith("1")) {
                                 val prefix = data.getInputStream().use { readPkgPrefix(it) }
+                                try { data.close() } catch (_: Exception) {}
+                                try { f.readReply() } catch (_: Exception) {}
                                 if (titleId == null) titleId = titleIdFromPkgHeader(prefix)
                                 pkgIcon = extractPkgIconFromPrefix(prefix)
                                 val iconLocation = pkgIconLocationFromPrefix(prefix)
