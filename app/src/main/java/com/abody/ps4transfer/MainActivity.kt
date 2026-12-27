@@ -2388,7 +2388,7 @@ class MainActivity : Activity() {
                     synchronized(urlDownloadLock) {
                         while ((urlDownloadPaused || TransferRuntime.paused) && !urlDownloadCancelled && !TransferRuntime.cancelRequested) {
                             resumedAfterPause = true
-                            urlDownloadLock.wait()
+                            urlDownloadLock.wait(500L)
                         }
                     }
                     if (resumedAfterPause) {
@@ -2651,7 +2651,7 @@ runOnUiThread {
                 if (code !in 200..299 || explicitReject) {
                     throw Exception("رفض خادم التثبيت الطلب (HTTP " + code + "): " + response.take(240))
                 }
-                setStatus("قبل PS4 طلب التثبيت. جارٍ إرسال " + name + " من الهاتف؛ اترك التطبيق مفتوحاً حتى يكتمل الإرسال.")
+                setStatus("قبل PS4 طلب التثبيت. جارٍ إرسال " + name + " من الهاتف؛ يمكنك مغادرة واجهة التطبيق وسيستمر الإرسال بالخلفية ما دامت خدمة النقل تعمل.")
                 runOnUiThread { progress.progress = 0; speedText.text = name + "\n" + fmt(0L) + " / " + fmt(size) }
                 updateTransferNotification(name, 0, fmt(0L) + " / " + fmt(size) + " • Starting")
                 updateTransferNotification(name, 0, "Starting direct install")
