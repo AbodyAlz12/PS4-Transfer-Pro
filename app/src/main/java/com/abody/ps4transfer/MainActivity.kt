@@ -86,7 +86,7 @@ class MainActivity : Activity() {
     private var fileViewModeButton: Button? = null
     private var urlDownloadControls: LinearLayout? = null
     private var urlPauseButton: Button? = null
-    private var urlDownloadConnection: HttpURLConnection? = null
+    @Volatile private var urlDownloadConnection: HttpURLConnection? = null
     @Volatile private var urlDownloadPaused = false
     @Volatile private var urlDownloadCancelled = false
     @Volatile private var urlDownloadRunning = false
@@ -338,7 +338,7 @@ class MainActivity : Activity() {
         val pathCard = card()
         pathText = text("📂 " + currentPath, 15f, Color.WHITE, true)
         pathCard.addView(pathText)
-        pathCard.addView(text("اضغط على المجلد لفتحه، أو اضغط مطولاً على الملف لحذفه.", 12f, gray, false))
+        pathCard.addView(text("اضغط على المجلد لفتحه، أو اضغط مطولاً على الملف لعرض خياراته.", 12f, gray, false))
         files.addView(pathCard)
         val r4 = row()
         r4.addView(smallBtn("🔄 تحديث") { showFiles() })
@@ -371,7 +371,7 @@ class MainActivity : Activity() {
         files.addView(pasteRow)
         filesBox = LinearLayout(this)
         filesBox.orientation = LinearLayout.VERTICAL
-        filesBox.addView(text("اضغط «عرض الملفات» لعرض محتويات المجلد هنا.", 13f, gray, false))
+        filesBox.addView(text("اضغط «تحديث» لعرض محتويات المجلد هنا.", 13f, gray, false))
         files.addView(filesBox)
         files.setPadding(20, 14, 20, 88)
         filesBackButton = smallBtn("↑ الرجوع إلى المجلد السابق") { goUp() }
@@ -708,7 +708,9 @@ class MainActivity : Activity() {
             "فتح المجلد" to "Open folder",
             "حذف المجلد" to "Delete folder",
             "البحث في المجلد الحالي" to "Search this folder",
-            "مسح البحث" to "Clear search"
+            "مسح البحث" to "Clear search",
+            "اضغط على المجلد لفتحه، أو اضغط مطولاً على الملف لعرض خياراته." to "Tap a folder to open it, or long-press a file for its actions.",
+            "اضغط «تحديث» لعرض محتويات المجلد هنا." to "Tap Refresh to view this folder."
             "تم إيقاف قائمة النقل مؤقتاً." to "Transfer queue paused.",
             "تم إيقاف التثبيت المباشر مؤقتاً." to "Direct installation paused.",
             "تم استئناف التثبيت المباشر." to "Direct installation resumed.",
@@ -1320,6 +1322,10 @@ class MainActivity : Activity() {
                         while (urlDownloadPaused && !urlDownloadCancelled) urlDownloadLock.wait()
                     }
                     if (urlDownloadCancelled) break
+                    if (total > 0L && offset >= total) {
+                        completed = true
+                        break
+                    }
                     val connection = (URL(url).openConnection() as HttpURLConnection).apply {
                         requestMethod = "GET"
                         connectTimeout = 15000
@@ -1738,6 +1744,7 @@ class MainActivity : Activity() {
         private val socket = Socket()
         private lateinit var reader: BufferedReader
         private lateinit var writer: OutputStream
+        private val dataSockets = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
 
         fun connect() {
             socket.connect(InetSocketAddress(host, port), 10000)
@@ -1790,17 +1797,27 @@ class MainActivity : Activity() {
             if (p !in 1..65535) throw Exception("منفذ PASV خارج النطاق.")
             // Use the configured PS4 host, not an arbitrary address advertised by the FTP server.
             val ds = Socket()
-            ds.connect(InetSocketAddress(host, p), 10000)
-            ds.soTimeout = 30000
-            ds.tcpNoDelay = true
-            try { ds.sendBufferSize = 1024 * 1024 } catch (_: Exception) {}
-            try { ds.receiveBufferSize = 1024 * 1024 } catch (_: Exception) {}
-            return ds
+            try {
+                ds.connect(InetSocketAddress(host, p), 10000)
+                ds.soTimeout = 30000
+                ds.tcpNoDelay = true
+                try { ds.sendBufferSize = 1024 * 1024 } catch (_: Exception) {}
+                try { ds.receiveBufferSize = 1024 * 1024 } catch (_: Exception) {}
+                dataSockets.add(ds)
+                return ds
+            } catch (e: Exception) {
+                try { ds.close() } catch (_: Exception) {}
+                throw e
+            }
         }
 
         fun close() {
-            // Send QUIT without waiting for a reply: some PS4 FTP daemons leave
-            // the control read pending even though the command was accepted.
+            // Close every passive data socket first so no stale transfer channel
+            // is left open if an operation exits through an exception.
+            dataSockets.forEach { try { it.close() } catch (_: Exception) {} }
+            dataSockets.clear()
+            // Send QUIT without waiting for a reply; the control socket is then
+            // closed while the Wi-Fi/IP connection itself remains untouched.
             try {
                 if (socket.isConnected && !socket.isClosed) {
                     writer.write("QUIT\r\n".toByteArray(Charsets.ISO_8859_1))
