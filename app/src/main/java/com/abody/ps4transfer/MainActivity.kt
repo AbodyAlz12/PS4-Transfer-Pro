@@ -1388,6 +1388,19 @@ class MainActivity : Activity() {
             catalogPrefs.edit().putBoolean("ps4_catalog_wave13_20261227", true).apply()
             if (changed) savePs4Apps(result)
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave14_20261227", false)) {
+            val newApps = listOf(
+                Ps4AppEntry("scratcheverywhere", "Scratch Everywhere", "يشغّل مشاريع Scratch 3 وملفات Scratch القديمة على PS4. لا يتضمن مشاريع؛ نزّل مشاريعك وضعها على الجهاز. المشروع قيد التطوير وبعض المشاريع والميزات قد لا تعمل كما ينبغي.", "أخرى", "v1.3", 0L, "", "https://store.brewology.com/dl/11494/scratch-ps4.pkg"),
+                Ps4AppEntry("sysdvr", "SysDVR Client", "يعرض صورة وصوت Nintendo Switch على التلفاز عبر PS4 من خلال الشبكة أو كابل USB. يحتاج Nintendo Switch معدل بنظام Atmosphere وSysDVR sysmodule؛ وضع USB تجريبي، والفيديو 720p تقريباً و30fps.", "مشغلات", "v1.2.0", 0L, "", "https://store.brewology.com/dl/5901/IV0000-SDVR00001_00-SYSDVRPS4CLIENT0.pkg"),
+                Ps4AppEntry("stremiops4", "Stremio PS4", "عميل Stremio غير رسمي للتلفاز ويدعم الحساب والمكتبة والإضافات والترجمة. يحتاج حساب Stremio وإضافات توفر مصادر بث تملك حق استخدامها؛ المطور اختبره على PS4 Slim Firmware 11.02، وتوافق 13.52 غير مؤكد.", "مشغلات", "v1.1.0", 0L, "", "https://store.brewology.com/dl/16573/stremio-ps4-1.1.0.pkg"),
+                Ps4AppEntry("screenmirror", "The Screen Mirroring", "يستقبل شاشة Windows 10/11 أو Android على PS4 عبر الشبكة المحلية. تحتاج تثبيت تطبيق الإرسال على الهاتف أو الكمبيوتر أيضاً. الاتصال بلا تشفير أو تسجيل دخول، لذلك استخدمه على شبكة منزلية موثوقة فقط.", "مشغلات", "v1.2", 0L, "", "https://store.brewology.com/dl/6596/TheScreenMirroring.pkg"),
+                Ps4AppEntry("steamlinkps4", "SteamLink PS4", "يبث ألعاب Steam من الكمبيوتر الشخصي إلى PS4 حتى 1080p/60fps، مع إقران PIN وإرسال تحكم DualShock 4. يحتاج Steam وRemote Play مفعّلين على PC في نفس الشبكة وGoldHEN على PS4.", "مشغلات", "v1.0.36", 0L, "", "https://store.brewology.com/dl/16560/SteamLinkPs4_1.0.36.pkg")
+            )
+            var changed = false
+            newApps.forEach { app -> if (result.none { it.id == app.id }) { result.add(app); changed = true } }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave14_20261227", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         if (!catalogPrefs.getBoolean("ps4_catalog_wave12_20261227", false)) {
             val newApps = listOf(
                 Ps4AppEntry("harissa64", "Harissa64 — محاكي Nintendo 64", "محاكي N64 يدعم دقة حتى 4x والعرض العريض وحالات الحفظ وأربعة لاعبين وRetroAchievements. لا يتضمن ألعاباً؛ استخدم ملفات ROM التي تملكها. المطور اختبر هذا الإصدار على PS4 أساسي بنظام 5.05 فقط، لذلك توافق 13.52 وPS4 Pro غير مؤكد.", "مشغلات", "v0.3.2", 0L, "", "https://store.brewology.com/dl/30233/Harissa64-PS4-0.3.2.pkg"),
