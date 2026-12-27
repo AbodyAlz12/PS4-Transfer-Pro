@@ -1916,8 +1916,13 @@ class MainActivity : Activity() {
                     urlDownloadControls?.visibility = View.GONE
                     urlPauseButton?.text = tr("إيقاف مؤقت")
                     if (completed) {
+                        progress.max = 1000
                         progress.progress = 1000
                         speedText.text = name + " • اكتمل التنزيل"
+                    } else if (urlDownloadCancelled) {
+                        progress.max = 1000
+                        progress.progress = 0
+                        speedText.text = ""
                     }
                 }
                 synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
