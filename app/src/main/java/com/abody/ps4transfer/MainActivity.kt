@@ -639,8 +639,7 @@ class MainActivity : Activity() {
         apps.addView(ps4AppsCategoryBar)
         ps4AppsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         apps.addView(ps4AppsBox)
-        renderPs4Apps()
-        refreshPs4AppCatalog()
+        // PS4 app catalogue is loaded lazily when its tab is opened.
 
         // ===== شريط القوائم تحت =====
         navContainer = FrameLayout(this).apply {
@@ -1418,7 +1417,9 @@ class MainActivity : Activity() {
                 savePs4Apps(current)
                 lastCatalogRefreshAt = System.currentTimeMillis()
                 catalogPrefs.edit().putLong("ps4_catalog_last_refresh", lastCatalogRefreshAt).apply()
-                runOnUiThread { if (::ps4AppsBox.isInitialized) renderPs4Apps() }
+                runOnUiThread {
+                    if (::ps4AppsBox.isInitialized && pages.getOrNull(4)?.parent?.let { (it as View).visibility == View.VISIBLE } == true) renderPs4Apps()
+                }
             } finally {
                 catalogRefreshRunning = false
             }
