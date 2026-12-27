@@ -462,8 +462,11 @@ class MainActivity : Activity() {
         sourceTabs.setPadding(5, 3, 5, 3)
         files.addView(sourceTabs)
         // PS4_TRANSFER_PRO_FILE_TOOLBAR: file-specific actions are available by long-press.
-        val pathCard = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8, 3, 8, 3) }
-        pathText = text("📂 " + currentPath, 12f, Color.WHITE, true).apply { maxLines = 1; includeFontPadding = true }
+        val pathCard = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(6, 2, 6, 2) }
+        pathText = text("📂 " + currentPath, 12f, Color.WHITE, true).apply {
+            maxLines = 1; includeFontPadding = true; gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, 50, 1f)
+        }
         pathCard.addView(pathText)
         files.addView(pathCard)
         val fileToolbar = row().apply { gravity = Gravity.CENTER; setPadding(0, 2, 0, 4) }
@@ -485,7 +488,7 @@ class MainActivity : Activity() {
         }
         fileToolbar.setPadding(0, 5, 0, 7)
         fileToolbar.minimumHeight = 64
-        fileToolbar.addView(filesBackButton)
+        filesBackButton.visibility = View.GONE
         fileToolbar.addView(fileIcon("+", "مجلد جديد") {
             askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) }
         })
@@ -519,7 +522,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        fileToolbar.addView(pasteButton)
+        // Clipboard action is shown in the path bar only when a copied file is ready.
         files.addView(fileToolbar)
 
         filesFloatingBackButton = Button(this).apply {
@@ -529,7 +532,11 @@ class MainActivity : Activity() {
             contentDescription = tr("الرجوع للمجلد السابق"); visibility = View.GONE
             setOnClickListener { goUp() }
         }
-        frame.addView(filesFloatingBackButton, FrameLayout.LayoutParams(44, 44, Gravity.BOTTOM or Gravity.START).apply { leftMargin = 14; bottomMargin = 12 })
+        filesFloatingBackButton.apply {
+            text = "←"; textSize = 25f; background = rounded(Color.TRANSPARENT, 0f); elevation = 0f
+            layoutParams = LinearLayout.LayoutParams(48, 48)
+        }
+        pathCard.addView(filesFloatingBackButton)
         filesFloatingPasteButton = Button(this).apply {
             text = "📋"; textSize = 19f; isAllCaps = false; setTextColor(Color.WHITE)
             background = rounded(Color.parseColor("#252A32"), 24f); elevation = 9f
@@ -537,7 +544,11 @@ class MainActivity : Activity() {
             contentDescription = tr("لصق الملف المنسوخ في PS4"); visibility = View.GONE
             setOnClickListener { if (!showingPhoneFiles && pendingPhoneCopyUri != null) transferPhoneCopyToPs4() else if (!showingPhoneFiles && pendingRemoteCopyPath != null) pasteRemoteCopy() }
         }
-        frame.addView(filesFloatingPasteButton, FrameLayout.LayoutParams(44, 44, Gravity.BOTTOM or Gravity.END).apply { rightMargin = 14; bottomMargin = 12 })
+        filesFloatingPasteButton.apply {
+            text = "📋"; textSize = 24f; background = rounded(Color.parseColor("#252A32"), 28f)
+            elevation = 4f; layoutParams = LinearLayout.LayoutParams(52, 52)
+        }
+        pathCard.addView(filesFloatingPasteButton)
 
         filesBox = LinearLayout(this)
         filesBox.orientation = LinearLayout.VERTICAL
@@ -2768,7 +2779,7 @@ class MainActivity : Activity() {
                         var lastUi = 0L
                         BufferedInputStream(ds.getInputStream(), 1024 * 1024).use { input ->
                             BufferedOutputStream(output, 1024 * 1024).use { out ->
-                                val buffer = ByteArray(1024 * 1024)
+                                val buffer = ByteArray(256 * 1024)
                                 while (true) {
                                     val count = input.read(buffer)
                                     if (count < 0) break
@@ -2777,7 +2788,7 @@ class MainActivity : Activity() {
                                     val now = System.currentTimeMillis()
                                     if (now - lastSampleTime >= 300L) {
                                         val measured = (received - lastSampleBytes) / ((now - lastSampleTime) / 1000.0)
-                                        speedBytes = if (speedBytes == 0.0) measured else speedBytes * 0.65 + measured * 0.35
+                                        speedBytes = if (speedBytes == 0.0) measured else speedBytes * 0.45 + measured * 0.55
                                         lastSampleTime = now
                                         lastSampleBytes = received
                                     }
@@ -2955,6 +2966,11 @@ class MainActivity : Activity() {
                         }
                         val contentLength = connection.getHeaderFieldLong("Content-Length", -1L)
                         val rangeHeader = connection.getHeaderField("Content-Range")
+                        if (offset > 0L && response == HttpURLConnection.HTTP_PARTIAL) {
+                            val returnedStart = Regex("bytes\\s+(\\d+)-", RegexOption.IGNORE_CASE).find(rangeHeader.orEmpty())
+                                ?.groupValues?.getOrNull(1)?.toLongOrNull()
+                            if (returnedStart != offset) throw Exception("الخادم أعاد جزءاً غير مطابق لموضع الاستئناف؛ أوقفنا الإضافة لحماية الملف من التلف.")
+                        }
                         val rangeTotal = rangeHeader?.substringAfterLast('/')?.toLongOrNull() ?: -1L
                         total = when {
                             rangeTotal > 0L -> rangeTotal
@@ -3854,7 +3870,7 @@ runOnUiThread {
                 } catch (_: Exception) {}
             }
             remoteCoverLoading.remove(remotePath)
-            if (titleId != null) loadGameCover(titleId!!, target, false)
+            if (titleId != null) loadGameCover(titleId!!, target, true)
         }.start()
     }
 
