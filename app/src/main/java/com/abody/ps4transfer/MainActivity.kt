@@ -410,71 +410,36 @@ class MainActivity : Activity() {
         sourceTabs.addView(phoneSourceTab)
         sourceTabs.addView(ps4SourceTab)
         files.addView(sourceTabs)
-        // PS4_TRANSFER_PRO_FILE_TOOLBAR: compact icon-only controls.
-        val pathCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(8, 3, 8, 3)
-        }
-        pathText = text("📂 " + currentPath, 12f, Color.WHITE, true).apply {
-            maxLines = 1
-            includeFontPadding = true
-        }
+        // PS4_TRANSFER_PRO_FILE_TOOLBAR: file-specific actions are available by long-press.
+        val pathCard = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8, 3, 8, 3) }
+        pathText = text("📂 " + currentPath, 12f, Color.WHITE, true).apply { maxLines = 1; includeFontPadding = true }
         pathCard.addView(pathText)
         files.addView(pathCard)
-
-        val fileToolbar = row().apply {
-            gravity = Gravity.CENTER
-            setPadding(0, 2, 0, 4)
-        }
-        fun fileIcon(symbol: String, description: String, action: () -> Unit): TextView {
-            return text(symbol, 22f, Color.WHITE, true).apply {
+        val fileToolbar = row().apply { gravity = Gravity.CENTER; setPadding(0, 2, 0, 4) }
+        fun fileIcon(symbol: String, description: String, action: () -> Unit): TextView =
+            text(symbol, 22f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
                 contentDescription = tr(description)
-                layoutParams = LinearLayout.LayoutParams(0, 42, 1f)
-                setPadding(1, 0, 1, 0)
+                layoutParams = LinearLayout.LayoutParams(0, 46, 1f)
+                background = rounded(surfaceAlt, 12f)
                 setOnClickListener { action() }
             }
-        }
         filesBackButton = Button(this).apply {
-            text = "↑"
-            textSize = 18f
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            background = rounded(Color.TRANSPARENT, 0f)
-            minimumWidth = 0
-            minimumHeight = 0
-            setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, 42, 1f)
-            visibility = View.GONE
-            contentDescription = tr("الرجوع للمجلد السابق")
+            text = "↑"; textSize = 19f; isAllCaps = false; setTextColor(Color.WHITE)
+            background = rounded(surfaceAlt, 12f); minimumWidth = 0; minimumHeight = 0
+            setPadding(0, 0, 0, 0); layoutParams = LinearLayout.LayoutParams(0, 46, 1f)
+            visibility = View.GONE; contentDescription = tr("الرجوع للمجلد السابق")
             setOnClickListener { goUp() }
         }
         fileToolbar.addView(filesBackButton)
-        fileToolbar.addView(fileIcon("⌂", "المجلد الرئيسي") {
-            if (showingPhoneFiles) {
-                val tree = phoneTreeUri
-                if (tree != null) {
-                    phoneCurrentDocId = DocumentsContract.getTreeDocumentId(tree)
-                    phoneFolderStack.clear()
-                    showPhoneFiles()
-                } else pickPhoneFolder()
-            } else {
-                currentPath = "/"
-                pathText.text = "📂 " + currentPath
-                showFiles()
-            }
+        fileToolbar.addView(fileIcon("+", "مجلد جديد") {
+            askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) }
         })
-        fileToolbar.addView(fileIcon("↻", "تحديث") { if (showingPhoneFiles) showPhoneFiles() else showFiles() })
         fileViewModeButton = Button(this).apply {
-            text = if (fileGridMode) "▦" else "☰"
-            textSize = 19f
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            background = rounded(Color.TRANSPARENT, 0f)
-            minimumWidth = 0
-            minimumHeight = 0
-            setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, 42, 1f)
+            text = if (fileGridMode) "▦" else "☰"; textSize = 21f; isAllCaps = false
+            setTextColor(Color.WHITE); background = rounded(surfaceAlt, 12f)
+            minimumWidth = 0; minimumHeight = 0; setPadding(0, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, 46, 1f)
             contentDescription = tr("تغيير طريقة عرض الملفات")
             setOnClickListener {
                 fileGridMode = !fileGridMode
@@ -484,41 +449,7 @@ class MainActivity : Activity() {
             }
         }
         fileToolbar.addView(fileViewModeButton)
-        fileToolbar.addView(fileIcon("🔍", "بحث") { showFileSearchDialog() })
-        fileToolbar.addView(fileIcon("↕", "ترتيب") { chooseFileSort() })
-        fileToolbar.addView(fileIcon("+", "مجلد جديد") {
-            askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) }
-        })
-        phoneFolderSelectButton = Button(this).apply {
-            text = "📂"
-            textSize = 16f
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            background = rounded(Color.TRANSPARENT, 0f)
-            minimumWidth = 0
-            minimumHeight = 0
-            setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, 42, 1f)
-            contentDescription = tr("اختيار مجلد الهاتف")
-            visibility = View.GONE
-            setOnClickListener { pickPhoneFolder() }
-        }
-        fileToolbar.addView(phoneFolderSelectButton)
-        pasteButton = Button(this).apply {
-            text = "📋"
-            textSize = 16f
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            background = rounded(Color.TRANSPARENT, 0f)
-            minimumWidth = 0
-            minimumHeight = 0
-            setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, 42, 1f)
-            contentDescription = tr("لصق الملف المنسوخ")
-            visibility = View.GONE
-            setOnClickListener { if (showingPhoneFiles) pastePhoneCopy() else pasteRemoteCopy() }
-        }
-        fileToolbar.addView(pasteButton)
+        fileToolbar.addView(fileIcon("⋮", "أدوات مدير الملفات") { showFileManagerTools() })
         files.addView(fileToolbar)
 
         filesBox = LinearLayout(this)
