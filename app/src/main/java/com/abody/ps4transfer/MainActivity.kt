@@ -2636,8 +2636,8 @@ runOnUiThread {
         val host = try { ps4Ip() } catch (e: Exception) { setStatus(e.message ?: "عنوان PS4 غير صالح"); stopTransferKeepAlive(); return }
         val localHost = try { localIpv4() } catch (e: Exception) { setStatus(e.message ?: "تعذر تحديد عنوان الهاتف على الشبكة"); stopTransferKeepAlive(); return }
         try {
-            openPkgInputStream(uri).use { if (it.read() < 0) throw Exception("الملف فارغ أو غير قابل للقراءة") }
-        } catch (e: Exception) { setStatus("تعذر قراءة ملف PKG: " + (e.message ?: "خطأ غير معروف")); stopTransferKeepAlive(); return }
+            openRange(0L, 0L).use { if (it.read() < 0) throw Exception("الملف فارغ أو غير قابل للقراءة") }
+        } catch (e: Exception) { setStatus("تعذر قراءة مصدر PKG: " + (e.message ?: "خطأ غير معروف")); stopTransferKeepAlive(); return }
 
         Thread {
             var server: LocalPkgHttpServer? = null
