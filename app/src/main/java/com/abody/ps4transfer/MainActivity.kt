@@ -1339,18 +1339,10 @@ class MainActivity : Activity() {
 
     private fun showPs4AppActions(entry: Ps4AppEntry) {
         showDarkDialog(AlertDialog.Builder(this).setTitle(entry.name)
-            .setItems(arrayOf("تثبيت على PS4", "تنزيل PKG على الهاتف", "حذف من المكتبة", "معلومات التطبيق")) { _, which ->
+            .setItems(arrayOf("تثبيت على PS4", "تنزيل PKG إلى Download في الهاتف", "حذف من المكتبة", "معلومات التطبيق")) { _, which ->
                 when (which) {
                     0 -> installPs4App(entry)
-                    1 -> {
-                        pendingLibraryDownloadId = entry.id
-                        val title = if (entry.name.endsWith(".pkg", true)) entry.name else entry.name + ".pkg"
-                        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                            addCategory(Intent.CATEGORY_OPENABLE); type = "application/octet-stream"
-                            putExtra(Intent.EXTRA_TITLE, title)
-                        }
-                        startActivityForResult(intent, 107)
-                    }
+                    1 -> downloadPs4AppToDownloads(entry)
                     2 -> showDarkDialog(AlertDialog.Builder(this).setTitle("حذف من المكتبة")
                         .setMessage("سيُحذف العنصر من المكتبة فقط، ولن يُحذف ملف PKG الأصلي.")
                         .setPositiveButton("حذف") { _, _ ->
@@ -1419,6 +1411,95 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 val reason = e.message ?: "تعذر الاتصال"
                 setStatus("اتصل بـ PS4 أولاً أو تحقق من الاتصال. " + reason)
+            }
+        }.start()
+    }
+
+    private fun downloadPs4AppToDownloads(entry: Ps4AppEntry) {
+        if (Build.VERSION.SDK_INT < 29) {
+            pendingLibraryDownloadId = entry.id
+            val title = if (entry.name.endsWith(".pkg", true)) entry.name else entry.name + ".pkg"
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/octet-stream"
+                putExtra(Intent.EXTRA_TITLE, title)
+            }
+            startActivityForResult(intent, 107)
+            return
+        }
+        setStatus("جارٍ تنزيل " + entry.name + " إلى مجلد Download...")
+        Thread {
+            var connection: HttpURLConnection? = null
+            var target: Uri? = null
+            var serviceStarted = false
+            try {
+                val safeName = (if (entry.name.endsWith(".pkg", true)) entry.name else entry.name + ".pkg")
+                    .map { if (it in "/\\\\:*?\"<>|") '_' else it }.joinToString("")
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/vnd.playstation.package")
+                    put(MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/PS4 Transfer Pro")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                target = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw Exception("تعذر إنشاء الملف داخل مجلد Download.")
+                val source: InputStream = if (entry.uri.isNotBlank()) {
+                    openPkgInputStream(Uri.parse(entry.uri))
+                } else {
+                    connection = (URL(entry.url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15000
+                        readTimeout = 30000
+                        setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
+                    }
+                    connection!!.connect()
+                    if (connection!!.responseCode !in 200..299) throw Exception("HTTP " + connection!!.responseCode)
+                    connection!!.inputStream
+                }
+                val total = connection?.getHeaderFieldLong("Content-Length", entry.size) ?: entry.size
+                if (!startTransferKeepAlive()) throw Exception("تعذر تشغيل خدمة التنزيل في الخلفية.")
+                serviceStarted = true
+                updateTransferNotification(safeName, 0, "Starting download")
+                var copied = 0L
+                source.use { input ->
+                    val output = contentResolver.openOutputStream(target!!, "w")
+                        ?: throw Exception("تعذر فتح ملف Download للكتابة.")
+                    output.use { out ->
+                        val buffer = ByteArray(128 * 1024)
+                        var lastUi = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            out.write(buffer, 0, count)
+                            copied += count
+                            val now = System.currentTimeMillis()
+                            if (now - lastUi >= 500L) {
+                                lastUi = now
+                                val percent = if (total > 0L) (copied * 100L / total).toInt().coerceIn(0, 99) else 0
+                                updateTransferNotification(safeName, percent, fmt(copied) + (if (total > 0L) " / " + fmt(total) else ""))
+                                runOnUiThread {
+                                    progress.max = 1000
+                                    progress.progress = if (total > 0L) (copied * 1000L / total).toInt().coerceIn(0, 1000) else 0
+                                    speedText.text = "تنزيل " + entry.name + " • " + fmt(copied)
+                                }
+                            }
+                        }
+                        out.flush()
+                    }
+                }
+                if (copied <= 0L) throw Exception("تم استلام ملف فارغ.")
+                contentResolver.update(target!!, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                updateTransferNotification(safeName, 100, "Download complete")
+                setStatus("اكتمل تنزيل " + entry.name + " داخل Download/PS4 Transfer Pro.")
+            } catch (e: Exception) {
+                target?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) {} }
+                setStatus("فشل تنزيل " + entry.name + ": " + (e.message ?: "خطأ غير معروف"))
+            } finally {
+                connection?.disconnect()
+                if (serviceStarted) stopTransferKeepAlive()
+                runOnUiThread {
+                    if (::speedText.isInitialized) speedText.text = ""
+                    if (::progress.isInitialized) progress.progress = 0
+                }
             }
         }.start()
     }
