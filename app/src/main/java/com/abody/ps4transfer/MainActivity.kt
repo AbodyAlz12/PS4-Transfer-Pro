@@ -572,10 +572,14 @@ class MainActivity : Activity() {
             setOnClickListener { goUp() }
         }
         filesFloatingBackButton.apply {
-            text = "↩ رجوع"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
+            text = "↩ رجوع"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            includeFontPadding = true
+            isAllCaps = false
             background = rounded(blue, 14f); elevation = 3f
-            setPadding(10, 0, 10, 0)
-            layoutParams = LinearLayout.LayoutParams(84, 48).apply { setMargins(4, 0, 4, 0) }
+            setPadding(8, 6, 8, 6)
+            minHeight = 50
+            layoutParams = LinearLayout.LayoutParams(96, 50).apply { setMargins(4, 0, 4, 0) }
         }
         pathCard.addView(filesFloatingBackButton, 0)
         filesFloatingPasteButton = Button(this).apply {
