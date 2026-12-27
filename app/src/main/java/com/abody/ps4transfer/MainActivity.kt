@@ -103,6 +103,16 @@ class MainActivity : Activity() {
     @Volatile private var pendingUrlDownloadName = "download.bin"
     private val urlDownloadLock = java.lang.Object()
     private var lastCancelledSummary: String? = null
+    private lateinit var phoneSourceTab: TextView
+    private lateinit var ps4SourceTab: TextView
+    private lateinit var ps4AppsBox: LinearLayout
+    private lateinit var ps4AppsCategoryBar: LinearLayout
+    private var ps4AppsSearchTerm = ""
+    private var ps4AppsCategory = "الكل"
+    private var pendingLibraryUri: Uri? = null
+    private var pendingLibraryUrl: String? = null
+    private var pendingLibraryDownloadId: String? = null
+    private data class Ps4AppEntry(val id: String, val name: String, val description: String, val category: String, val version: String, val size: Long, val uri: String, val url: String)
     private val remoteCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private data class TransferTask(
         val id: String, val uri: Uri, val name: String, val size: Long,
