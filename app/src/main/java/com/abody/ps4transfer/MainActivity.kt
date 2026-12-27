@@ -290,7 +290,7 @@ class MainActivity : Activity() {
         header.orientation = LinearLayout.HORIZONTAL
         header.setPadding(24, 20, 24, 12)
         header.addView(text("⚙", 22f, Color.WHITE, false).apply { contentDescription = "الإعدادات"; setPadding(10, 4, 10, 4); setOnClickListener { showPage(3) } })
-        val title = text("PS4 Transfer Pro", 21f, Color.WHITE, true)
+        val title = text("PS4 Transfer Pro BETA", 21f, Color.WHITE, true)
         title.gravity = Gravity.CENTER
         title.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         header.addView(title)
@@ -317,22 +317,6 @@ class MainActivity : Activity() {
 
         // ===== الرئيسية =====
         val home = page()
-        val brandPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            background = rounded(Color.parseColor("#12345A"), 20f)
-            elevation = 3f
-            setPadding(16, 10, 16, 10)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 66).apply { setMargins(0, 0, 0, 14) }
-            addView(text("🎮", 30f, Color.WHITE, false).apply { setPadding(0, 0, 12, 0) })
-            addView(LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(text("PS4 TRANSFER PRO", 15f, Color.WHITE, true))
-                addView(text("نقل وإدارة ملفات جهازك بسهولة", 11f, Color.parseColor("#C5D9F0"), false))
-            })
-        }
-        home.addView(brandPanel)
         home.addView(text("مركز النقل", 19f, Color.WHITE, true))
         val transferCard = card()
         statusText = text("الحالة: جاهز", 15f, Color.WHITE, false)
@@ -414,7 +398,8 @@ class MainActivity : Activity() {
         val sourceTabs = row().apply { gravity = Gravity.CENTER }
         phoneSourceTab = text("الهاتف", 15f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, 44, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, 50, 1f)
+            includeFontPadding = true
             setOnClickListener {
                 showingPhoneFiles = true
                 updateFileSourceTabs()
@@ -423,7 +408,8 @@ class MainActivity : Activity() {
         }
         ps4SourceTab = text("PS4", 15f, gray, false).apply {
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, 44, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, 50, 1f)
+            includeFontPadding = true
             setOnClickListener {
                 showingPhoneFiles = false
                 updateFileSourceTabs()
@@ -432,6 +418,8 @@ class MainActivity : Activity() {
         }
         sourceTabs.addView(phoneSourceTab)
         sourceTabs.addView(ps4SourceTab)
+        sourceTabs.background = rounded(surfaceAlt, 14f)
+        sourceTabs.setPadding(5, 3, 5, 3)
         files.addView(sourceTabs)
         // PS4_TRANSFER_PRO_FILE_TOOLBAR: file-specific actions are available by long-press.
         val pathCard = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8, 3, 8, 3) }
@@ -440,29 +428,32 @@ class MainActivity : Activity() {
         files.addView(pathCard)
         val fileToolbar = row().apply { gravity = Gravity.CENTER; setPadding(0, 2, 0, 4) }
         fun fileIcon(symbol: String, description: String, action: () -> Unit): TextView =
-            text(symbol, 22f, Color.WHITE, true).apply {
+            text(symbol, 26f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
+                includeFontPadding = true
                 contentDescription = tr(description)
-                layoutParams = LinearLayout.LayoutParams(0, 46, 1f)
+                layoutParams = LinearLayout.LayoutParams(0, 56, 1f).apply { setMargins(3, 2, 3, 2) }
                 background = rounded(surfaceAlt, 12f)
                 setOnClickListener { action() }
             }
         filesBackButton = Button(this).apply {
-            text = "↑"; textSize = 19f; isAllCaps = false; setTextColor(Color.WHITE)
-            background = rounded(surfaceAlt, 12f); minimumWidth = 0; minimumHeight = 0
-            setPadding(0, 0, 0, 0); layoutParams = LinearLayout.LayoutParams(0, 46, 1f)
+            text = "↑"; textSize = 25f; isAllCaps = false; setTextColor(Color.WHITE)
+            background = rounded(surfaceAlt, 12f); minimumWidth = 0; minimumHeight = 0; minHeight = 0
+            includeFontPadding = true; setPadding(0, 0, 0, 0); layoutParams = LinearLayout.LayoutParams(0, 56, 1f).apply { setMargins(3, 2, 3, 2) }
             visibility = View.GONE; contentDescription = tr("الرجوع للمجلد السابق")
             setOnClickListener { goUp() }
         }
+        fileToolbar.setPadding(0, 5, 0, 7)
+        fileToolbar.minimumHeight = 64
         fileToolbar.addView(filesBackButton)
         fileToolbar.addView(fileIcon("+", "مجلد جديد") {
             askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) }
         })
         fileViewModeButton = Button(this).apply {
-            text = if (fileGridMode) "▦" else "☰"; textSize = 21f; isAllCaps = false
+            text = if (fileGridMode) "▦" else "☰"; textSize = 25f; isAllCaps = false
             setTextColor(Color.WHITE); background = rounded(surfaceAlt, 12f)
-            minimumWidth = 0; minimumHeight = 0; setPadding(0, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, 46, 1f)
+            minimumWidth = 0; minimumHeight = 0; minHeight = 0; includeFontPadding = true; setPadding(0, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, 56, 1f).apply { setMargins(3, 2, 3, 2) }
             contentDescription = tr("تغيير طريقة عرض الملفات")
             setOnClickListener {
                 fileGridMode = !fileGridMode
@@ -640,7 +631,7 @@ class MainActivity : Activity() {
             b.setPadding(1, 4, 1, 4)
             b.background = rounded(Color.TRANSPARENT, 13f)
             val index = i
-            b.setOnClickListener { showPage(index) }
+            b.setOnClickListener { showPage(navPageIndices[index]) }
             navBtns.add(b)
             nav.addView(b)
         }
@@ -1194,6 +1185,16 @@ class MainActivity : Activity() {
             if (result.none { it.id == app.id }) { result.add(app); savePs4Apps(result) }
             catalogPrefs.edit().putBoolean("ps4_catalog_wave3_20261227", true).apply()
         }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave4_20261227", false)) {
+            val newApps = listOf(
+                Ps4AppEntry("homeeditor", "PS4 Home Editor", "أداة لتعديل شاشة PS4 الرئيسية: تغيير أسماء وأيقونات التطبيقات والألعاب، إخفاؤها أو إظهارها وترتيبها. تنشئ نسخة احتياطية لقاعدة البيانات قبل التعديل.", "أدوات", "v1.1", 0L, "", "https://store.brewology.com/dl/16618/PS4_Home_Editor.pkg"),
+                Ps4AppEntry("internalpkg", "Internal PKG Installer", "يثبّت ملفات PKG الموجودة مسبقاً في مجلد /data على PS4 بعد رفعها عبر FTP، دون الحاجة إلى USB. تأكد من توفر مساحة كافية قبل التثبيت.", "أدوات", "v01.01", 0L, "", "https://store.brewology.com/dl/16459/IV0000-BREW00050_00-IPI0000000000000.pkg")
+            )
+            var changed = false
+            newApps.forEach { app -> if (result.none { it.id == app.id }) { result.add(app); changed = true } }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave4_20261227", true).apply()
+            if (changed) savePs4Apps(result)
+        }
         return result
     }
 
@@ -1300,7 +1301,9 @@ class MainActivity : Activity() {
             "onefamily" to "https://store.brewology.com/v2/shots/ps4/447/icon-e2ef3f05d4b8.png",
             "fpkgi" to "https://store.brewology.com/v2/shots/ps4/5566/icon-9a4a5e996b32.png",
             "ytadblock" to "https://store.brewology.com/v2/shots/ps4/5118/icon-27a5fcbb3a22.png",
-            "ps4plugins" to "https://store.brewology.com/v2/shots/ps4/5131/icon-2b88c7e2e072.png"
+            "ps4plugins" to "https://store.brewology.com/v2/shots/ps4/5131/icon-2b88c7e2e072.png",
+            "homeeditor" to "https://store.brewology.com/v2/shots/ps4/5166/icon-a0c5690d7250.png",
+            "internalpkg" to "https://store.brewology.com/v2/shots/ps4/5115/icon-dc735fe302ab.png"
         )
         val key = urls[appId] ?: return
         ps4AppCoverCache[key]?.let { target.setImageBitmap(it); return }
@@ -1373,6 +1376,8 @@ class MainActivity : Activity() {
                         "fpkgi" -> intArrayOf(Color.parseColor("#245DA8"), Color.parseColor("#132A52"))
                         "ytadblock" -> intArrayOf(Color.parseColor("#B02B34"), Color.parseColor("#45171D"))
                         "ps4plugins" -> intArrayOf(Color.parseColor("#123B73"), Color.parseColor("#071A36"))
+                        "homeeditor" -> intArrayOf(Color.parseColor("#2765AE"), Color.parseColor("#173B70"))
+                        "internalpkg" -> intArrayOf(Color.parseColor("#103D92"), Color.parseColor("#071A42"))
                         else -> intArrayOf(blue, cardColor)
                     }
                     val cover = ImageView(this@MainActivity).apply {
@@ -1396,6 +1401,8 @@ class MainActivity : Activity() {
                         "fpkgi" -> "https://store.brewology.com/v2/shots/ps4/5566/icon-9a4a5e996b32.png"
                         "ytadblock" -> "https://store.brewology.com/v2/shots/ps4/5118/icon-27a5fcbb3a22.png"
                         "ps4plugins" -> "https://store.brewology.com/v2/shots/ps4/5131/icon-2b88c7e2e072.png"
+                        "homeeditor" -> "https://store.brewology.com/v2/shots/ps4/5166/icon-a0c5690d7250.png"
+                        "internalpkg" -> "https://store.brewology.com/v2/shots/ps4/5115/icon-dc735fe302ab.png"
                         else -> ""
                     }
                     cover.tag = coverUrl
@@ -3995,7 +4002,6 @@ runOnUiThread {
         else Build.VERSION.SDK_INT < 23 || checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     private fun showPhoneFiles() {
-        showingPhoneFiles = true
         val root = Environment.getExternalStorageDirectory().canonicalFile
         if (!hasPhoneStorageAccess()) {
             runOnUiThread {
