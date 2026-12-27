@@ -1233,36 +1233,57 @@ class MainActivity : Activity() {
 
     private fun refreshPs4AppCatalog(force: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (catalogRefreshRunning || (!force && now - lastCatalogRefreshAt < TimeUnit.HOURS.toMillis(6))) return
+        val catalogPrefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        val lastSavedRefresh = catalogPrefs.getLong("ps4_catalog_last_refresh", 0L)
+        val lastRefresh = maxOf(lastCatalogRefreshAt, lastSavedRefresh)
+        if (catalogRefreshRunning || (!force && now - lastRefresh < TimeUnit.HOURS.toMillis(6))) return
         catalogRefreshRunning = true
         Thread {
             try {
-                val repos = mapOf(
+                val repos = linkedMapOf(
                     "apollo" to "bucanero/apollo-ps4",
                     "sspi" to "Xyhlo/SSPI",
                     "orbiskit" to "hiya1985/OrbisKit",
                     "ps4hub" to "laroping/ps4hub",
-                    "ps4cheats" to "bucanero/PS4CheatsManager"
+                    "ps4cheats" to "bucanero/PS4CheatsManager",
+                    "ps4store" to "LightningMods/PS4-Store",
+                    "orbisfox" to "Wkrotik/OrbisFox",
+                    "ezremote" to "cy33hc/ps4-ezremote-client",
+                    "fpkgi" to "jw-notes/FPKGiPLUS-PS4",
+                    "onefamily" to "ChiricoG/OneFamily",
+                    "ytadblock" to "FourZeroCode/PS4-YT-AdBlock-SponsorBlock-Installer"
                 )
                 val current = loadPs4Apps().toMutableList()
                 for ((id, repository) in repos) {
                     var connection: HttpURLConnection? = null
                     try {
-                        connection = (URL("https://api.github.com/repos/" + repository + "/releases/latest").openConnection() as HttpURLConnection).apply {
-                            connectTimeout = 8000
-                            readTimeout = 10000
+                        connection = (URL("https://api.github.com/repos/" + repository + "/releases?per_page=20").openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 7000
+                            readTimeout = 9000
+                            instanceFollowRedirects = true
                             setRequestProperty("Accept", "application/vnd.github+json")
-                            setRequestProperty("User-Agent", "PS4-Transfer-Pro")
+                            setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
                         }
                         if (connection.responseCode !in 200..299) continue
-                        val release = connection.inputStream.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
-                        val assets = release.optJSONArray("assets") ?: continue
-                        var pkg: JSONObject? = null
-                        for (i in 0 until assets.length()) {
-                            val asset = assets.optJSONObject(i) ?: continue
-                            if (asset.optString("name").endsWith(".pkg", true)) { pkg = asset; break }
+                        val releases = connection.inputStream.bufferedReader(Charsets.UTF_8).use { JSONArray(it.readText()) }
+                        var chosenRelease: JSONObject? = null
+                        var chosenAsset: JSONObject? = null
+                        for (i in 0 until releases.length()) {
+                            val release = releases.optJSONObject(i) ?: continue
+                            if (release.optBoolean("draft", false)) continue
+                            val assets = release.optJSONArray("assets") ?: continue
+                            for (j in 0 until assets.length()) {
+                                val candidate = assets.optJSONObject(j) ?: continue
+                                if (candidate.optString("name").endsWith(".pkg", true)) {
+                                    chosenRelease = release
+                                    chosenAsset = candidate
+                                    break
+                                }
+                            }
+                            if (chosenAsset != null) break
                         }
-                        val asset = pkg ?: continue
+                        val release = chosenRelease ?: continue
+                        val asset = chosenAsset ?: continue
                         val index = current.indexOfFirst { it.id == id }
                         if (index >= 0) {
                             val old = current[index]
@@ -1277,41 +1298,9 @@ class MainActivity : Activity() {
                         connection?.disconnect()
                     }
                 }
-                // OrbisFox is published as a pre-release, so GitHub's /releases/latest endpoint skips it.
-                var preConnection: HttpURLConnection? = null
-                try {
-                    preConnection = (URL("https://api.github.com/repos/Wkrotik/OrbisFox/releases?per_page=10").openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 8000
-                        readTimeout = 10000
-                        setRequestProperty("Accept", "application/vnd.github+json")
-                        setRequestProperty("User-Agent", "PS4-Transfer-Pro")
-                    }
-                    if (preConnection.responseCode in 200..299) {
-                        val releases = preConnection.inputStream.bufferedReader(Charsets.UTF_8).use { JSONArray(it.readText()) }
-                        for (i in 0 until releases.length()) {
-                            val release = releases.optJSONObject(i) ?: continue
-                            val assets = release.optJSONArray("assets") ?: continue
-                            var pkg: JSONObject? = null
-                            for (j in 0 until assets.length()) {
-                                val candidate = assets.optJSONObject(j) ?: continue
-                                if (candidate.optString("name").endsWith(".pkg", true)) { pkg = candidate; break }
-                            }
-                            val asset = pkg ?: continue
-                            val index = current.indexOfFirst { it.id == "orbisfox" }
-                            if (index >= 0) current[index] = current[index].copy(
-                                version = release.optString("tag_name", current[index].version),
-                                size = asset.optLong("size", current[index].size),
-                                url = asset.optString("browser_download_url", current[index].url)
-                            )
-                            break
-                        }
-                    }
-                } catch (_: Exception) {
-                } finally {
-                    preConnection?.disconnect()
-                }
                 savePs4Apps(current)
                 lastCatalogRefreshAt = System.currentTimeMillis()
+                catalogPrefs.edit().putLong("ps4_catalog_last_refresh", lastCatalogRefreshAt).apply()
                 runOnUiThread { if (::ps4AppsBox.isInitialized) renderPs4Apps() }
             } finally {
                 catalogRefreshRunning = false
