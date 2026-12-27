@@ -569,6 +569,11 @@ class MainActivity : Activity() {
             "لا توجد مهام نشطة. أضف ملفات PKG للبدء." to "No active tasks. Add PKG files to begin.",
             "متوسط " to "Avg. ",
             "تم إيقاف قائمة النقل مؤقتاً." to "Transfer queue paused.",
+            "تم إيقاف النقل مؤقتاً من الإشعار." to "Transfer paused from notification.",
+            "تم استئناف النقل من الإشعار." to "Transfer resumed from notification.",
+            "تم إيقاف التثبيت المباشر مؤقتاً." to "Direct installation paused.",
+            "تم استئناف التثبيت المباشر." to "Direct installation resumed.",
+            "تم إلغاء الملف وإزالته من قائمة النقل فقط." to "File cancelled and removed from the transfer queue only.",
             "تم إيقاف التثبيت المباشر مؤقتاً." to "Direct installation paused.",
             "تم استئناف التثبيت المباشر." to "Direct installation resumed.",
             "تم إلغاء الملف وإزالته من قائمة النقل فقط." to "File cancelled and removed from the transfer queue only.",
@@ -1346,6 +1351,7 @@ class MainActivity : Activity() {
                     val cached = gameCoverCache[titleId]
                     if (cached != null) cover.setImageBitmap(cached) else loadGameCover(titleId, cover)
                 } else {
+                    cover.visibility = View.GONE
                     val placeholder = text("🎮", 25f, gray, true)
                     placeholder.gravity = Gravity.CENTER
                     placeholder.layoutParams = LinearLayout.LayoutParams(76, 76)
@@ -1715,7 +1721,7 @@ class MainActivity : Activity() {
                         } catch (e: Exception) {
                             lastError = explainFtpError(e.message ?: "خطأ غير معروف")
                             if (cancelledTaskIds.contains(task.id)) break
-                            if (task.attempts < 3) {
+                            if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("auto_retry", true) && task.attempts < 3) {
                                 setStatus("تعذرت المهمة، ستتم إعادة المحاولة: " + task.name)
                                 Thread.sleep(1200L)
                                 task.sent = 0L
@@ -2040,4 +2046,11 @@ class MainActivity : Activity() {
             }
         }.start()
     }
+    override fun onDestroy() {
+        try { unregisterReceiver(transferCommandReceiver) } catch (_: Exception) {}
+        try { directInstallServer?.close() } catch (_: Exception) {}
+        directInstallServer = null
+        super.onDestroy()
+    }
+
 }
