@@ -4454,6 +4454,7 @@ runOnUiThread {
                 pendingPhoneCopyUri = null
                 pendingPhoneCopyName = null
                 recordTransfer("نقل من الهاتف إلى PS4", originalName)
+                remoteDirectoryCache.remove(currentPath)
                 updateTransferNotification(originalName, 100, "Transfer complete • " + fmt(copied))
                 runOnUiThread {
                     pasteButton?.visibility = if (pendingRemoteCopyPath != null) View.VISIBLE else View.GONE
@@ -4629,6 +4630,7 @@ runOnUiThread {
                     recordTransfer("إعادة تسمية", oldName + " ← " + safeName)
                     setStatus("تمت إعادة التسمية بنجاح")
                 }
+                remoteDirectoryCache.remove(currentPath)
                 showFiles()
             } catch (e: Exception) { setStatus("فشلت إعادة التسمية: " + e.message) }
         }.start()
@@ -4743,6 +4745,7 @@ runOnUiThread {
                     val r = f.send("MKD " + dest)
                     setStatus(if (r.startsWith("2")) "تم إنشاء المجلد: " + name else "فشل: " + r)
                 }
+                remoteDirectoryCache.remove(currentPath)
                 showFiles()
             } catch (e: Exception) {
                 setStatus("فشل إنشاء المجلد: " + e.message)
@@ -4760,6 +4763,7 @@ runOnUiThread {
                     if (!r.startsWith("2")) r = f.send("RMD " + dest)
                     setStatus(if (r.startsWith("2")) "تم الحذف: " + name else "فشل الحذف: " + r)
                 }
+                remoteDirectoryCache.remove(currentPath)
                 showFiles()
             } catch (e: Exception) {
                 setStatus("فشل الحذف: " + e.message)
