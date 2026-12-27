@@ -345,7 +345,7 @@ class MainActivity : Activity() {
         files.addView(pathCard)
         val r4 = row()
         r4.addView(smallBtn("🔄 تحديث") { showFiles() })
-        fileViewModeButton = smallBtn("☰ قائمة") {
+        fileViewModeButton = smallBtn(if (fileGridMode) "☰ قائمة" else "▦ مربعات") {
             fileGridMode = !fileGridMode
             getSharedPreferences("ps4", MODE_PRIVATE).edit().putBoolean("file_grid_mode", fileGridMode).apply()
             fileViewModeButton?.text = tr(if (fileGridMode) "☰ قائمة" else "▦ مربعات")
