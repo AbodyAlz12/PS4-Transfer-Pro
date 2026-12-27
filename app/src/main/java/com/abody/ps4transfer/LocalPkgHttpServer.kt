@@ -30,7 +30,7 @@ class LocalPkgHttpServer(
         Thread(runnable, "pkg-http-client").apply { isDaemon = true }
     }
     private val coverage = TreeMap<Long, Long>()
-    private val coverageLock = Any()
+    private val coverageLock = java.lang.Object()
     private val activeSockets = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
     @Volatile private var running = false
     @Volatile private var paused = false
