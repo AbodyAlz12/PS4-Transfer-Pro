@@ -5659,6 +5659,9 @@ runOnUiThread {
                                         updateTransferNotification(originalName, percent, fmt(copied) + " / " + fmt(totalSize) + " • " + String.format(Locale.US, "%.2f MB/s", speedMb))
                                     }
                                 }
+                                if (copied != totalSize) {
+                                    throw Exception("حجم الملف المقروء لا يطابق حجمه الأصلي؛ أُوقف النقل لمنع حفظ نسخة ناقصة.")
+                                }
                                 dst.flush()
                             }
                         }
