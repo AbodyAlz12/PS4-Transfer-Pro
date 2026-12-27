@@ -1715,6 +1715,16 @@ class MainActivity : Activity() {
             val targetUri = data.data!!
             try { contentResolver.takePersistableUriPermission(targetUri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             startUrlDownload(pendingUrlDownload, targetUri, pendingUrlDownloadName)
+        } else if (requestCode == 106 && resultCode == RESULT_OK && data?.data != null) {
+            val uri = data.data!!
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            pendingLibraryUri = uri
+            pendingLibraryUrl = null
+            showPs4AppMetadataDialog(fileName(uri), fileSize(uri))
+        } else if (requestCode == 107 && resultCode == RESULT_OK && data?.data != null) {
+            val entry = loadPs4Apps().firstOrNull { it.id == pendingLibraryDownloadId }
+            pendingLibraryDownloadId = null
+            if (entry != null) downloadPs4AppToUri(entry, data.data!!)
         } else if (requestCode == 105 && resultCode == RESULT_OK && data?.data != null) {
             val treeUri = data.data!!
             val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
