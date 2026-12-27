@@ -134,6 +134,10 @@ class MainActivity : Activity() {
     @Volatile private var urlDownloadCancelled = false
     @Volatile private var urlDownloadRunning = false
     @Volatile private var pendingUrlDownload = ""
+    @Volatile private var pendingUrlStart = false
+    @Volatile private var pendingDirectInstallUri: Uri? = null
+    @Volatile private var pendingDirectInstallName = ""
+    @Volatile private var pendingDirectInstallSize = 0L
     @Volatile private var pendingUrlDownloadName = "download.bin"
     private val urlDownloadLock = java.lang.Object()
     private var lastCancelledSummary: String? = null
@@ -2679,7 +2683,10 @@ class MainActivity : Activity() {
             } else if (size <= 0L) {
                 setStatus("حجم ملف PKG غير صالح أو تعذر قراءته.")
             } else {
-                startDirectInstall(uri, name, size)
+                pendingDirectInstallUri = uri
+                pendingDirectInstallName = name
+                pendingDirectInstallSize = size
+                setStatus("تم اختيار ملف PKG. اضغط «بدء النقل» لبدء التثبيت المباشر.")
             }
         } else if (requestCode == 101 && resultCode == RESULT_OK && data?.data != null) {
             val targetUri = data.data!!
@@ -2786,7 +2793,8 @@ class MainActivity : Activity() {
                 pendingUrlDownloadName = try {
                     java.net.URLDecoder.decode(parsed.path.substringAfterLast('/').ifBlank { "download.bin" }, "UTF-8")
                 } catch (_: Exception) { "download.bin" }
-                startUrlDownloadToDownloads(value, pendingUrlDownloadName)
+                pendingUrlStart = true
+                setStatus("تم تجهيز الرابط: " + pendingUrlDownloadName + ". اضغط «بدء النقل» لبدء التنزيل.")
             }
             .setNegativeButton("إلغاء", null))
     }
@@ -3954,6 +3962,22 @@ runOnUiThread {
 
     private fun upload() {
         saveAll()
+        val directUri = pendingDirectInstallUri
+        if (directUri != null) {
+            val name = pendingDirectInstallName
+            val size = pendingDirectInstallSize
+            pendingDirectInstallUri = null
+            pendingDirectInstallName = ""
+            pendingDirectInstallSize = 0L
+            setStatus("جارٍ بدء التثبيت المباشر بعد طلبك...")
+            startDirectInstall(directUri, name, size)
+            return
+        }
+        if (pendingUrlStart) {
+            pendingUrlStart = false
+            startUrlDownloadToDownloads(pendingUrlDownload, pendingUrlDownloadName)
+            return
+        }
         lastCancelledSummary = null
         progress.max = 100
         TransferRuntime.cancelRequested = false
@@ -4022,10 +4046,10 @@ runOnUiThread {
                                     val input = BufferedInputStream(
                                         contentResolver.openInputStream(task.uri)
                                             ?: throw Exception("تعذر قراءة الملف من الهاتف"),
-                                        4 * 1024 * 1024
+                                        1024 * 1024
                                     )
-                                    val out = BufferedOutputStream(ds.getOutputStream(), 4 * 1024 * 1024)
-                                    val buffer = ByteArray(4 * 1024 * 1024)
+                                    val out = BufferedOutputStream(ds.getOutputStream(), 1024 * 1024)
+                                    val buffer = ByteArray(512 * 1024)
                                     var sent = 0L
                                     val startTime = System.currentTimeMillis()
                                     var lastUiUpdate = 0L
@@ -4064,13 +4088,13 @@ runOnUiThread {
                                                 val intervalBytes = sent - lastSpeedSampleBytes
                                                 val measured = intervalBytes / intervalSeconds
                                                 displayedSpeed = if (displayedSpeed == 0.0) measured else
-                                                    (displayedSpeed * 0.65) + (measured * 0.35)
+                                                    (displayedSpeed * 0.45) + (measured * 0.55)
                                                 lastSpeedSampleTime = now
                                                 lastSpeedSampleBytes = sent
                                             }
                                             val averageSpeed = sent / ((now - startTime).coerceAtLeast(1L) / 1000.0)
                                             val percent = (sent * 100 / task.size).toInt().coerceIn(0, 100)
-                                            if (now - lastUiUpdate >= 500L || sent == task.size) {
+                                            if (now - lastUiUpdate >= 250L || sent == task.size) {
                                                 lastUiUpdate = now
                                                 runOnUiThread {
                                                     progress.progress = percent
