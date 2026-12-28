@@ -2699,8 +2699,10 @@ class MainActivity : Activity() {
                 val match = Regex("bytes\\s+(\\d+)-(\\d+)/(\\d+|\\*)", RegexOption.IGNORE_CASE).find(rangeHeader)
                 val returnedStart = match?.groupValues?.getOrNull(1)?.toLongOrNull()
                 val returnedEnd = match?.groupValues?.getOrNull(2)?.toLongOrNull()
-                if (returnedStart != start || returnedEnd != end)
-                    throw Exception("مصدر PKG أعاد نطاقاً غير مطابق أثناء التثبيت المباشر.")
+                // A server may legally return a larger range than requested;
+                // it must still begin at the requested byte and cover the full span.
+                if (returnedStart != start || returnedEnd == null || returnedEnd < end)
+                    throw Exception("مصدر PKG أعاد نطاقاً لا يغطي البيانات المطلوبة أثناء التثبيت المباشر.")
             }
             val input = connection.inputStream
             if (code == HttpURLConnection.HTTP_OK && start > 0L) {
