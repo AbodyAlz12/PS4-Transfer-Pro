@@ -2,133 +2,221 @@
 
 # PS4 Transfer Pro
 
-**Android companion for managing files and transfers between your phone and PlayStation 4.**
+### Your Android companion for PS4 file management and transfers
 
-[Download APK](https://github.com/AbodyAlz12/PS4-Transfer-Pro/raw/refs/heads/main/releases/PS4-Transfer-Pro.apk) · [Browse source](https://github.com/AbodyAlz12/PS4-Transfer-Pro/tree/main) · [Report a bug](https://github.com/AbodyAlz12/PS4-Transfer-Pro/issues)
+[![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://www.android.com/)
+[![Kotlin](https://img.shields.io/badge/Kotlin-1.9%2B-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
+[![Platform](https://img.shields.io/badge/Platform-Android-blue)](https://developer.android.com/)
+[![Latest Release](https://img.shields.io/github/v/release/AbodyAlz12/PS4-Transfer-Pro?label=latest%20release)](https://github.com/AbodyAlz12/PS4-Transfer-Pro/releases/latest)
+
+**Manage files, browse tools, download content, and handle transfer tasks between your Android device and PlayStation 4.**
+
+[⬇️ Download APK](https://github.com/AbodyAlz12/PS4-Transfer-Pro/releases/latest) · [All Releases](https://github.com/AbodyAlz12/PS4-Transfer-Pro/releases) · [Source Code](https://github.com/AbodyAlz12/PS4-Transfer-Pro) · [Report an Issue](https://github.com/AbodyAlz12/PS4-Transfer-Pro/issues)
 
 </div>
 
 ---
 
-## Overview
+## 📱 About the Project
 
-PS4 Transfer Pro is an Android application focused on file management and file transfer workflows involving an Android phone and a PS4 console.
+**PS4 Transfer Pro** is an Android application designed to make file management and supported transfer workflows involving a phone and a PlayStation 4 easier to access from one place.
 
-The repository contains the Android Studio project, automated build workflows, and the downloadable APK in the `releases/` directory.
+The project includes the Android application source code, automated build workflows, and official GitHub release downloads. The app also provides a built-in catalog of **150 applications and tools**.
 
-## Download
+## ✨ Main Features
 
-### Latest APK
+- **File Manager:** Browse files and folders stored on your Android device.
+- **PS4 Transfer Workflows:** Access the app's supported file-transfer features for PS4.
+- **Application Catalog:** Browse a built-in library containing 150 application and tool entries.
+- **Downloads:** Download supported files and application packages.
+- **Transfer Monitoring:** View transfer progress, completion status, and speed where supported.
+- **Notifications:** Follow supported downloads and transfer operations through Android notifications.
+- **Downloads Folder:** Keep downloaded files in the device's Downloads location.
+- **Support the Project:** Find the in-app support option.
 
-**[Download PS4-Transfer-Pro.apk](https://github.com/AbodyAlz12/PS4-Transfer-Pro/raw/refs/heads/main/releases/PS4-Transfer-Pro.apk)**
+> Available functions depend on Android permissions, network conditions, the connected console, and the particular operation. A listed catalog entry does not mean every item is tested on every console.
 
-You can also browse the [releases folder](https://github.com/AbodyAlz12/PS4-Transfer-Pro/tree/main/releases) in this repository.
+## 📲 Supported Devices & Compatibility
 
-> Android may ask you to allow installation from your browser or file manager. Only install APK files you trust. Check the file and its source before installing.
+### Android devices
 
-## Features
-
-- Browse and manage files stored on the Android device.
-- Work with PS4-related file transfer workflows.
-- Browse a built-in catalog of 150 applications and tools.
-- Download supported files and applications.
-- Monitor transfer progress and transfer speed.
-- Receive progress notifications for supported background operations.
-- Keep downloaded files organized in the device's Downloads folder.
-
-*Feature availability depends on the connected device, Android version, permissions, and the specific transfer workflow.*
-
-## Compatibility
-
-| Item | Value |
+| Requirement | Supported configuration |
 | --- | --- |
-| Platform | Android |
-| Minimum Android SDK | 26 (Android 8.0) |
-| Target SDK | 35 |
+| Device type | Android smartphones and tablets |
+| Minimum Android version | **Android 8.0 (Oreo) / API 26** |
+| Target Android SDK | API 35 |
+| App package | `com.abody.ps4transfer` |
+| App version in current release | `1.0` |
+| App language / technology | Kotlin |
+
+Any Android device meeting the minimum Android version may be able to install the app, but actual behavior can vary by manufacturer, Android version, permissions, and hardware.
+
+### PlayStation 4
+
+The application is intended to support workflows involving the **PlayStation 4 family**. The console must be reachable through the network for network-based operations.
+
+| Console family | Project target |
+| --- | --- |
+| PS4 | Intended target |
+| PS4 Slim | Intended target |
+| PS4 Pro | Intended target |
+
+**Compatibility note:** These are the intended console families, not a claim that every model, firmware version, network setup, or transfer operation has been physically tested. No universal firmware compatibility guarantee is made.
+
+## ⬇️ Download & Install
+
+### Latest official release
+
+Get the current version from the GitHub Releases page:
+
+**[Download PS4 Transfer Pro – Latest Release](https://github.com/AbodyAlz12/PS4-Transfer-Pro/releases/latest)**
+
+The current published release is **v1.0.0** and includes:
+
+- `PS4-Transfer-Pro.apk`
+
+### Installation steps
+
+1. Open the [Latest Release](https://github.com/AbodyAlz12/PS4-Transfer-Pro/releases/latest) page.
+2. Download `PS4-Transfer-Pro.apk`.
+3. Open the downloaded APK on your Android device.
+4. If Android asks, allow installation from that browser or file manager.
+5. Continue through the Android installation screen.
+
+Only install APK files from sources you trust. Android may display a warning when installing apps outside Google Play.
+
+## 🧰 Technical Information
+
+| Item | Details |
+| --- | --- |
+| Project name | PS4 Transfer Pro |
 | Application ID | `com.abody.ps4transfer` |
-| Version name | `1.0` |
+| Current app version | `1.0` |
+| Version code | `1` |
+| Minimum SDK | `26` |
+| Target SDK | `35` |
+| Compile SDK | `35` |
+| Programming language | Kotlin |
 | Build system | Gradle |
-| Language | Kotlin |
+| Java compatibility | Java 17 |
+| Repository visibility | Public |
 
-## Installation
-
-1. Download the APK using the link above.
-2. Open the downloaded `PS4-Transfer-Pro.apk` file.
-3. If Android asks, allow your browser or file manager to install unknown apps.
-4. Follow the Android installer instructions.
-
-## Build from source
+## 🏗️ Build from Source
 
 ### Requirements
 
-- Android Studio or a compatible Android SDK setup.
+- Android Studio or a compatible Android SDK environment.
 - JDK 17.
 - Android SDK Platform 35.
-- Gradle 8.7 (the CI workflow configures this automatically).
+- Gradle 8.7 (the automated workflow configures the build environment).
 
-### Build
+### Build a debug APK
 
-From the repository root, run:
+From the repository root:
 
 ```bash
 gradle assembleDebug
 ```
 
-The debug APK is generated at:
+The generated APK is located at:
 
 ```
 app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## Automated builds
+**Build note:** The APK currently published in the v1.0.0 release is a **Debug build** generated by GitHub Actions. It is provided for installation and evaluation; it is not represented as a production-signed release build.
 
-GitHub Actions builds the Android debug APK when changes are pushed to `main`. The build workflow uploads an artifact named `PS4-Transfer-Pro-APK`.
+## ⚙️ Automated Builds & Publishing
 
-A separate publishing workflow copies the selected successful build into `releases/PS4-Transfer-Pro.apk`, making it easy to find directly in the repository.
+GitHub Actions is used to build the Android project and publish the APK.
 
-- [Build workflow](https://github.com/AbodyAlz12/PS4-Transfer-Pro/actions/workflows/build.yml)
-- [APK publishing workflow](https://github.com/AbodyAlz12/PS4-Transfer-Pro/actions/workflows/publish-apk-to-repository.yml)
-- [All workflow runs](https://github.com/AbodyAlz12/PS4-Transfer-Pro/actions)
+- [Build APK workflow](https://github.com/AbodyAlz12/PS4-Transfer-Pro/actions/workflows/build.yml)
+- [Publish APK into repository](https://github.com/AbodyAlz12/PS4-Transfer-Pro/actions/workflows/publish-apk-to-repository.yml)
+- [Publish official GitHub Release](https://github.com/AbodyAlz12/PS4-Transfer-Pro/actions/workflows/publish-official-release.yml)
+- [Workflow history](https://github.com/AbodyAlz12/PS4-Transfer-Pro/actions)
 
-## Repository layout
+## 📂 Repository Structure
 
 ```
 PS4-Transfer-Pro/
 ├── .github/
-│   └── workflows/
-│       ├── build.yml
-│       └── publish-apk-to-repository.yml
-├── app/
-│   └── src/
-├── releases/
-│   └── PS4-Transfer-Pro.apk
-├── build.gradle.kts
-├── settings.gradle.kts
-└── README.md
+│   └── workflows/       # Automated build and publishing
+├── app/                 # Android application source
+├── releases/            # APK available in the repository
+├── README.md            # Project homepage and documentation
+├── CONTRIBUTING.md      # Contribution guidelines
+└── SECURITY.md          # Security reporting guidance
 ```
 
-## Contributing
+## 🛠️ Troubleshooting
 
-Bug reports and practical improvement suggestions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or pull request.
+- **App will not install:** Confirm the device runs Android 8.0 or newer and that the APK download completed.
+- **Files are not visible:** Review the Android file/media permissions granted to the app.
+- **Transfer does not start:** Check that the phone and PS4 can communicate over the same reachable network where required.
+- **Transfer speed is low:** Network quality, Wi-Fi signal, router performance, and the connected devices can affect speed.
 
-## Security
+## 🤝 Contributing
 
-Please do not publish passwords, private keys, tokens, or personal information in issues. For security-sensitive reports, see [SECURITY.md](SECURITY.md).
+Bug reports and practical improvement suggestions are welcome through [GitHub Issues](https://github.com/AbodyAlz12/PS4-Transfer-Pro/issues). Please read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting changes.
 
-## Disclaimer
+## 🔐 Security
 
-PlayStation and PS4 are trademarks of Sony Interactive Entertainment. This is an independent project and is not affiliated with, endorsed by, or sponsored by Sony Interactive Entertainment. All product names and trademarks belong to their respective owners.
+Do not post passwords, access tokens, private keys, or personal information in public issues. For security-sensitive reports, follow [SECURITY.md](SECURITY.md).
+
+## 📄 License & Trademarks
+
+No open-source license has been declared for this repository. Unless a license is added by the project owner, do not assume that the source code may be redistributed or reused.
+
+PlayStation and PS4 are trademarks of Sony Interactive Entertainment. **PS4 Transfer Pro is an independent project** and is not affiliated with, endorsed by, or sponsored by Sony Interactive Entertainment.
 
 ---
 
-## العربية
+## 🇱🇾 المعلومات باللغة العربية
 
-**PS4 Transfer Pro** تطبيق أندرويد يساعد في إدارة الملفات وتنفيذ مهام نقل الملفات المرتبطة بالهاتف وجهاز PS4.
+### نبذة عن التطبيق
 
-- [تحميل أحدث ملف APK مباشرة](https://github.com/AbodyAlz12/PS4-Transfer-Pro/raw/refs/heads/main/releases/PS4-Transfer-Pro.apk)
-- [عرض ملفات المشروع](https://github.com/AbodyAlz12/PS4-Transfer-Pro)
-- [الإبلاغ عن مشكلة](https://github.com/AbodyAlz12/PS4-Transfer-Pro/issues)
+**PS4 Transfer Pro** هو تطبيق أندرويد لإدارة الملفات والوصول إلى مهام النقل المدعومة بين الهاتف وجهاز PlayStation 4 من مكان واحد. يحتوي المشروع على كود التطبيق، وملفات البناء الآلي، ونسخة APK المنشورة في قسم Releases.
 
-الحد الأدنى للتشغيل هو Android 8.0. بعد تنزيل الملف، افتحه واتبع تعليمات التثبيت التي يعرضها أندرويد.
+### أهم المميزات
 
-**ملاحظة:** المشروع مستقل وغير تابع لشركة Sony.
+- تصفح وإدارة ملفات الهاتف.
+- الوصول إلى وظائف نقل الملفات المدعومة مع PS4.
+- مكتبة تضم **150 تطبيقاً وأداة**.
+- تنزيل الملفات وحزم التطبيقات المدعومة.
+- متابعة تقدم النقل والسرعة عند توفرها.
+- إشعارات لمتابعة عمليات التنزيل والنقل المدعومة.
+- حفظ الملفات التي تم تنزيلها داخل مجلد Downloads.
+- خيار دعم المشروع.
+
+### الأجهزة المدعومة
+
+- **الهواتف والأجهزة اللوحية:** Android 8.0 أو أحدث.
+- **أجهزة PS4 المستهدفة:** PS4 وPS4 Slim وPS4 Pro.
+
+مهم: أجهزة PS4 المذكورة هي الأجهزة المستهدفة للمشروع، وليست تأكيداً بأن كل إصدار نظام أو كل عملية نقل تم اختبارها عملياً على جميع الأجهزة.
+
+### معلومات التطبيق
+
+| المعلومة | التفاصيل |
+| --- | --- |
+| اسم التطبيق | PS4 Transfer Pro |
+| رقم الإصدار المنشور | 1.0.0 |
+| رقم إصدار التطبيق | 1.0 |
+| الحد الأدنى لأندرويد | Android 8.0 |
+| رقم الحزمة | `com.abody.ps4transfer` |
+| لغة البرمجة | Kotlin |
+
+### التحميل والتثبيت
+
+1. افتح صفحة [الإصدارات الرسمية Releases](https://github.com/AbodyAlz12/PS4-Transfer-Pro/releases).
+2. اختر أحدث إصدار وحمّل ملف `PS4-Transfer-Pro.apk`.
+3. افتح الملف من الهاتف واتبع خطوات التثبيت.
+4. إذا طلب أندرويد الإذن، اسمح بالتثبيت من التطبيق الذي استخدمته للتنزيل.
+
+<div align="center">
+
+**[⬇️ تحميل التطبيق – أحدث إصدار](https://github.com/AbodyAlz12/PS4-Transfer-Pro/releases/latest)**
+
+صُنع لتسهيل إدارة الملفات والنقل بين الهاتف وPS4.
+
+</div>
