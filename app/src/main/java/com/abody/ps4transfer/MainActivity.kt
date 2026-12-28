@@ -108,6 +108,14 @@ class MainActivity : Activity() {
     private var pendingDownloadName = ""
     @Volatile private var discoveryRunning = false
     private val discoveryHandler = Handler(Looper.getMainLooper())
+    private val appUpdateHandler = Handler(Looper.getMainLooper())
+    private val appUpdateCheckRunnable = object : Runnable {
+        override fun run() {
+            if (isFinishing) return
+            checkForAppUpdate()
+            appUpdateHandler.postDelayed(this, 6L * 60L * 60L * 1000L)
+        }
+    }
     private val periodicDiscovery = object : Runnable {
         override fun run() {
             if (isFinishing) return
@@ -782,6 +790,15 @@ class MainActivity : Activity() {
         history.addView(statsCountText)
         settings.addView(history)
 
+        val updateSettings = settingCard()
+        updateSettings.addView(text("🔄 تحديثات التطبيق", 16f, Color.WHITE, true))
+        updateSettings.addView(text("يفحص التطبيق عن إصدار أحدث، ويتحقق من تطابق توقيع APK قبل تجهيز التثبيت.", 12f, gray, false))
+        settingAction(updateSettings, "فحص التحديثات الآن") {
+            Toast.makeText(this, "جارٍ فحص آخر إصدار...", Toast.LENGTH_SHORT).show()
+            checkForAppUpdate()
+        }
+        settings.addView(updateSettings)
+
         val info = settingCard()
         info.addView(text("ℹ عن التطبيق", 16f, Color.WHITE, true))
         val aboutText = if (appLanguage() == "en") "PS4 Transfer Pro\nTransfer PKG files from your phone to PS4 over FTP\nDefault port: 2121" else "PS4 Transfer Pro\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\nالمنفذ الافتراضي 2121"
@@ -917,21 +934,7 @@ class MainActivity : Activity() {
             try { frame.removeView(splashLayer) } catch (_: Exception) {}
         }.start()
         renderQueue()
-        AppUpdateManager.checkForUpdate(this) { version, notes, apkUrl ->
-            val message = buildString {
-                append("الإصدار الجديد: ").append(version)
-                append("\\n\\nالتعديلات الجديدة:")
-                append("\\n")
-                append(if (notes.isBlank()) "تحسينات عامة وإصلاحات للأخطاء." else notes)
-                append("\\n\\nهل تريد تنزيل التحديث الآن؟")
-            }
-            AlertDialog.Builder(this)
-                .setTitle("يتوفر تحديث جديد لـ PS4 Transfer Pro")
-                .setMessage(message)
-                .setPositiveButton("تحديث الآن") { _, _ -> AppUpdateManager.downloadAndInstall(this, apkUrl) }
-                .setNegativeButton("لاحقاً", null)
-                .show()
-        }
+        checkForAppUpdate()
         // Automatic LAN discovery starts on launch; no need to open the connection tab.
         if (prefs.getBoolean("auto_discover_ps4", false)) {
             window.decorView.postDelayed({ if (!isFinishing && !discoveryRunning) discover() }, 900L)
@@ -6696,16 +6699,28 @@ runOnUiThread {
             }
         }.start()
     }
+    private fun checkForAppUpdate() {
+        if (isFinishing || (Build.VERSION.SDK_INT >= 17 && isDestroyed)) return
+        AppUpdateManager.checkForUpdate(this) { _, _, apkUrl ->
+            if (!isFinishing && (Build.VERSION.SDK_INT < 17 || !isDestroyed)) {
+                AppUpdateManager.downloadAndInstall(this, apkUrl)
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         AppUpdateManager.installPending(this)
         if (::pages.isInitialized && pages.size > 2 && (pages[2].parent as View).visibility == View.VISIBLE && showingPhoneFiles && hasPhoneStorageAccess()) showPhoneFiles()
         discoveryHandler.removeCallbacks(periodicDiscovery)
         discoveryHandler.postDelayed(periodicDiscovery, 1500L)
+        appUpdateHandler.removeCallbacks(appUpdateCheckRunnable)
+        appUpdateHandler.postDelayed(appUpdateCheckRunnable, 6L * 60L * 60L * 1000L)
     }
 
     override fun onPause() {
         discoveryHandler.removeCallbacks(periodicDiscovery)
+        appUpdateHandler.removeCallbacks(appUpdateCheckRunnable)
         super.onPause()
     }
 
