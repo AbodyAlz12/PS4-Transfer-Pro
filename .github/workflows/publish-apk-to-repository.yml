@@ -1,0 +1,53 @@
+name: Publish APK into repository
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/publish-apk-to-repository.yml'
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download the verified APK build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: PS4-Transfer-Pro-APK
+          run-id: 52190160693
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          path: downloaded-apk
+
+      - name: Place APK in the repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="$(find downloaded-apk -type f -name '*.apk' -print -quit)"
+          test -n "$APK_PATH"
+          mkdir -p releases
+          cp "$APK_PATH" releases/PS4-Transfer-Pro.apk
+          test -s releases/PS4-Transfer-Pro.apk
+          file releases/PS4-Transfer-Pro.apk
+          sha256sum releases/PS4-Transfer-Pro.apk
+
+      - name: Commit APK
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add releases/PS4-Transfer-Pro.apk
+          if git diff --cached --quiet; then
+            echo "APK is already up to date."
+            exit 0
+          fi
+          git commit -m "Add PS4 Transfer Pro APK download"
+          git push
