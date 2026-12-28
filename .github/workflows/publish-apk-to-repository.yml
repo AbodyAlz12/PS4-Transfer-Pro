@@ -55,6 +55,17 @@ jobs:
           APK_PATH="releases/PS4-Transfer-Pro.apk"
           gh release upload v1.0.0 "$APK_PATH" --clobber --repo "$GITHUB_REPOSITORY"
 
+      - name: Republish v1.0.0 so all release download entries show the new publication time
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          RELEASE_API="repos/$GITHUB_REPOSITORY/releases/500151379"
+          gh api "$RELEASE_API" -X PATCH -F draft=true >/dev/null
+          gh api "$RELEASE_API" -X PATCH -F draft=false >/dev/null
+          gh release view v1.0.0 --repo "$GITHUB_REPOSITORY"
+
       - name: Commit APK to main
         run: |
           git config user.name "github-actions[bot]"
