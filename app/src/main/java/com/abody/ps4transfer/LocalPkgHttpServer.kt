@@ -62,7 +62,7 @@ class LocalPkgHttpServer(
             val speed = if (now - lastUniqueProgressAt >= 650L || paused || TransferRuntime.paused) 0.0
                 else latestSpeedBytesPerSecond
             try { onProgress(latestProgressBytes, fileSize, speed) } catch (_: Exception) {}
-        }, 0L, 200L, TimeUnit.MILLISECONDS)
+        }, 0L, 400L, TimeUnit.MILLISECONDS)
         Thread({ acceptLoop() }, "pkg-http-server").apply { isDaemon = true }.start()
         return server.localPort
     }
@@ -242,7 +242,8 @@ class LocalPkgHttpServer(
                     (elapsed / 1000.0) else 0.0
                 lastProgressBytes = progressBytes
                 lastProgressTime = now
-                latestSpeedBytesPerSecond = speed
+                latestSpeedBytesPerSecond = if (latestSpeedBytesPerSecond <= 0.0) speed else
+                    latestSpeedBytesPerSecond * 0.65 + speed * 0.35
             } else {
                 speed = -1.0
             }
@@ -275,6 +276,7 @@ class LocalPkgHttpServer(
                 // Exclude paused time from the next throughput sample and ETA.
                 lastProgressTime = android.os.SystemClock.elapsedRealtime()
                 lastProgressBytes = coverage.entries.sumOf { it.value - it.key + 1L }
+                latestSpeedBytesPerSecond = 0.0
             }
             paused = value
             coverageLock.notifyAll()
