@@ -6220,15 +6220,29 @@ runOnUiThread {
                 var copied = 0L
                 val started = android.os.SystemClock.elapsedRealtime()
                 var lastUpdate = started
+                var lastSample = started
+                var lastSampleBytes = 0L
+                var speedBytesPerSecond = 0.0
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
+                    if (count == 0) continue
                     output.write(buffer, 0, count)
                     copied += count
                     val now = android.os.SystemClock.elapsedRealtime()
-                    if (now - lastUpdate >= 250L) {
-                        val speed = if (now > started) copied / 1048576.0 / ((now - started) / 1000.0) else 0.0
-                        val eta = if (totalSize > copied && speed > 0.000001) formatEta(kotlin.math.ceil((totalSize - copied) / (speed * 1048576.0)).toLong()) else tr("جارٍ حساب الوقت...")
+                    if (now - lastSample >= 200L) {
+                        val elapsedSeconds = (now - lastSample) / 1000.0
+                        val measured = (copied - lastSampleBytes) / elapsedSeconds
+                        speedBytesPerSecond = if (speedBytesPerSecond <= 0.0) measured
+                            else speedBytesPerSecond * 0.25 + measured * 0.75
+                        lastSample = now
+                        lastSampleBytes = copied
+                    }
+                    if (now - lastUpdate >= 250L || (totalSize > 0L && copied >= totalSize)) {
+                        val speed = speedBytesPerSecond / 1048576.0
+                        val eta = if (totalSize > copied && speedBytesPerSecond > 1.0)
+                            formatEta(kotlin.math.ceil((totalSize - copied) / speedBytesPerSecond).toLong())
+                            else tr("جارٍ حساب الوقت...")
                         runOnUiThread {
                             progress.max = 1000
                             progress.progress = if (totalSize > 0L) ((copied.toDouble() / totalSize) * 1000.0).toInt().coerceIn(0, 1000) else 0
