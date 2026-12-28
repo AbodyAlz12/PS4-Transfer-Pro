@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   publish-apk:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == github.sha }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -24,18 +24,6 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-
-      - name: Skip stale build artifacts
-        shell: bash
-        env:
-          BUILT_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          set -euo pipefail
-          CURRENT_SHA="$(git rev-parse HEAD)"
-          if [ "$CURRENT_SHA" != "$BUILT_SHA" ]; then
-            echo "Skipping stale APK artifact from $BUILT_SHA; main is now $CURRENT_SHA."
-            exit 0
-          fi
 
       - name: Download the APK from the successful build that triggered this workflow
         uses: actions/download-artifact@v4
