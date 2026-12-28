@@ -6190,6 +6190,9 @@ runOnUiThread {
                         lastUpdate = now
                     }
                 }
+                if (totalSize > 0L && copied != totalSize) {
+                    throw Exception("حجم البيانات المنسوخة لا يطابق حجم الملف الأصلي؛ أُوقف النسخ لمنع حفظ ملف ناقص.")
+                }
                 output.flush()
                 output.close()
                 input.close()
