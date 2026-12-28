@@ -24,6 +24,7 @@ import androidx.core.content.FileProvider
 import android.os.Bundle
 import android.os.BatteryManager
 import android.os.Build
+import android.os.StatFs
 import android.os.Environment
 import org.json.JSONArray
 import org.json.JSONObject
@@ -233,6 +234,14 @@ class MainActivity : Activity() {
             try { remotePkgCacheFile?.delete() } catch (_: Exception) {}
             remotePkgCacheFile = null
             remotePkgCacheUrl = ""
+            // Remove abandoned cache files left if Android killed the app mid-transfer.
+            listOfNotNull(externalCacheDir, cacheDir).distinct().forEach { directory ->
+                try {
+                    directory.listFiles()?.filter {
+                        it.isFile && it.name.startsWith("ps4-remote-pkg-") && it.name.endsWith(".cache")
+                    }?.forEach { it.delete() }
+                } catch (_: Exception) {}
+            }
         }
     }
 
@@ -2683,7 +2692,7 @@ class MainActivity : Activity() {
         return input
     }
 
-    private fun openRemotePkgRange(sourceUrl: String, start: Long, end: Long): InputStream {
+    private fun openRemotePkgRange(sourceUrl: String, expectedSize: Long, start: Long, end: Long): InputStream {
         val connection = (URL(sourceUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"; connectTimeout = 20000; readTimeout = 60000
             instanceFollowRedirects = true
@@ -2711,12 +2720,19 @@ class MainActivity : Activity() {
                 val cachedFile = synchronized(remotePkgCacheLock) {
                     val existing = remotePkgCacheFile
                     if (remotePkgCacheUrl == sourceUrl && existing != null &&
-                        existing.isFile && existing.length() > end) {
+                        existing.isFile && existing.length() == expectedSize && existing.length() > end) {
                         try { input.close() } catch (_: Exception) {}
                         connection.disconnect()
                         existing
                     } else {
-                        val temp = File.createTempFile("ps4-remote-pkg-", ".cache", cacheDir)
+                        val cacheDirectory = externalCacheDir?.takeIf { it.isDirectory || it.mkdirs() } ?: cacheDir
+                        val requiredBytes = expectedSize.coerceAtLeast(end + 1L)
+                        val availableBytes = try { StatFs(cacheDirectory.absolutePath).availableBytes } catch (_: Exception) { 0L }
+                        if (requiredBytes <= 0L || availableBytes < requiredBytes + 16L * 1024L * 1024L) {
+                            throw Exception("المساحة الحرة غير كافية لتجهيز ملف PKG مؤقتاً. يلزم توفر نحو " +
+                                fmt(requiredBytes + 16L * 1024L * 1024L) + " على الهاتف.")
+                        }
+                        val temp = File.createTempFile("ps4-remote-pkg-", ".cache", cacheDirectory)
                         try {
                             runOnUiThread {
                                 setStatus("مصدر ملف PKG لا يدعم تقسيم التحميل؛ جارٍ تجهيز نسخة مؤقتة لتجنب إعادة تنزيل الملف مع كل جزء...")
@@ -2734,8 +2750,8 @@ class MainActivity : Activity() {
                                     destination.flush()
                                 }
                             }
-                            if (temp.length() <= end)
-                                throw Exception("مصدر PKG أعاد ملفاً أقصر من النطاق المطلوب.")
+                            if (temp.length() != expectedSize || temp.length() <= end)
+                                throw Exception("حجم ملف PKG الذي جُهز لا يطابق الحجم المتوقع؛ أُوقف التثبيت لحماية الملف.")
                             try { remotePkgCacheFile?.delete() } catch (_: Exception) {}
                             remotePkgCacheUrl = sourceUrl
                             remotePkgCacheFile = temp
@@ -2761,7 +2777,7 @@ class MainActivity : Activity() {
     }
 
     private fun startDirectInstallFromUrl(sourceUrl: String, name: String, size: Long) {
-        startDirectInstallSource(name, size) { start, end -> openRemotePkgRange(sourceUrl, start, end) }
+        startDirectInstallSource(name, size) { start, end -> openRemotePkgRange(sourceUrl, size, start, end) }
     }
 
     private fun downloadPs4AppToDownloads(entry: Ps4AppEntry, startNow: Boolean = false) {
