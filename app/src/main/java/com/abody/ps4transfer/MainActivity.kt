@@ -5290,7 +5290,8 @@ runOnUiThread {
                                             throw Exception("رفض PS4 استقبال الملف: " + response)
                                         }
                                         // Count bytes only after the socket stream accepts each write.
-                                        out = ds.getOutputStream()
+                                        val socketOutput = ds.getOutputStream()
+                                        out = socketOutput
                                         val buffer = ByteArray(128 * 1024)
                                         var sent = 0L
                                         var startTime = 0L
@@ -5311,7 +5312,7 @@ runOnUiThread {
                                                 val count = input.read(buffer)
                                                 if (count < 0) break
                                                 if (count == 0) continue
-                                                out.write(buffer, 0, count)
+                                                socketOutput.write(buffer, 0, count)
                                                 val now = android.os.SystemClock.elapsedRealtime()
                                                 if (sent == 0L) {
                                                     startTime = now
