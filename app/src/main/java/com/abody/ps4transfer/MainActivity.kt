@@ -173,6 +173,12 @@ class MainActivity : Activity() {
     private val ps4AppCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val appSizeLookupAttempted = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val appSizeExecutor = Executors.newFixedThreadPool(3)
+    private val appSizeRefreshHandler = Handler(Looper.getMainLooper())
+    private val appSizeRefreshRunnable = Runnable {
+        if (!isFinishing && !isDestroyed &&
+            (ps4AppsSortMode == "size_desc" || ps4AppsSortMode == "size_asc" ||
+                ps4AppsFilterMode == "large" || ps4AppsFilterMode == "small")) renderPs4Apps()
+    }
     private data class TransferTask(
         val id: String, val uri: Uri, val name: String, val size: Long,
         var state: String = "queued", var sent: Long = 0L,
@@ -1973,7 +1979,10 @@ class MainActivity : Activity() {
                     setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
                     useCaches = true
                 }
-                try { connection.inputStream.use { bitmap = BitmapFactory.decodeStream(it) } }
+                try {
+                    val options = BitmapFactory.Options().apply { inSampleSize = 2 }
+                    connection.inputStream.use { bitmap = BitmapFactory.decodeStream(it, null, options) }
+                }
                 finally { connection.disconnect() }
                 if (bitmap != null) ps4AppCoverCache[key] = bitmap!!
             } catch (_: Exception) {
@@ -1986,7 +1995,7 @@ class MainActivity : Activity() {
     private fun appSizeLabel(entry: Ps4AppEntry): String = when {
         entry.size > 0L -> fmt(entry.size)
         appSizeLookupAttempted.contains(entry.id) -> "الحجم غير متاح من المصدر"
-        else -> "جارٍ تحديد الحجم..."
+        else -> "الحجم غير محدد"
     }
 
     private fun resolveUnknownAppSizes(entries: List<Ps4AppEntry>) {
@@ -2037,7 +2046,11 @@ class MainActivity : Activity() {
                         val current = loadPs4Apps().map { app -> if (app.id == entry.id) app.copy(size = actualSize) else app }
                         savePs4Apps(current)
                     }
-                    runOnUiThread { if (!isFinishing && !isDestroyed) renderPs4Apps() }
+                    if (ps4AppsSortMode == "size_desc" || ps4AppsSortMode == "size_asc" ||
+                        ps4AppsFilterMode == "large" || ps4AppsFilterMode == "small") {
+                        appSizeRefreshHandler.removeCallbacks(appSizeRefreshRunnable)
+                        appSizeRefreshHandler.postDelayed(appSizeRefreshRunnable, 700L)
+                    }
                 }
             }
         }
@@ -2105,7 +2118,10 @@ class MainActivity : Activity() {
             }
             ps4AppsBox.removeAllViews()
             val all = loadPs4Apps()
-            resolveUnknownAppSizes(all)
+            if (ps4AppsSortMode == "size_desc" || ps4AppsSortMode == "size_asc" ||
+                ps4AppsFilterMode == "large" || ps4AppsFilterMode == "small") {
+                resolveUnknownAppSizes(all)
+            }
             val filtered = all.filter { entry ->
                 (ps4AppsCategory == "الكل" || entry.category == ps4AppsCategory) &&
                 (ps4AppsSearchTerm.isBlank() || entry.name.contains(ps4AppsSearchTerm, true)) &&
@@ -6336,6 +6352,7 @@ runOnUiThread {
     override fun onDestroy() {
         discoveryHandler.removeCallbacks(periodicDiscovery)
         liveSpeedHandler.removeCallbacks(liveSpeedTicker)
+        appSizeRefreshHandler.removeCallbacks(appSizeRefreshRunnable)
         try { unregisterReceiver(transferCommandReceiver) } catch (_: Exception) {}
         // Release image and metadata workers when the screen is destroyed.
         try { ps4CoverExecutor.shutdownNow() } catch (_: Exception) {}
