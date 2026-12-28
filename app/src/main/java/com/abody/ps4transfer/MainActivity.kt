@@ -439,15 +439,40 @@ class MainActivity : Activity() {
         root.orientation = LinearLayout.VERTICAL
         root.setBackgroundColor(bg)
 
-        val header = LinearLayout(this)
-        header.orientation = LinearLayout.HORIZONTAL
-        header.setPadding(24, 20, 24, 12)
-        header.addView(text("⚙", 22f, Color.WHITE, false).apply { contentDescription = "الإعدادات"; setPadding(10, 4, 10, 4); setOnClickListener { showPage(3) } })
-        val title = text("PS4 Transfer Pro BETA", 21f, Color.WHITE, true)
-        title.gravity = Gravity.CENTER
-        title.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        header.addView(title)
-        header.addView(text("🎮", 20f, Color.WHITE, false))
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(16, 12, 16, 10)
+            clipChildren = false
+            clipToPadding = false
+        }
+        header.addView(text("⚙", 22f, Color.WHITE, false).apply {
+            contentDescription = "الإعدادات"
+            gravity = Gravity.CENTER
+            setPadding(10, 8, 10, 8)
+            background = rounded(surfaceAlt, 14f)
+            setOnClickListener { showPage(3) }
+        })
+        val brandColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val title = text("PS4 Transfer Pro", 20f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+        }
+        brandColumn.addView(title)
+        brandColumn.addView(text("نقل ملفات PKG إلى جهازك بسهولة", 11f, gray, false).apply {
+            gravity = Gravity.CENTER
+        })
+        header.addView(brandColumn)
+        header.addView(text("🎮", 22f, Color.WHITE, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(10, 8, 10, 8)
+            background = rounded(surfaceAlt, 14f)
+            contentDescription = "إعداد اتصال PS4"
+            setOnClickListener { showPage(1) }
+        })
         root.addView(header)
 
         val frame = FrameLayout(this)
@@ -458,10 +483,18 @@ class MainActivity : Activity() {
 
         pages = mutableListOf()
         fun page(): LinearLayout {
-            val scroll = ScrollView(this)
-            val col = LinearLayout(this)
-            col.orientation = LinearLayout.VERTICAL
-            col.setPadding(20, 14, 20, 24)
+            val scroll = ScrollView(this).apply {
+                clipChildren = false
+                clipToPadding = false
+                isFillViewport = true
+                overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            }
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                clipChildren = false
+                clipToPadding = false
+                setPadding(18, 12, 18, 30)
+            }
             scroll.addView(col)
             frame.addView(scroll)
             pages.add(col)
