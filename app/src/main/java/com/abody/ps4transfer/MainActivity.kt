@@ -1,5 +1,6 @@
 package com.abody.ps4transfer
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
@@ -3476,6 +3477,7 @@ class MainActivity : Activity() {
         startActivityForResult(intent, 100)
     }
 
+    @SuppressLint("WrongConstant") // Intent flags are filtered to the two SAF persistable-grant bits below.
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 100 && resultCode == RESULT_OK && data != null) {
