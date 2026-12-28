@@ -5264,50 +5264,73 @@ runOnUiThread {
                                 val ds = f.data()
                                 activeDataSocket = ds
                                 try {
-                                    val response = f.send("STOR " + dest)
-                                    if (!response.startsWith("1")) {
-                                        throw Exception("رفض PS4 استقبال الملف: " + response)
-                                    }
+                                    // Open and validate the local PKG before asking the PS4 to create the destination with STOR.
                                     val input = BufferedInputStream(
                                         contentResolver.openInputStream(task.uri)
-                                            ?: throw Exception("تعذر قراءة الملف من الهاتف"),
+                                            ?: throw java.io.IOException("مزود الملفات أعاد مصدراً فارغاً لملف PKG."),
                                         4 * 1024 * 1024
                                     )
-                                    val out = BufferedOutputStream(ds.getOutputStream(), 128 * 1024)
-                                    val buffer = ByteArray(128 * 1024)
-                                    var sent = 0L
-                                    val startTime = android.os.SystemClock.elapsedRealtime()
-                                    var lastUiUpdate = 0L
-                                    var lastQueueCardUpdate = 0L
-                                    var lastSpeedSampleTime = startTime
-                                    var lastSpeedSampleBytes = 0L
-                                    var displayedSpeed = 0.0
-                                    liveTransferName = task.name
-                                    liveTransferSent = 0L
-                                    liveTransferTotal = task.size
-                                    liveTransferSpeed = 0.0
-                                    liveTransferLastDataAt = android.os.SystemClock.elapsedRealtime()
-                                    liveSpeedHandler.removeCallbacks(liveSpeedTicker)
-                                    liveSpeedHandler.postDelayed(liveSpeedTicker, 200L)
-                                    var lowBatteryWarned = false
-                                    var lastBatteryCheck = startTime
+                                    var out: java.io.OutputStream? = null
                                     try {
-                                        while (true) {
-                                            if (awaitQueueResume(task)) {
-                                                lastSpeedSampleTime = android.os.SystemClock.elapsedRealtime()
-                                                lastSpeedSampleBytes = sent
-                                                displayedSpeed = 0.0
-                                            }
-                                            val count = input.read(buffer)
+                                        input.mark(4)
+                                        val magic = ByteArray(4)
+                                        var headerRead = 0
+                                        while (headerRead < magic.size) {
+                                            val count = input.read(magic, headerRead, magic.size - headerRead)
                                             if (count < 0) break
-                                            if (count == 0) continue
-                                            out.write(buffer, 0, count)
-                                            digest?.update(buffer, 0, count)
-                                            sent += count
-                                            synchronized(queueLock) { task.sent = sent }
-                                            val now = android.os.SystemClock.elapsedRealtime()
-                                            liveTransferSent = sent
-                                            liveTransferLastDataAt = now
+                                            if (count > 0) headerRead += count
+                                        }
+                                        input.reset()
+                                        if (headerRead != 4) throw java.io.IOException("مصدر PKG أقصر من ترويسة الملف المطلوبة.")
+                                        if (magic[0] != 0x7f.toByte() || magic[1] != 0x43.toByte() || magic[2] != 0x4e.toByte() || magic[3] != 0x54.toByte()) {
+                                            throw java.io.IOException("الملف المحدد لا يحتوي على ترويسة PS4 PKG صحيحة.")
+                                        }
+                                        val response = f.send("STOR " + dest)
+                                        if (!response.startsWith("1")) {
+                                            throw Exception("رفض PS4 استقبال الملف: " + response)
+                                        }
+                                        // Count bytes only after the socket stream accepts each write.
+                                        out = ds.getOutputStream()
+                                        val buffer = ByteArray(128 * 1024)
+                                        var sent = 0L
+                                        var startTime = 0L
+                                        var lastUiUpdate = 0L
+                                        var lastQueueCardUpdate = 0L
+                                        var lastSpeedSampleTime = 0L
+                                        var lastSpeedSampleBytes = 0L
+                                        var displayedSpeed = 0.0
+                                        var lowBatteryWarned = false
+                                        var lastBatteryCheck = 0L
+                                        try {
+                                            while (true) {
+                                                if (awaitQueueResume(task)) {
+                                                    lastSpeedSampleTime = android.os.SystemClock.elapsedRealtime()
+                                                    lastSpeedSampleBytes = sent
+                                                    displayedSpeed = 0.0
+                                                }
+                                                val count = input.read(buffer)
+                                                if (count < 0) break
+                                                if (count == 0) continue
+                                                out.write(buffer, 0, count)
+                                                val now = android.os.SystemClock.elapsedRealtime()
+                                                if (sent == 0L) {
+                                                    startTime = now
+                                                    lastSpeedSampleTime = now
+                                                    lastSpeedSampleBytes = 0L
+                                                    lastBatteryCheck = now
+                                                    liveTransferName = task.name
+                                                    liveTransferSent = 0L
+                                                    liveTransferTotal = task.size
+                                                    liveTransferSpeed = 0.0
+                                                    liveTransferLastDataAt = now
+                                                    liveSpeedHandler.removeCallbacks(liveSpeedTicker)
+                                                    liveSpeedHandler.postDelayed(liveSpeedTicker, 200L)
+                                                }
+                                                digest?.update(buffer, 0, count)
+                                                sent += count
+                                                synchronized(queueLock) { task.sent = sent }
+                                                liveTransferSent = sent
+                                                liveTransferLastDataAt = now
                                             if (now - lastBatteryCheck >= 5000L) {
                                                 lastBatteryCheck = now
                                                 val battery = getSystemService(BATTERY_SERVICE) as BatteryManager
@@ -5369,7 +5392,7 @@ runOnUiThread {
                                         }
                                     } finally {
                                         try { input.close() } catch (_: Exception) {}
-                                        try { out.close() } catch (_: Exception) {}
+                                        try { out?.close() } catch (_: Exception) {}
                                     }
                                 } finally {
                                     try { ds.close() } catch (_: Exception) {}
