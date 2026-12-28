@@ -13,6 +13,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 object AppUpdateManager {
     private const val RELEASE_API = "https://api.github.com/repos/AbodyAlz12/PS4-Transfer-Pro/releases/latest"
@@ -120,10 +121,44 @@ object AppUpdateManager {
                 if (received < 1024L || (expected > 0L && received != expected)) {
                     throw IllegalStateException("ملف التحديث غير مكتمل؛ لم يتم تثبيته.")
                 }
-                val archive = activity.packageManager.getPackageArchiveInfo(partial.absolutePath, 0)
+                val signingFlag = if (Build.VERSION.SDK_INT >= 28)
+                    android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+                else android.content.pm.PackageManager.GET_SIGNATURES
+                val archive = activity.packageManager.getPackageArchiveInfo(partial.absolutePath, signingFlag)
                     ?: throw IllegalStateException("الملف الذي تم تنزيله ليس APK صالحاً.")
                 if (archive.packageName != activity.packageName) {
                     throw IllegalStateException("ملف التحديث لا يخص تطبيق PS4 Transfer Pro.")
+                }
+                val installedInfo = if (Build.VERSION.SDK_INT >= 33) {
+                    activity.packageManager.getPackageInfo(
+                        activity.packageName,
+                        android.content.pm.PackageManager.PackageInfoFlags.of(signingFlag.toLong())
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    activity.packageManager.getPackageInfo(activity.packageName, signingFlag)
+                }
+                fun certificateDigests(info: android.content.pm.PackageInfo): Set<String> {
+                    val signatures = if (Build.VERSION.SDK_INT >= 28) {
+                        val signing = info.signingInfo ?: return emptySet()
+                        if (signing.hasMultipleSigners()) signing.apkContentsSigners
+                        else signing.signingCertificateHistory
+                    } else {
+                        @Suppress("DEPRECATION")
+                        info.signatures ?: return emptySet()
+                    }
+                    return signatures.map { signature ->
+                        MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+                            .joinToString("") { byte -> "%02x".format(byte) }
+                    }.toSet()
+                }
+                val installedCertificates = certificateDigests(installedInfo)
+                val updateCertificates = certificateDigests(archive)
+                if (installedCertificates.isEmpty() || updateCertificates.isEmpty() ||
+                    installedCertificates != updateCertificates) {
+                    throw IllegalStateException(
+                        "توقيع التحديث لا يطابق توقيع التطبيق المثبت. أُوقف التثبيت لحماية بياناتك؛ يلزم بناء النسخة بالمفتاح الأصلي نفسه."
+                    )
                 }
                 if (apk.exists() && !apk.delete()) throw IllegalStateException("تعذر استبدال ملف التحديث السابق.")
                 if (!partial.renameTo(apk)) throw IllegalStateException("تعذر تجهيز ملف التحديث للتثبيت.")
