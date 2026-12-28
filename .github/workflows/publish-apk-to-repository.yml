@@ -4,12 +4,16 @@ on:
   workflow_dispatch:
   push:
     branches: [ main ]
-    paths:
-      - '.github/workflows/publish-apk-to-repository.yml'
+    paths-ignore:
+      - 'releases/**'
 
 permissions:
   actions: read
   contents: write
+
+concurrency:
+  group: publish-apk
+  cancel-in-progress: false
 
 jobs:
   publish-apk:
@@ -29,7 +33,7 @@ jobs:
           repository: ${{ github.repository }}
           path: downloaded-apk
 
-      - name: Place APK in the repository
+      - name: Validate and stage APK
         shell: bash
         run: |
           set -euo pipefail
@@ -41,7 +45,7 @@ jobs:
           file releases/PS4-Transfer-Pro.apk
           sha256sum releases/PS4-Transfer-Pro.apk
 
-      - name: Commit APK
+      - name: Commit APK to main
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -50,5 +54,5 @@ jobs:
             echo "APK is already up to date."
             exit 0
           fi
-          git commit -m "Add PS4 Transfer Pro APK download"
+          git commit -m "Release: add PS4 Transfer Pro APK"
           git push
