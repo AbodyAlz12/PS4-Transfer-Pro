@@ -2707,6 +2707,7 @@ class MainActivity : Activity() {
         // Prefer a seekable file descriptor so every HTTP byte-range request starts
         // at its offset immediately instead of rereading and discarding earlier bytes.
         var descriptor: android.os.ParcelFileDescriptor? = null
+        var descriptorFailure: Exception? = null
         try {
             descriptor = contentResolver.openFileDescriptor(uri, "r")
             if (descriptor != null) {
@@ -2715,17 +2716,38 @@ class MainActivity : Activity() {
                 try {
                     seekable.channel.position(start)
                     return seekable
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    descriptorFailure = error
                     try { seekable.close() } catch (_: Exception) {}
                 }
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            descriptorFailure = error
             try { descriptor?.close() } catch (_: Exception) {}
         }
         // SAF/cloud providers may expose a pipe rather than a seekable file.
-        // Preserve compatibility with those providers using the safe stream fallback.
-        val input = openPkgInputStream(uri)
-        try { skipInputFully(input, start) } catch (e: Exception) { input.close(); throw e }
+        // Preserve the descriptor failure if the stream fallback also fails.
+        val input = try {
+            openPkgInputStream(uri)
+        } catch (streamFailure: Exception) {
+            val descriptorDetail = descriptorFailure?.let { transferFailureDetails(it) }
+            if (descriptorDetail != null) {
+                throw java.io.IOException(
+                    "تعذر فتح مصدر PKG عبر واصف الملف ($descriptorDetail)، كما فشل فتح التدفق البديل (${transferFailureDetails(streamFailure)}).",
+                    streamFailure
+                )
+            }
+            throw streamFailure
+        }
+        try {
+            skipInputFully(input, start)
+        } catch (error: Exception) {
+            try { input.close() } catch (_: Exception) {}
+            throw java.io.IOException(
+                "تعذر الوصول إلى موضع $start داخل مصدر PKG: ${transferFailureDetails(error)}",
+                error
+            )
+        }
         return input
     }
 
@@ -3917,11 +3939,32 @@ runOnUiThread {
         setStatus("جارٍ إلغاء التنزيل...")
     }
 
+    private fun transferFailureDetails(error: Throwable): String {
+        val details = mutableListOf<String>()
+        var current: Throwable? = error
+        repeat(5) {
+            val cause = current ?: return@repeat
+            val type = cause.javaClass.simpleName.ifBlank { cause.javaClass.name }
+            val message = cause.message?.trim()?.takeIf { it.isNotEmpty() }
+            val detail = if (message == null) type else "$type: $message"
+            if (details.lastOrNull() != detail) details.add(detail)
+            current = cause.cause
+        }
+        return details.joinToString(" ← ").ifBlank { error.javaClass.name }
+    }
+
+    private fun logPkgTransferFailure(name: String, stage: String, error: Throwable) {
+        val detail = transferFailureDetails(error)
+        android.util.Log.e("PS4TransferPro", "$stage • $name • $detail", error)
+        recordTransfer("فشل نقل PKG", "$name • $stage • $detail")
+        setStatus("فشل $stage لملف PKG «$name»: $detail")
+    }
+
     private fun openPkgInputStream(uri: Uri): InputStream {
         return when (uri.scheme?.lowercase(Locale.ROOT)) {
             "file" -> java.io.FileInputStream(java.io.File(uri.path ?: throw IllegalArgumentException("مسار PKG غير صالح")))
-            "content" -> contentResolver.openInputStream(uri) ?: throw IllegalStateException("تعذر فتح ملف PKG")
-            else -> throw IllegalArgumentException("مصدر ملف PKG غير مدعوم")
+            "content" -> contentResolver.openInputStream(uri) ?: throw IllegalStateException("مزود الملفات أعاد مصدراً فارغاً لملف PKG (openInputStream رجع null).")
+            else -> throw IllegalArgumentException("مصدر ملف PKG غير مدعوم: ${uri.scheme ?: "بدون مخطط URI"}")
         }
     }
 
@@ -3954,7 +3997,11 @@ runOnUiThread {
                 if (magic[0] != 0x7f.toByte() || magic[1] != 0x43.toByte() || magic[2] != 0x4e.toByte() || magic[3] != 0x54.toByte())
                     throw Exception("الرابط أو الملف لا يحتوي على ترويسة PS4 PKG صحيحة.")
             }
-        } catch (e: Exception) { setStatus("تعذر قراءة مصدر PKG: " + (e.message ?: "خطأ غير معروف")); stopTransferKeepAlive(); return }
+        } catch (e: Exception) {
+            logPkgTransferFailure(name, "قراءة مصدر PKG", e)
+            stopTransferKeepAlive()
+            return
+        }
 
         Thread {
             var server: LocalPkgHttpServer? = null
@@ -3983,6 +4030,7 @@ runOnUiThread {
                             setStatus("أرسل PS4 جميع بيانات الملف. تحقق من شاشة التنزيلات على الجهاز لاكتمال التثبيت.")
                         }
                     },
+                    },
                     {
                         clearRemotePkgCache()
                         runOnUiThread {
@@ -3996,6 +4044,14 @@ runOnUiThread {
                                 if (::speedText.isInitialized && TransferRuntime.cancelRequested) speedText.text = ""
                                 if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
                             }
+                        }
+                    },
+                    { stage, error ->
+                        val detail = transferFailureDetails(error)
+                        android.util.Log.e("PS4TransferPro", "$stage • $name • $detail", error)
+                        runOnUiThread {
+                            recordTransfer("فشل نقل PKG", "$name • $stage • $detail")
+                            setStatus("فشل $stage لملف PKG «$name»: $detail")
                         }
                     }
                 )
