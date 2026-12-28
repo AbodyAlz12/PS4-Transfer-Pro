@@ -39,6 +39,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ImageView
 import android.widget.ProgressBar
@@ -813,8 +814,23 @@ class MainActivity : Activity() {
             setOnClickListener { showPs4AppsOptions() }
         })
         apps.addView(appsSearchRow)
-        ps4AppsCategoryBar = row().apply { gravity = Gravity.CENTER }
-        apps.addView(ps4AppsCategoryBar)
+        val categoryScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 64
+            )
+        }
+        ps4AppsCategoryBar = row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = HorizontalScrollView.LayoutParams(
+                HorizontalScrollView.LayoutParams.WRAP_CONTENT,
+                HorizontalScrollView.LayoutParams.MATCH_PARENT
+            )
+        }
+        categoryScroll.addView(ps4AppsCategoryBar)
+        apps.addView(categoryScroll)
         ps4AppsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         apps.addView(ps4AppsBox)
         // PS4 app catalogue is loaded lazily when its tab is opened.
@@ -2143,23 +2159,26 @@ class MainActivity : Activity() {
         val renderGeneration = ++ps4AppsRenderGeneration
         runOnUiThread {
             if (renderGeneration != ps4AppsRenderGeneration) return@runOnUiThread
+            val all = loadPs4Apps()
             ps4AppsCategoryBar.removeAllViews()
-            listOf("الكل", "أدوات", "متاجر", "مشغلات", "إعدادات", "أخرى").forEach { category ->
+            (listOf("الكل") + all.map { it.category }.filter { it.isNotBlank() }.distinct().sorted()).forEach { category ->
                 val active = ps4AppsCategory == category
                 val tab = text(category, 12.5f, if (active) Color.WHITE else gray, active)
                 tab.gravity = Gravity.CENTER
                 tab.includeFontPadding = true
                 tab.setLineSpacing(2f, 1.04f)
                 tab.minHeight = 58
-                tab.setPadding(3, 10, 3, 10)
+                tab.setPadding(12, 10, 12, 10)
+                tab.minWidth = 76
                 tab.background = rounded(if (active) blue else surfaceAlt, 12f)
-                tab.layoutParams = LinearLayout.LayoutParams(0, 58, 1f).apply { setMargins(2, 2, 2, 2) }
+                tab.layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 58
+                ).apply { setMargins(3, 2, 3, 2) }
                 if (active) tab.paintFlags = tab.paintFlags or Paint.UNDERLINE_TEXT_FLAG
                 tab.setOnClickListener { ps4AppsCategory = category; renderPs4Apps() }
                 ps4AppsCategoryBar.addView(tab)
             }
             ps4AppsBox.removeAllViews()
-            val all = loadPs4Apps()
             if (ps4AppsSortMode == "size_desc" || ps4AppsSortMode == "size_asc" ||
                 ps4AppsFilterMode == "large" || ps4AppsFilterMode == "small") {
                 resolveUnknownAppSizes(all)
@@ -2412,8 +2431,12 @@ class MainActivity : Activity() {
         }.setNegativeButton("إلغاء", null).show()
     }
 
-    private fun isPs4AppSourceOnly(entry: Ps4AppEntry): Boolean =
-        entry.id == "itemzflow" || entry.id == "ps4xplorer"
+    private fun isPs4AppSourceOnly(entry: Ps4AppEntry): Boolean {
+        if (entry.uri.isNotBlank()) return false
+        val path = try { URL(entry.url).path } catch (_: Exception) { "" }
+        return entry.id == "itemzflow" || entry.id == "ps4xplorer" ||
+            entry.id == "ps4mountpayload" || !path.endsWith(".pkg", ignoreCase = true)
+    }
 
     private fun openPs4AppSource(entry: Ps4AppEntry) {
         if (entry.url.isBlank()) {
@@ -2588,6 +2611,10 @@ class MainActivity : Activity() {
     }
 
     private fun installPs4App(entry: Ps4AppEntry) {
+        if (isPs4AppSourceOnly(entry)) {
+            openPs4AppSource(entry)
+            return
+        }
         if (entry.uri.isBlank() && entry.url.isBlank()) {
             setStatus("لا يوجد ملف PKG أو رابط تنزيل صالح لهذا التطبيق.")
             return
@@ -2800,6 +2827,10 @@ class MainActivity : Activity() {
     }
 
     private fun downloadPs4AppToDownloads(entry: Ps4AppEntry, startNow: Boolean = false) {
+        if (isPs4AppSourceOnly(entry)) {
+            openPs4AppSource(entry)
+            return
+        }
         if (queueRunning || urlDownloadRunning || phoneCopyRunning || directInstallServer != null) {
             setStatus("أوقف عملية النقل أو التثبيت الحالية أولاً، ثم حاول تنزيل التطبيق.")
             return
