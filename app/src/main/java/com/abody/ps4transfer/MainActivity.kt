@@ -216,7 +216,7 @@ class MainActivity : Activity() {
                 (if (liveTransferTotal > 0L) " / " + fmt(liveTransferTotal) else "") +
                 " • " + String.format(Locale.US, "%.2f MB/s", speed / 1048576.0) +
                 "\nالوقت المتبقي: " + eta
-            liveSpeedHandler.postDelayed(this, 200L)
+            liveSpeedHandler.postDelayed(this, 500L)
         }
     }
     @Volatile private var activeDataSocket: Socket? = null
@@ -429,7 +429,23 @@ class MainActivity : Activity() {
         val header = LinearLayout(this)
         header.orientation = LinearLayout.HORIZONTAL
         header.setPadding(24, 20, 24, 12)
-        header.addView(text("⚙", 22f, Color.WHITE, false).apply { contentDescription = "الإعدادات"; setPadding(10, 4, 10, 4); setOnClickListener { showPage(3) } })
+        val settingsButton = FrameLayout(this).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#142B49"))
+                cornerRadius = 12f
+                setStroke((2 * resources.displayMetrics.density).toInt().coerceAtLeast(2), Color.parseColor("#72C5FF"))
+            }
+            contentDescription = "الإعدادات"
+            layoutParams = LinearLayout.LayoutParams(46, 46)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showPage(3) }
+        }
+        settingsButton.addView(text("⚙", 23f, Color.WHITE, false).apply {
+            gravity = Gravity.CENTER
+            includeFontPadding = true
+        }, FrameLayout.LayoutParams(-1, -1))
+        header.addView(settingsButton)
         val title = text("PS4 Transfer Pro BETA", 21f, Color.WHITE, true)
         title.gravity = Gravity.CENTER
         title.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -464,7 +480,12 @@ class MainActivity : Activity() {
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
         progress.max = 100
         transferCard.addView(progress)
-        speedText = text("", 14f, gray, false)
+        speedText = text("", 14f, gray, false).apply {
+            typeface = Typeface.MONOSPACE
+            includeFontPadding = true
+            minLines = 3
+            setLineSpacing(3f, 1.02f)
+        }
         transferCard.addView(speedText)
         home.addView(transferCard)
 
@@ -838,7 +859,8 @@ class MainActivity : Activity() {
         // ===== شريط القوائم تحت =====
         navContainer = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#0F1A2E"))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 94)
+            minimumHeight = 94
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         }
         val indicator = View(this).apply {
             background = rounded(blue, 13f)
@@ -850,7 +872,8 @@ class MainActivity : Activity() {
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Color.TRANSPARENT)
-            setPadding(4, 4, 4, 4)
+            setPadding(4, 6, 4, 6)
+            minimumHeight = 82
         }
         navBtns = mutableListOf()
         val labels = listOf("🏠\nالرئيسية", "🔌\nاتصال", "📁\nملفات", "🎮\nPS4")
@@ -858,13 +881,14 @@ class MainActivity : Activity() {
             val b = text(labels[i], 11.5f, gray, true)
             b.gravity = Gravity.CENTER
             b.includeFontPadding = true
-            b.setLineSpacing(0f, 1.0f)
+            b.setLineSpacing(1f, 1.0f)
             b.maxLines = 2
             b.minLines = 2
-            b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+            b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                 setMargins(2, 2, 2, 2)
             }
-            b.setPadding(1, 1, 1, 1)
+            b.minimumHeight = 68
+            b.setPadding(2, 8, 2, 8)
             b.background = rounded(Color.TRANSPARENT, 13f)
             val index = i
             b.setOnClickListener { showPage(navPageIndices[index]) }
@@ -872,7 +896,7 @@ class MainActivity : Activity() {
             nav.addView(b)
         }
         nav.elevation = 2f
-        navContainer!!.addView(nav, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        navContainer!!.addView(nav, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         navContainer!!.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             moveNavIndicator(selectedPageIndex, false)
         }
@@ -912,6 +936,7 @@ class MainActivity : Activity() {
             try { frame.removeView(splashLayer) } catch (_: Exception) {}
         }.start()
         renderQueue()
+        showWhatsNewIfNeeded()
         AppUpdateManager.checkForUpdate(this) { version, notes, apkUrl ->
             val message = buildString {
                 append("الإصدار الجديد: ").append(version)
@@ -933,6 +958,28 @@ class MainActivity : Activity() {
         } else if (prefs.getBoolean("auto_connect", true) && prefs.getString("ip", "").orEmpty().isNotBlank()) {
             window.decorView.postDelayed({ if (!isFinishing) testConnection() }, 450L)
         }
+    }
+
+    private fun showWhatsNewIfNeeded() {
+        val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty().ifBlank { "1.3.0" }
+        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        if (prefs.getString("whats_new_ack_version", "") == version) return
+        val message = listOf(
+            "• إصلاح تحديث عداد قائمة النقل وعرض البايتات المنقولة.",
+            "• تحسين ثبات السرعة والوقت المتبقي وتقليل اهتزاز الأرقام.",
+            "• تحسين اتجاه RTL وارتفاع أوصاف تطبيقات PS4.",
+            "• تحسين تحميل صور التطبيقات والتخزين المؤقت وإعادة المحاولة.",
+            "• توضيح أخطاء قراءة ملفات PKG.",
+            "• تحسين توافق شريط التنقل مع أحجام الخطوط.",
+            "• الحفاظ على اختيار الملفات والإيقاف المؤقت والإلغاء ومدير FTP."
+        ).joinToString("\n")
+        AlertDialog.Builder(this)
+            .setTitle("ما الجديد في PS4 Transfer Pro $version")
+            .setMessage(message)
+            .setPositiveButton("فهمت") { _, _ -> prefs.edit().putString("whats_new_ack_version", version).apply() }
+            .setNegativeButton("إغلاق") { _, _ -> prefs.edit().putString("whats_new_ack_version", version).apply() }
+            .setCancelable(false)
+            .show()
     }
 
     private fun applyTheme(theme: String) {
@@ -2370,10 +2417,15 @@ class MainActivity : Activity() {
                     })
                     addView(line)
                     if (entry.description.isNotBlank() && !ps4AppsGridMode) addView(text(entry.description, 12f, gray, false).apply {
+                        layoutDirection = View.LAYOUT_DIRECTION_RTL
+                        textDirection = View.TEXT_DIRECTION_FIRST_STRONG_RTL
+                        textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                        gravity = Gravity.START
                         includeFontPadding = true
-                        setLineSpacing(4f, 1.06f)
-                        setPadding(56, 8, 2, 8)
-                        maxLines = 2
+                        setLineSpacing(4f, 1.08f)
+                        setPadding(8, 10, 8, 10)
+                        minLines = 2
+                        maxLines = 3
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     })
                     setOnClickListener { showPs4AppDetails(entry) }
@@ -5268,7 +5320,7 @@ runOnUiThread {
                                                 val measured = intervalBytes / intervalSeconds
                                                 // Prefer the newest real sample so a stale value cannot remain on screen.
                                                 displayedSpeed = if (displayedSpeed <= 0.0) measured else
-                                                    (displayedSpeed * 0.15) + (measured * 0.85)
+                                                    (displayedSpeed * 0.65) + (measured * 0.35)
                                                 lastSpeedSampleTime = now
                                                 lastSpeedSampleBytes = sent
                                                 liveTransferSpeed = displayedSpeed
@@ -5298,10 +5350,12 @@ runOnUiThread {
                                                     for (i in 0 until queueBox.childCount) {
                                                         val cardView = queueBox.getChildAt(i) as? LinearLayout ?: continue
                                                         val nameView = cardView.getChildAt(0) as? LinearLayout ?: continue
-                                                        val label = nameView.getChildAt(0) as? TextView
+                                                        val infoView = nameView.getChildAt(1) as? LinearLayout ?: continue
+                                                        val label = infoView.getChildAt(0) as? TextView
                                                         if (label?.text?.toString() == task.name) {
                                                             (cardView.getChildAt(1) as? TextView)?.text =
                                                                 fmt(sent) + " / " + fmt(task.size) + "  •  " + percent + "%"
+                                                            (cardView.getChildAt(2) as? ProgressBar)?.progress = percent
                                                             break
                                                         }
                                                     }
