@@ -23,7 +23,8 @@ class LocalPkgHttpServer(
     private val openFile: (Long, Long) -> InputStream,
     private val onProgress: (Long, Long, Double) -> Unit,
     private val onComplete: () -> Unit,
-    private val onStopped: () -> Unit
+    private val onStopped: () -> Unit,
+    private val onError: (String) -> Unit = {}
 ) : Closeable {
     private val server = ServerSocket()
     private val workers = Executors.newFixedThreadPool(4) { runnable ->
@@ -41,6 +42,7 @@ class LocalPkgHttpServer(
     @Volatile private var completedAt = 0L
     @Volatile private var completionReported = false
     @Volatile private var stoppedReported = false
+    @Volatile private var errorReported = false
     private var lastProgressTime = android.os.SystemClock.elapsedRealtime()
     private var lastProgressBytes = 0L
     @Volatile private var latestProgressBytes = 0L
@@ -175,8 +177,18 @@ class LocalPkgHttpServer(
                     output.flush()
                     if (remaining == 0L) lastActivity = System.currentTimeMillis()
                 }
-            } catch (_: Exception) {
-                // A client may close a range request early; a later range can retry it.
+            } catch (e: Exception) {
+                // PS4 may close a range early and retry it. Report source/read failures,
+                // but do not turn an expected client disconnect or user cancellation into a false error.
+                val expectedDisconnect = e is java.net.SocketException || e is SocketTimeoutException
+                if (!expectedDisconnect && running && !TransferRuntime.cancelRequested && !paused) {
+                    val shouldReport = synchronized(coverageLock) {
+                        if (errorReported) false else { errorReported = true; true }
+                    }
+                    if (shouldReport) {
+                        try { onError(e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName) } catch (_: Exception) {}
+                    }
+                }
             } finally {
                 activeSockets.remove(client)
             }
