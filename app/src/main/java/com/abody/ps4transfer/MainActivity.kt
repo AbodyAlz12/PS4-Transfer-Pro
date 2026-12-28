@@ -2080,23 +2080,65 @@ class MainActivity : Activity() {
         if (!ps4AppCoverLoading.add(key)) return
         ps4CoverExecutor.execute {
             var bitmap: Bitmap? = null
+            val imageCacheDir = File(this@MainActivity.cacheDir, "ps4-app-covers")
             try {
-                val connection = (URL(key).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5000
-                    readTimeout = 8000
-                    setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
-                    useCaches = true
+                if (!imageCacheDir.exists()) imageCacheDir.mkdirs()
+                val cacheName = MessageDigest.getInstance("SHA-256")
+                    .digest(key.toByteArray(Charsets.UTF_8))
+                    .joinToString("") { "%02x".format(it) } + ".img"
+                val cachedFile = File(imageCacheDir, cacheName)
+                if (cachedFile.isFile && cachedFile.length() in 1L..(4L * 1024L * 1024L)) {
+                    bitmap = BitmapFactory.decodeFile(cachedFile.absolutePath, BitmapFactory.Options().apply { inSampleSize = 2 })
                 }
-                try {
-                    val options = BitmapFactory.Options().apply { inSampleSize = 2 }
-                    connection.inputStream.use { bitmap = BitmapFactory.decodeStream(it, null, options) }
+                if (bitmap == null) {
+                    for (attempt in 0..2) {
+                        var connection: HttpURLConnection? = null
+                        val partial = File(imageCacheDir, cacheName + ".part")
+                        try {
+                            connection = (URL(key).openConnection() as HttpURLConnection).apply {
+                                connectTimeout = 7000
+                                readTimeout = 10000
+                                instanceFollowRedirects = true
+                                setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.3.0")
+                                useCaches = true
+                            }
+                            if (connection.responseCode !in 200..299) throw java.io.IOException("HTTP " + connection.responseCode)
+                            if (connection.contentLengthLong > 4L * 1024L * 1024L) throw java.io.IOException("Image exceeds cache limit")
+                            connection.inputStream.use { input ->
+                                FileOutputStream(partial).use { output ->
+                                    val buffer = ByteArray(32 * 1024)
+                                    var total = 0L
+                                    while (true) {
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        total += count
+                                        if (total > 4L * 1024L * 1024L) throw java.io.IOException("Image exceeds cache limit")
+                                        output.write(buffer, 0, count)
+                                    }
+                                    output.flush()
+                                }
+                            }
+                            if (!partial.isFile || partial.length() < 16L) throw java.io.IOException("Empty image response")
+                            if (cachedFile.exists()) cachedFile.delete()
+                            if (!partial.renameTo(cachedFile)) throw java.io.IOException("Could not cache image")
+                            bitmap = BitmapFactory.decodeFile(cachedFile.absolutePath, BitmapFactory.Options().apply { inSampleSize = 2 })
+                                ?: throw java.io.IOException("Unsupported image data")
+                            break
+                        } catch (_: Exception) {
+                            try { partial.delete() } catch (_: Exception) {}
+                            if (attempt < 2) try { Thread.sleep(350L * (attempt + 1)) } catch (_: InterruptedException) { break }
+                        } finally {
+                            connection?.disconnect()
+                        }
+                    }
                 }
-                finally { connection.disconnect() }
                 if (bitmap != null) ps4AppCoverCache[key] = bitmap!!
             } catch (_: Exception) {
             } finally { ps4AppCoverLoading.remove(key) }
             val result = bitmap
-            if (result != null) runOnUiThread { if (target.tag == key) { target.imageTintList = null; target.setImageBitmap(result) } }
+            if (result != null) runOnUiThread {
+                if (target.tag == key) { target.imageTintList = null; target.setImageBitmap(result) }
+            }
         }
     }
 
