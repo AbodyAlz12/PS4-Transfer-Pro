@@ -222,6 +222,32 @@ class MainActivity : Activity() {
     private lateinit var statsBytesText: TextView
     private lateinit var statsCountText: TextView
     @Volatile private var directInstallServer: LocalPkgHttpServer? = null
+    // Cache a remote PKG once when its host ignores HTTP Range; otherwise every
+    // PS4 range request would redownload and discard the entire preceding file.
+    private val remotePkgCacheLock = java.lang.Object()
+    private var remotePkgCacheUrl: String = ""
+    private var remotePkgCacheFile: File? = null
+
+    private fun clearRemotePkgCache() {
+        synchronized(remotePkgCacheLock) {
+            try { remotePkgCacheFile?.delete() } catch (_: Exception) {}
+            remotePkgCacheFile = null
+            remotePkgCacheUrl = ""
+        }
+    }
+
+    private fun openCachedRemoteRange(file: File, start: Long, end: Long): InputStream {
+        if (!file.isFile || file.length() <= end)
+            throw Exception("تعذر تجهيز نطاق ملف PKG المخزن مؤقتاً.")
+        val input = FileInputStream(file)
+        try {
+            input.channel.position(start)
+            return input
+        } catch (e: Exception) {
+            try { input.close() } catch (_: Exception) {}
+            throw e
+        }
+    }
     private val gameCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
     private val gameCoverMissCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val localPackageCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
@@ -2677,7 +2703,39 @@ class MainActivity : Activity() {
                     throw Exception("مصدر PKG أعاد نطاقاً غير مطابق أثناء التثبيت المباشر.")
             }
             val input = connection.inputStream
-            if (code == HttpURLConnection.HTTP_OK && start > 0L) skipInputFully(input, start)
+            if (code == HttpURLConnection.HTTP_OK && start > 0L) {
+                // Some download hosts silently ignore Range and return the whole PKG.
+                // Save that response once, then serve later offsets with local file seeks.
+                val cachedFile = synchronized(remotePkgCacheLock) {
+                    val existing = remotePkgCacheFile
+                    if (remotePkgCacheUrl == sourceUrl && existing != null &&
+                        existing.isFile && existing.length() > end) {
+                        try { input.close() } catch (_: Exception) {}
+                        connection.disconnect()
+                        existing
+                    } else {
+                        val temp = File.createTempFile("ps4-remote-pkg-", ".cache", cacheDir)
+                        try {
+                            input.use { source ->
+                                FileOutputStream(temp).use { destination ->
+                                    source.copyTo(destination, 1024 * 1024)
+                                }
+                            }
+                            if (temp.length() <= end)
+                                throw Exception("مصدر PKG أعاد ملفاً أقصر من النطاق المطلوب.")
+                            try { remotePkgCacheFile?.delete() } catch (_: Exception) {}
+                            remotePkgCacheUrl = sourceUrl
+                            remotePkgCacheFile = temp
+                            connection.disconnect()
+                            temp
+                        } catch (e: Exception) {
+                            try { temp.delete() } catch (_: Exception) {}
+                            throw e
+                        }
+                    }
+                }
+                return openCachedRemoteRange(cachedFile, start, end)
+            }
             return object : java.io.FilterInputStream(input) {
                 override fun close() {
                     try { super.close() } finally { connection.disconnect() }
@@ -3782,6 +3840,7 @@ runOnUiThread {
     }
 
     private fun startDirectInstallSource(name: String, size: Long, openRange: (Long, Long) -> InputStream) {
+        clearRemotePkgCache()
         if (phoneCopyRunning) {
             setStatus("انتظر انتهاء نقل ملف الهاتف إلى PS4 أولاً.")
             return
@@ -3835,6 +3894,7 @@ runOnUiThread {
                         }
                     },
                     {
+                        clearRemotePkgCache()
                         runOnUiThread {
                             if (directInstallServer === server) {
                                 directInstallServer = null
@@ -3889,6 +3949,7 @@ runOnUiThread {
                     stopTransferKeepAlive()
                 }
                 server?.close()
+                clearRemotePkgCache()
                 setStatus("فشل بدء التثبيت المباشر: " + (e.message ?: "خطأ غير معروف") + ". تأكد من تشغيل Remote Package Installer على PS4 والمنفذ 12800.")
             } finally {
                 connection?.disconnect()
