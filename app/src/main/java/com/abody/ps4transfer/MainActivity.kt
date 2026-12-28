@@ -2169,7 +2169,7 @@ class MainActivity : Activity() {
                 tab.setLineSpacing(2f, 1.04f)
                 tab.minHeight = 58
                 tab.setPadding(12, 10, 12, 10)
-                tab.minWidth = 76
+                tab.minimumWidth = 76
                 tab.background = rounded(if (active) blue else surfaceAlt, 12f)
                 tab.layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, 58
