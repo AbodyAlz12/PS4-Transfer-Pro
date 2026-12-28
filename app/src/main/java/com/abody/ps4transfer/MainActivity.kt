@@ -2151,6 +2151,7 @@ class MainActivity : Activity() {
                     clipChildren = false
                     clipToPadding = false
                     setPadding(if (ps4AppsGridMode) 7 else 14, if (ps4AppsGridMode) 7 else 12, if (ps4AppsGridMode) 7 else 14, if (ps4AppsGridMode) 7 else 12)
+                    if (ps4AppsGridMode) minimumHeight = 220
                     val line = row().apply {
                         clipChildren = false
                         clipToPadding = false
@@ -2313,7 +2314,14 @@ class MainActivity : Activity() {
                 } else ps4AppsBox.addView(itemCard)
                 }
                 renderIndex = batchEnd
-                if (renderIndex < visible.size) ps4AppsBox.postDelayed(renderBatch, 16L)
+                if (renderIndex < visible.size) {
+                    ps4AppsBox.postDelayed(renderBatch, 16L)
+                } else if (ps4AppsGridMode && appGridCount == 1) {
+                    // Keep the final incomplete row aligned to the same two-column grid.
+                    appGridRow?.addView(View(this@MainActivity).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                    })
+                }
             }
             renderBatch.run()
         }
