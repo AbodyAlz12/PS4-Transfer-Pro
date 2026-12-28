@@ -3572,8 +3572,15 @@ class MainActivity : Activity() {
             if (entry != null) downloadPs4AppToUri(entry, data.data!!)
         } else if (requestCode == 105 && resultCode == RESULT_OK && data?.data != null) {
             val treeUri = data.data!!
-            val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            try { contentResolver.takePersistableUriPermission(treeUri, if (flags == 0) Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION else flags) } catch (_: Exception) {}
+            val hasReadGrant = (data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0
+            val hasWriteGrant = (data.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0
+            val persistedFlags = when {
+                hasReadGrant && hasWriteGrant -> Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                hasReadGrant -> Intent.FLAG_GRANT_READ_URI_PERMISSION
+                hasWriteGrant -> Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                else -> Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            }
+            try { contentResolver.takePersistableUriPermission(treeUri, persistedFlags) } catch (_: Exception) {}
             val hasGrant = contentResolver.persistedUriPermissions.any { it.uri == treeUri && it.isReadPermission }
             if (!hasGrant) {
                 phoneTreeUri = null
