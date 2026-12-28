@@ -75,7 +75,14 @@ object AppUpdateManager {
             val right = b.getOrElse(i) { 0L }
             if (left != right) return left.compareTo(right)
         }
-        return 0
+        // A stable release is newer than a beta with the same numeric version.
+        val firstIsPreRelease = Regex("(?i)(alpha|beta|rc|pre)").containsMatchIn(first)
+        val secondIsPreRelease = Regex("(?i)(alpha|beta|rc|pre)").containsMatchIn(second)
+        return when {
+            firstIsPreRelease == secondIsPreRelease -> 0
+            firstIsPreRelease -> -1
+            else -> 1
+        }
     }
 
     fun downloadAndInstall(activity: Activity, apkUrl: String) {
