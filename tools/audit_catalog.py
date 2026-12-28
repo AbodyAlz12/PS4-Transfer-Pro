@@ -28,6 +28,27 @@ checks = {
         "UQAaudGJwDeqpZrgJH0YYhk7wVX_BYqV8fojCbBE-E6eRsGp" in source,
     "removed legacy music app is not seeded":
         'Ps4AppEntry("chordwave"' not in source,
+    "queue progress reads the title from the nested info column":
+        "val infoView = nameView.getChildAt(1) as? LinearLayout" in source,
+    "queue card updates both byte text and progress bar":
+        "(cardView.getChildAt(2) as? ProgressBar)?.progress = percent" in source,
+    "transfer speed uses a smoothed moving average":
+        "(displayedSpeed * 0.65) + (measured * 0.35)" in source,
+    "direct-install speed and ETA use bytes-per-second consistently":
+        'String.format(Locale.US, "%.2f MB/s", speed / 1_048_576.0)' in source and
+        "/ speed).toLong()" in source,
+    "app cover cache persists to disk and retries failed requests":
+        '"ps4-app-covers"' in source and "for (attempt in 0..2)" in source,
+    "Arabic app descriptions use RTL and adaptive height":
+        "View.TEXT_DIRECTION_FIRST_STRONG_RTL" in source and "maxLines = 3" in source,
+    "settings button has a visible light-blue border":
+        'Color.parseColor("#72C5FF")' in source,
+    "What's New acknowledgement is version-scoped":
+        '"whats_new_ack_version"' in source and "showWhatsNewIfNeeded()" in source,
+    "navigation height adapts to larger system fonts":
+        "LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)" in source,
+    "PKG source errors preserve provider details and remediation":
+        "تعذر فتح ملف PKG من مزود التخزين" in source,
 }
 failed = [label for label, passed in checks.items() if not passed]
 if failed:
