@@ -3533,8 +3533,8 @@ class MainActivity : Activity() {
                                     out.write(buffer, 0, count)
                                     received += count
                                     val now = android.os.SystemClock.elapsedRealtime()
-                                    if (now - lastSampleTime >= 300L) {
-                                        val measured = (received - lastSampleBytes) / ((now - lastSampleTime) / 1000.0)
+                                    if (now - lastSampleTime >= 300L || (total > 0L && received >= total)) {
+                                        val measured = (received - lastSampleBytes) / ((now - lastSampleTime).coerceAtLeast(1L) / 1000.0)
                                         speedBytes = if (speedBytes == 0.0) measured else speedBytes * 0.45 + measured * 0.55
                                         lastSampleTime = now
                                         lastSampleBytes = received
@@ -5217,8 +5217,8 @@ runOnUiThread {
                                                     setStatus("تنبيه: بطارية الهاتف منخفضة (" + level + "%).")
                                                 }
                                             }
-                                            if (now - lastSpeedSampleTime >= 200L) {
-                                                val intervalSeconds = (now - lastSpeedSampleTime) / 1000.0
+                                            if (now - lastSpeedSampleTime >= 200L || sent == task.size) {
+                                                val intervalSeconds = (now - lastSpeedSampleTime).coerceAtLeast(1L) / 1000.0
                                                 val intervalBytes = sent - lastSpeedSampleBytes
                                                 val measured = intervalBytes / intervalSeconds
                                                 // Prefer the newest real sample so a stale value cannot remain on screen.
@@ -6059,8 +6059,8 @@ runOnUiThread {
                                     dst.write(buffer, 0, count)
                                     copied += count
                                     val now = android.os.SystemClock.elapsedRealtime()
-                                    if (now - lastSample >= 300L) {
-                                        val measured = (copied - lastSampleBytes) / ((now - lastSample) / 1000.0)
+                                    if (now - lastSample >= 300L || copied >= totalSize) {
+                                        val measured = (copied - lastSampleBytes) / ((now - lastSample).coerceAtLeast(1L) / 1000.0)
                                         speedBytes = if (speedBytes <= 0.0) measured else speedBytes * 0.55 + measured * 0.45
                                         lastSample = now
                                         lastSampleBytes = copied
@@ -6230,8 +6230,8 @@ runOnUiThread {
                     output.write(buffer, 0, count)
                     copied += count
                     val now = android.os.SystemClock.elapsedRealtime()
-                    if (now - lastSample >= 200L) {
-                        val elapsedSeconds = (now - lastSample) / 1000.0
+                    if (now - lastSample >= 200L || (totalSize > 0L && copied >= totalSize)) {
+                        val elapsedSeconds = (now - lastSample).coerceAtLeast(1L) / 1000.0
                         val measured = (copied - lastSampleBytes) / elapsedSeconds
                         speedBytesPerSecond = if (speedBytesPerSecond <= 0.0) measured
                             else speedBytesPerSecond * 0.25 + measured * 0.75
