@@ -29,6 +29,9 @@ class LocalPkgHttpServer(
     private val workers = Executors.newFixedThreadPool(4) { runnable ->
         Thread(runnable, "pkg-http-client").apply { isDaemon = true }
     }
+    private val progressTicker = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "pkg-progress-ticker").apply { isDaemon = true }
+    }
     private val coverage = TreeMap<Long, Long>()
     private val coverageLock = java.lang.Object()
     private val activeSockets = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
@@ -40,6 +43,9 @@ class LocalPkgHttpServer(
     @Volatile private var stoppedReported = false
     private var lastProgressTime = android.os.SystemClock.elapsedRealtime()
     private var lastProgressBytes = 0L
+    @Volatile private var latestProgressBytes = 0L
+    @Volatile private var latestSpeedBytesPerSecond = 0.0
+    @Volatile private var lastUniqueProgressAt = android.os.SystemClock.elapsedRealtime()
     private val token = java.util.UUID.randomUUID().toString().replace("-", "")
     val requestPath: String = "/pkg/" + token + "/" +
         URLEncoder.encode(fileName, "UTF-8").replace("+", "%20")
@@ -50,6 +56,13 @@ class LocalPkgHttpServer(
         server.bind(InetSocketAddress("0.0.0.0", 0))
         server.soTimeout = 30000
         running = true
+        progressTicker.scheduleAtFixedRate({
+            if (!running) return@scheduleAtFixedRate
+            val now = android.os.SystemClock.elapsedRealtime()
+            val speed = if (now - lastUniqueProgressAt >= 650L || paused || TransferRuntime.paused) 0.0
+                else latestSpeedBytesPerSecond
+            try { onProgress(latestProgressBytes, fileSize, speed) } catch (_: Exception) {}
+        }, 0L, 200L, TimeUnit.MILLISECONDS)
         Thread({ acceptLoop() }, "pkg-http-server").apply { isDaemon = true }.start()
         return server.localPort
     }
@@ -221,12 +234,15 @@ class LocalPkgHttpServer(
             coverage[mergedStart] = mergedEnd
             progressBytes = coverage.entries.sumOf { it.value - it.key + 1L }.coerceAtMost(fileSize)
             val now = android.os.SystemClock.elapsedRealtime()
+            if (progressBytes > latestProgressBytes) lastUniqueProgressAt = now
+            latestProgressBytes = progressBytes
             val elapsed = now - lastProgressTime
             if (elapsed >= 200L || progressBytes >= fileSize) {
                 speed = if (elapsed > 0L) ((progressBytes - lastProgressBytes).coerceAtLeast(0L) / 1_048_576.0) /
                     (elapsed / 1000.0) else 0.0
                 lastProgressBytes = progressBytes
                 lastProgressTime = now
+                latestSpeedBytesPerSecond = speed
             } else {
                 speed = -1.0
             }
@@ -236,9 +252,7 @@ class LocalPkgHttpServer(
                 completedNow = true
             }
         }
-        if (speed >= 0.0) {
-            try { onProgress(progressBytes, fileSize, speed) } catch (_: Exception) {}
-        }
+        // UI updates are delivered by the fixed 200 ms ticker, not by every socket read.
         if (completedNow) {
             try { onComplete() } catch (_: Exception) {}
         }
@@ -274,6 +288,7 @@ class LocalPkgHttpServer(
         activeSockets.clear()
         try { server.close() } catch (_: Exception) {}
         workers.shutdownNow()
+        progressTicker.shutdownNow()
         if (!stoppedReported) {
             stoppedReported = true
             try { onStopped() } catch (_: Exception) {}
