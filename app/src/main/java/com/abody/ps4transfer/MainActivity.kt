@@ -845,6 +845,21 @@ class MainActivity : Activity() {
             try { frame.removeView(splashLayer) } catch (_: Exception) {}
         }.start()
         renderQueue()
+        AppUpdateManager.checkForUpdate(this) { version, notes, apkUrl ->
+            val message = buildString {
+                append("الإصدار الجديد: ").append(version)
+                append("\\n\\nالتعديلات الجديدة:")
+                append("\\n")
+                append(if (notes.isBlank()) "تحسينات عامة وإصلاحات للأخطاء." else notes)
+                append("\\n\\nهل تريد تنزيل التحديث الآن؟")
+            }
+            AlertDialog.Builder(this)
+                .setTitle("يتوفر تحديث جديد لـ PS4 Transfer Pro")
+                .setMessage(message)
+                .setPositiveButton("تحديث الآن") { _, _ -> AppUpdateManager.downloadAndInstall(this, apkUrl) }
+                .setNegativeButton("لاحقاً", null)
+                .show()
+        }
         // Automatic LAN discovery starts on launch; no need to open the connection tab.
         if (prefs.getBoolean("auto_discover_ps4", false)) {
             window.decorView.postDelayed({ if (!isFinishing && !discoveryRunning) discover() }, 900L)
@@ -6299,6 +6314,7 @@ runOnUiThread {
     }
     override fun onResume() {
         super.onResume()
+        AppUpdateManager.installPending(this)
         if (::pages.isInitialized && pages.size > 2 && (pages[2].parent as View).visibility == View.VISIBLE && showingPhoneFiles && hasPhoneStorageAccess()) showPhoneFiles()
         discoveryHandler.removeCallbacks(periodicDiscovery)
         discoveryHandler.postDelayed(periodicDiscovery, 1500L)
