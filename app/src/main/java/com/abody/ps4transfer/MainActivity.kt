@@ -836,9 +836,12 @@ class MainActivity : Activity() {
         // PS4 app catalogue is loaded lazily when its tab is opened.
 
         // ===== شريط القوائم تحت =====
+        val navBaseHeight = (64 * resources.displayMetrics.density).toInt()
         navContainer = FrameLayout(this).apply {
             setBackgroundColor(Color.parseColor("#0F1A2E"))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 94)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, navBaseHeight)
+            clipToPadding = false
+            clipChildren = false
         }
         val indicator = View(this).apply {
             background = rounded(blue, 13f)
@@ -894,8 +897,19 @@ class MainActivity : Activity() {
             )
         } catch (_: Exception) {}
         root.setOnApplyWindowInsetsListener { view, insets ->
-            view.setPadding(0, insets.systemWindowInsetTop, 0, 0)
-            navContainer?.setPadding(0, 0, 0, insets.systemWindowInsetBottom)
+            val bottomInset = insets.systemWindowInsetBottom.coerceAtLeast(0)
+            view.setPadding(0, insets.systemWindowInsetTop.coerceAtLeast(0), 0, 0)
+            navContainer?.let { bar ->
+                bar.setPadding(0, 0, 0, bottomInset)
+                val params = bar.layoutParams as? LinearLayout.LayoutParams
+                if (params != null) {
+                    val safeHeight = navBaseHeight + bottomInset
+                    if (params.height != safeHeight) {
+                        params.height = safeHeight
+                        bar.layoutParams = params
+                    }
+                }
+            }
             insets
         }
         root.requestApplyInsets()
