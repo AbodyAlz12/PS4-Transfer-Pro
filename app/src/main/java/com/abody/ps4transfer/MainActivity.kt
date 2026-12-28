@@ -525,12 +525,29 @@ class MainActivity : Activity() {
             setPadding(0, 12, 0, 8)
         }
         transferCard.addView(statusText)
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-        progress.max = 100
-        progress.progress = 0
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+            minimumHeight = 12
+            scaleY = 1.35f
+            progressDrawable = android.graphics.drawable.LayerDrawable(arrayOf(
+                rounded(Color.parseColor("#263750"), 100f),
+                android.graphics.drawable.ClipDrawable(
+                    rounded(blue, 100f), Gravity.START,
+                    android.graphics.drawable.ClipDrawable.HORIZONTAL
+                )
+            )).apply {
+                setId(0, android.R.id.background)
+                setId(1, android.R.id.progress)
+            }
+        }
         transferCard.addView(progress)
         speedText = text("ستظهر سرعة النقل والتقدم هنا عند بدء العملية", 13f, gray, false).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            includeFontPadding = true
+            minHeight = 46
             setPadding(0, 10, 0, 2)
+            setLineSpacing(2f, 1.04f)
         }
         transferCard.addView(speedText)
         home.addView(transferCard)
