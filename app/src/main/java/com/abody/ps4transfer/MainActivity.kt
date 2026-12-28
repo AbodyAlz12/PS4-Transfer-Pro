@@ -3971,9 +3971,21 @@ runOnUiThread {
 
     private fun openPkgInputStream(uri: Uri): InputStream {
         return when (uri.scheme?.lowercase(Locale.ROOT)) {
-            "file" -> java.io.FileInputStream(java.io.File(uri.path ?: throw IllegalArgumentException("مسار PKG غير صالح")))
-            "content" -> contentResolver.openInputStream(uri) ?: throw IllegalStateException("تعذر فتح ملف PKG")
-            else -> throw IllegalArgumentException("مصدر ملف PKG غير مدعوم")
+            "file" -> {
+                val path = uri.path ?: throw IllegalArgumentException("مسار ملف PKG غير صالح.")
+                val file = File(path)
+                if (!file.isFile || !file.canRead()) throw java.io.IOException("ملف PKG غير موجود أو لا توجد صلاحية لقراءته: " + path)
+                FileInputStream(file)
+            }
+            "content" -> try {
+                contentResolver.openInputStream(uri)
+                    ?: throw java.io.IOException("مزود الملفات أعاد مصدراً فارغاً لهذا الملف.")
+            } catch (e: Exception) {
+                throw java.io.IOException("تعذر فتح ملف PKG من مزود التخزين (" +
+                    (e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName) +
+                    "). أعد اختيار الملف من مدير الملفات المحلي أو امنح التطبيق صلاحية القراءة.", e)
+            }
+            else -> throw IllegalArgumentException("مصدر ملف PKG غير مدعوم: " + (uri.scheme ?: "بدون مخطط"))
         }
     }
 
