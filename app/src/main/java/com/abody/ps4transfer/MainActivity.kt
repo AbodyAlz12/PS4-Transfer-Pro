@@ -2632,6 +2632,26 @@ class MainActivity : Activity() {
     }
 
     private fun openPkgRange(uri: Uri, start: Long, end: Long): InputStream {
+        // Prefer a seekable file descriptor so every HTTP byte-range request starts
+        // at its offset immediately instead of rereading and discarding earlier bytes.
+        var descriptor: android.os.ParcelFileDescriptor? = null
+        try {
+            descriptor = contentResolver.openFileDescriptor(uri, "r")
+            if (descriptor != null) {
+                val seekable = android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor)
+                descriptor = null
+                try {
+                    seekable.channel.position(start)
+                    return seekable
+                } catch (_: Exception) {
+                    try { seekable.close() } catch (_: Exception) {}
+                }
+            }
+        } catch (_: Exception) {
+            try { descriptor?.close() } catch (_: Exception) {}
+        }
+        // SAF/cloud providers may expose a pipe rather than a seekable file.
+        // Preserve compatibility with those providers using the safe stream fallback.
         val input = openPkgInputStream(uri)
         try { skipInputFully(input, start) } catch (e: Exception) { input.close(); throw e }
         return input
