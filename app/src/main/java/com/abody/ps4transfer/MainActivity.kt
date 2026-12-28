@@ -2718,9 +2718,20 @@ class MainActivity : Activity() {
                     } else {
                         val temp = File.createTempFile("ps4-remote-pkg-", ".cache", cacheDir)
                         try {
+                            runOnUiThread {
+                                setStatus("مصدر ملف PKG لا يدعم تقسيم التحميل؛ جارٍ تجهيز نسخة مؤقتة لتجنب إعادة تنزيل الملف مع كل جزء...")
+                            }
                             input.use { source ->
                                 FileOutputStream(temp).use { destination ->
-                                    source.copyTo(destination, 1024 * 1024)
+                                    val buffer = ByteArray(1024 * 1024)
+                                    while (true) {
+                                        if (TransferRuntime.cancelRequested)
+                                            throw InterruptedException("أُلغيت عملية التثبيت المباشر.")
+                                        val count = source.read(buffer)
+                                        if (count < 0) break
+                                        if (count > 0) destination.write(buffer, 0, count)
+                                    }
+                                    destination.flush()
                                 }
                             }
                             if (temp.length() <= end)
