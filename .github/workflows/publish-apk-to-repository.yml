@@ -1,11 +1,10 @@
 name: Publish APK into repository
 
 on:
-  workflow_dispatch:
-  push:
-    branches: [ main ]
-    paths-ignore:
-      - 'releases/**'
+  workflow_run:
+    workflows: ["Build APK"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   actions: read
@@ -17,18 +16,32 @@ concurrency:
 
 jobs:
   publish-apk:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
 
-      - name: Download the verified APK build artifact
+      - name: Skip stale build artifacts
+        shell: bash
+        env:
+          BUILT_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          CURRENT_SHA="$(git rev-parse HEAD)"
+          if [ "$CURRENT_SHA" != "$BUILT_SHA" ]; then
+            echo "Skipping stale APK artifact from $BUILT_SHA; main is now $CURRENT_SHA."
+            exit 0
+          fi
+
+      - name: Download the APK from the successful build that triggered this workflow
         uses: actions/download-artifact@v4
         with:
           name: PS4-Transfer-Pro-APK
-          run-id: 52190160693
+          run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           path: downloaded-apk
@@ -54,5 +67,5 @@ jobs:
             echo "APK is already up to date."
             exit 0
           fi
-          git commit -m "Release: add PS4 Transfer Pro APK"
-          git push
+          git commit -m "Release: publish verified PS4 Transfer Pro APK"
+          git push origin HEAD:main
