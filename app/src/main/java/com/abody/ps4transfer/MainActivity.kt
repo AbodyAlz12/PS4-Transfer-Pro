@@ -6337,6 +6337,13 @@ runOnUiThread {
         discoveryHandler.removeCallbacks(periodicDiscovery)
         liveSpeedHandler.removeCallbacks(liveSpeedTicker)
         try { unregisterReceiver(transferCommandReceiver) } catch (_: Exception) {}
+        // Release image and metadata workers when the screen is destroyed.
+        try { ps4CoverExecutor.shutdownNow() } catch (_: Exception) {}
+        try { appSizeExecutor.shutdownNow() } catch (_: Exception) {}
+        try { gameCoverExecutor.shutdownNow() } catch (_: Exception) {}
+        if (!queueRunning && !phoneCopyRunning && directInstallServer == null) {
+            try { stopTransferKeepAlive() } catch (_: Exception) {}
+        }
         super.onDestroy()
     }
 
