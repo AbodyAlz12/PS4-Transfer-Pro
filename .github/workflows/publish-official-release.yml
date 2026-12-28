@@ -1,0 +1,92 @@
+name: Publish Official GitHub Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/publish-official-release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-official-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Create release and attach APK
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const tag = 'v1.0.0';
+            const assetPath = 'releases/PS4-Transfer-Pro.apk';
+
+            if (!fs.existsSync(assetPath)) {
+              core.setFailed('APK file not found at ' + assetPath);
+              return;
+            }
+
+            let release;
+            try {
+              const response = await github.rest.repos.getReleaseByTag({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                tag
+              });
+              release = response.data;
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              const response = await github.rest.repos.createRelease({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                tag_name: tag,
+                target_commitish: 'main',
+                name: 'PS4 Transfer Pro v1.0.0',
+                body: [
+                  'Initial official GitHub release of PS4 Transfer Pro.',
+                  '',
+                  '- Android package: com.abody.ps4transfer',
+                  '- Version: 1.0 (versionCode 1)',
+                  '- APK: attached below',
+                  '- Build type: Debug APK produced by the repository GitHub Actions build workflow.',
+                  '',
+                  'Install only if you trust this build and understand it is a debug build.'
+                ].join('\\n'),
+                draft: false,
+                prerelease: false
+              });
+              release = response.data;
+            }
+
+            const assetName = 'PS4-Transfer-Pro.apk';
+            const existing = release.assets.find(asset => asset.name === assetName);
+            if (existing) {
+              await github.rest.repos.deleteReleaseAsset({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                asset_id: existing.id
+              });
+            }
+
+            await github.rest.repos.uploadReleaseAsset({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              release_id: release.id,
+              name: assetName,
+              data: fs.readFileSync(assetPath),
+              headers: {
+                'content-type': 'application/vnd.android.package-archive',
+                'content-length': fs.statSync(assetPath).size
+              }
+            });
+
+            core.info('Published release: ' + release.html_url);
