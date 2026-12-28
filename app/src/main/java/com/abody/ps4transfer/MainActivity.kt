@@ -2782,7 +2782,7 @@ class MainActivity : Activity() {
 
     private fun downloadPs4AppToDownloads(entry: Ps4AppEntry, startNow: Boolean = false) {
         if (queueRunning || urlDownloadRunning || phoneCopyRunning || directInstallServer != null) {
-            setStatus("أنه عملية النقل أو التثبيت الحالية أولاً ثم حاول تنزيل التطبيق.")
+            setStatus("أوقف عملية النقل أو التثبيت الحالية أولاً، ثم حاول تنزيل التطبيق.")
             return
         }
         if (!startNow) {
