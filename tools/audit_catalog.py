@@ -6,6 +6,8 @@ import sys
 
 source_path = Path("app/src/main/java/com/abody/ps4transfer/MainActivity.kt")
 source = source_path.read_text(encoding="utf-8")
+server_path = Path("app/src/main/java/com/abody/ps4transfer/LocalPkgHttpServer.kt")
+server = server_path.read_text(encoding="utf-8")
 
 ids = re.findall(r'Ps4AppEntry\("([^"]+)"', source)
 if len(ids) != 150:
@@ -49,6 +51,14 @@ checks = {
         "LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)" in source,
     "PKG source errors preserve provider details and remediation":
         "تعذر فتح ملف PKG من مزود التخزين" in source,
+    "direct-install server reports real source read failures":
+        "private val onError: (String) -> Unit = {}" in server and
+        "onError(e.message" in server,
+    "direct-install progress is based on merged unique byte ranges":
+        "coverage.entries.sumOf { it.value - it.key + 1L }" in server and
+        "if (progressBytes > latestProgressBytes)" in server,
+    "direct-install notification speed uses MB/s conversion":
+        'String.format(Locale.US, "%.2f MB/s", speed / 1_048_576.0)' in source,
 }
 failed = [label for label, passed in checks.items() if not passed]
 if failed:
