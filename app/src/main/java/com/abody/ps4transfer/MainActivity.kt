@@ -172,7 +172,11 @@ class MainActivity : Activity() {
     private val remoteCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val coverExtractionTargets = java.util.concurrent.ConcurrentHashMap<String, MutableSet<ImageView>>()
     private val remoteDirectoryCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
-    private val ps4AppCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    // Bound decoded image memory; remote catalogs and game covers can grow over time.
+    private fun bitmapCache(maxBytes: Int) = object : android.util.LruCache<String, Bitmap>(maxBytes) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount.coerceAtLeast(1)
+    }
+    private val ps4AppCoverCache = bitmapCache(8 * 1024 * 1024)
     private val ps4AppCoverTargets = java.util.concurrent.ConcurrentHashMap<String, MutableSet<ImageView>>()
     private val ps4CoverExecutor = Executors.newFixedThreadPool(4)
     private val ps4AppCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -265,10 +269,10 @@ class MainActivity : Activity() {
             throw e
         }
     }
-    private val gameCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    private val gameCoverCache = bitmapCache(12 * 1024 * 1024)
     private val gameCoverMissCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
-    private val localPackageCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
-    private val remotePackageCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    private val localPackageCoverCache = bitmapCache(8 * 1024 * 1024)
+    private val remotePackageCoverCache = bitmapCache(8 * 1024 * 1024)
     private val gameCoverExecutor = Executors.newFixedThreadPool(4)
     private val gameCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val gameCoverTargets = java.util.concurrent.ConcurrentHashMap<String, MutableSet<ImageView>>()
