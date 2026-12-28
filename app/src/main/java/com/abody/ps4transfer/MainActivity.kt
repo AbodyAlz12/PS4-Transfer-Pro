@@ -5062,8 +5062,8 @@ runOnUiThread {
                                             ?: throw Exception("تعذر قراءة الملف من الهاتف"),
                                         4 * 1024 * 1024
                                     )
-                                    val out = BufferedOutputStream(ds.getOutputStream(), 512 * 1024)
-                                    val buffer = ByteArray(512 * 1024)
+                                    val out = BufferedOutputStream(ds.getOutputStream(), 128 * 1024)
+                                    val buffer = ByteArray(128 * 1024)
                                     var sent = 0L
                                     val startTime = android.os.SystemClock.elapsedRealtime()
                                     var lastUiUpdate = 0L
@@ -5920,8 +5920,8 @@ runOnUiThread {
                         remoteWriteStarted = true
                         val input = BufferedInputStream(contentResolver.openInputStream(source)
                             ?: throw Exception("تعذر قراءة الملف من الهاتف."), 4 * 1024 * 1024)
-                        val output = BufferedOutputStream(dataSocket.getOutputStream(), 512 * 1024)
-                        val buffer = ByteArray(512 * 1024)
+                        val output = BufferedOutputStream(dataSocket.getOutputStream(), 128 * 1024)
+                        val buffer = ByteArray(128 * 1024)
                         val started = android.os.SystemClock.elapsedRealtime()
                         var lastUi = started
                         var lastSample = started
@@ -6105,8 +6105,8 @@ runOnUiThread {
                 if (!writeReply.startsWith("1")) throw Exception(writeReply)
                 targetCreated = true
                 val input = BufferedInputStream(sourceData.getInputStream(), 4 * 1024 * 1024)
-                val output = BufferedOutputStream(targetData.getOutputStream(), 512 * 1024)
-                val buffer = ByteArray(512 * 1024)
+                val output = BufferedOutputStream(targetData.getOutputStream(), 128 * 1024)
+                val buffer = ByteArray(128 * 1024)
                 var copied = 0L
                 val started = android.os.SystemClock.elapsedRealtime()
                 var lastUpdate = started
