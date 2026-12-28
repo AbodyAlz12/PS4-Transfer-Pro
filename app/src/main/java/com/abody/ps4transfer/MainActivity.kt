@@ -3853,11 +3853,11 @@ runOnUiThread {
     }
 
     private fun startDirectInstallSource(name: String, size: Long, openRange: (Long, Long) -> InputStream) {
-        clearRemotePkgCache()
-        if (phoneCopyRunning) {
-            setStatus("انتظر انتهاء نقل ملف الهاتف إلى PS4 أولاً.")
+        if (queueRunning || urlDownloadRunning || phoneCopyRunning || directInstallServer != null) {
+            setStatus("انتظر انتهاء عملية النقل أو التثبيت الحالية أولاً.")
             return
         }
+        clearRemotePkgCache()
         saveAll()
         TransferRuntime.cancelRequested = false
         TransferRuntime.paused = false
@@ -5044,6 +5044,10 @@ runOnUiThread {
         saveAll()
         val directUri = pendingDirectInstallUri
         if (directUri != null) {
+            if (queueRunning || urlDownloadRunning || directInstallServer != null) {
+                setStatus("انتظر انتهاء عملية النقل أو التثبيت الحالية أولاً.")
+                return
+            }
             val name = pendingDirectInstallName
             val size = pendingDirectInstallSize
             pendingDirectInstallUri = null
