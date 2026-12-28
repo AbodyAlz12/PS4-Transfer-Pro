@@ -41,6 +41,9 @@ jobs:
             git push origin HEAD:refs/heads/${GITHUB_REF_NAME}
           fi
 
+      - name: Audit PS4 app catalogue and regression requirements
+        run: python3 tools/audit_catalog.py
+
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
 
