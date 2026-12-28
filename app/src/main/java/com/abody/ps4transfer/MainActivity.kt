@@ -2030,7 +2030,6 @@ class MainActivity : Activity() {
             "fournaise" to "https://store.brewology.com/v2/shots/ps4/8104/icon-7c5de098a5f8.png",
             "pkgmerger" to "https://store.brewology.com/v2/shots/ps4/7836/icon-67f548d69c5e.png",
             "p2ps" to "https://store.brewology.com/v2/shots/ps4/5137/icon-174eea0ff88b.png",
-            "apollo" to "https://store.brewology.com/v2/shots/ps4/380/icon-ddbd9b0b9724.png",
             "ps4mtp" to "https://store.brewology.com/v2/shots/ps4/421/icon-55a577d1e76f.png",
             "rpingen" to "https://store.brewology.com/v2/shots/ps4/373/icon-e0096d47731a.png",
             "savesigner" to "https://store.brewology.com/v2/shots/ps4/5161/icon-c447df9173d0.png",
