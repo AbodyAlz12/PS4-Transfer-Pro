@@ -2,55 +2,187 @@ package com.abody.ps4transfer
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.ContentValues
+import android.provider.MediaStore
+import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.BatteryManager
+import android.os.Build
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
+import java.util.UUID
 import android.provider.OpenableColumns
+import android.provider.DocumentsContract
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import java.io.BufferedReader
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
+import java.net.Inet4Address
+import java.net.NetworkInterface
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.URL
+import java.net.HttpURLConnection
 import java.util.Locale
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class MainActivity : Activity() {
+    // PS4_TRANSFER_PRO_UI_FIXES_2026_12_27
 
-    private val bg = Color.parseColor("#0B1220")
-    private val cardColor = Color.parseColor("#16213A")
-    private val blue = Color.parseColor("#1E88E5")
-    private val gray = Color.parseColor("#9FB3C8")
+    private var bg = Color.parseColor("#0B1220")
+    private var cardColor = Color.parseColor("#16213A")
+    private var blue = Color.parseColor("#2F80ED")
+    private var gray = Color.parseColor("#A8B6C8")
+    private var green = Color.parseColor("#16A085")
+    private var amber = Color.parseColor("#D99A32")
+    private var danger = Color.parseColor("#C6535B")
+    private var surfaceAlt = Color.parseColor("#202D43")
 
     private lateinit var pages: MutableList<LinearLayout>
     private lateinit var navBtns: MutableList<TextView>
+    private var navContainer: FrameLayout? = null
+    private var navIndicator: View? = null
+    private var selectedPageIndex: Int = 0
     private lateinit var ipInput: EditText
     private lateinit var portInput: EditText
     private lateinit var destInput: EditText
     private lateinit var statusText: TextView
-    private lateinit var connText: TextView
+    private lateinit var connStatusText: TextView
+    private lateinit var filesBackButton: Button
     private lateinit var speedText: TextView
-    private lateinit var pickedBox: LinearLayout
+    private lateinit var pauseButton: Button
+    private var activeProgressBar: ProgressBar? = null
     private lateinit var filesBox: LinearLayout
     private lateinit var pathText: TextView
     private lateinit var progress: ProgressBar
-    private var picked: List<Uri> = emptyList()
-    private var currentPath = "/data/pkg"
+    private var currentPath = "/"
+    private var pendingDownloadName = ""
+    @Volatile private var discoveryRunning = false
+    private var sortMode = "name_asc"
+    private var searchTerm = ""
+    private var pendingRemoteCopyPath: String? = null
+    private var pendingRemoteCopyName: String? = null
+    private var fileGridMode = true
+    private var pasteButton: Button? = null
+    private var fileViewModeButton: Button? = null
+    private var phoneFolderSelectButton: Button? = null
+    @Volatile private var phoneTreeUri: Uri? = null
+    @Volatile private var phoneCurrentDocId: String? = null
+    private val phoneFolderStack = mutableListOf<Pair<String, String>>()
+    @Volatile private var pendingPhoneCopyUri: Uri? = null
+    @Volatile private var pendingPhoneCopyName: String? = null
+    @Volatile private var showingPhoneFiles = true
+    private var urlDownloadControls: LinearLayout? = null
+    private var urlPauseButton: Button? = null
+    @Volatile private var urlDownloadConnection: HttpURLConnection? = null
+    @Volatile private var urlDownloadPaused = false
+    @Volatile private var urlDownloadCancelled = false
+    @Volatile private var urlDownloadRunning = false
+    @Volatile private var pendingUrlDownload = ""
+    @Volatile private var pendingUrlDownloadName = "download.bin"
+    private val urlDownloadLock = java.lang.Object()
+    private var lastCancelledSummary: String? = null
+    private lateinit var phoneSourceTab: TextView
+    private lateinit var ps4SourceTab: TextView
+    private lateinit var ps4AppsBox: LinearLayout
+    private lateinit var ps4AppsCategoryBar: LinearLayout
+    private var ps4AppsSearchTerm = ""
+    private var ps4AppsCategory = "الكل"
+    private var pendingLibraryUri: Uri? = null
+    private var pendingLibraryUrl: String? = null
+    private var pendingLibraryDownloadId: String? = null
+    private data class Ps4AppEntry(val id: String, val name: String, val description: String, val category: String, val version: String, val size: Long, val uri: String, val url: String)
+    private val remoteCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val ps4AppCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    private val ps4AppCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private data class TransferTask(
+        val id: String, val uri: Uri, val name: String, val size: Long,
+        var state: String = "queued", var sent: Long = 0L,
+        var error: String = "", var attempts: Int = 0, var sha256: String = ""
+    )
+    private data class PhoneFileEntry(
+        val name: String, val documentId: String, val uri: Uri,
+        val isDirectory: Boolean, val size: Long, val modified: Long, val mimeType: String
+    )
+    private val transferQueue = mutableListOf<TransferTask>()
+    private val queueLock = java.lang.Object()
+    @Volatile private var queueRunning = false
+    @Volatile private var queuePaused = false
+    @Volatile private var activeTaskId: String? = null
+    @Volatile private var activeDataSocket: Socket? = null
+    private val cancelledTaskIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private lateinit var queueBox: LinearLayout
+    private lateinit var queueSummary: TextView
+    private lateinit var statsBytesText: TextView
+    private lateinit var statsCountText: TextView
+    @Volatile private var directInstallServer: LocalPkgHttpServer? = null
+    private val gameCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    private val gameCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val gameCoverTargets = java.util.concurrent.ConcurrentHashMap<String, MutableSet<ImageView>>()
+    private var lastNotificationUpdate = 0L
+    private val transferCommandReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.getStringExtra(TransferKeepAliveService.EXTRA_COMMAND)) {
+                TransferKeepAliveService.ACTION_PAUSE -> {
+                    if (urlDownloadRunning) {
+                        urlDownloadPaused = true
+                        urlDownloadConnection?.disconnect()
+                        urlPauseButton?.text = tr("استئناف النقل")
+                    } else {
+                        directInstallServer?.setPaused(true)
+                        queuePaused = true
+                        if (::pauseButton.isInitialized) pauseButton.text = tr("استئناف النقل")
+                    }
+                    synchronized(queueLock) { queueLock.notifyAll() }
+                    synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
+                    setStatus("تم إيقاف النقل مؤقتاً من الإشعار.")
+                }
+                TransferKeepAliveService.ACTION_RESUME -> {
+                    if (urlDownloadRunning) {
+                        urlDownloadPaused = false
+                        urlPauseButton?.text = tr("إيقاف مؤقت")
+                    } else {
+                        directInstallServer?.setPaused(false)
+                        queuePaused = false
+                        if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
+                    }
+                    synchronized(queueLock) { queueLock.notifyAll() }
+                    synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
+                    setStatus("تم استئناف النقل من الإشعار.")
+                }
+                TransferKeepAliveService.ACTION_CANCEL -> {
+                    if (urlDownloadRunning) cancelUrlDownload() else cancelAllTransfers()
+                }
+            }
+        }
+    }
 
     private fun rounded(color: Int, radius: Float): GradientDrawable {
         val d = GradientDrawable()
@@ -61,7 +193,7 @@ class MainActivity : Activity() {
 
     private fun text(t: String, size: Float, color: Int, bold: Boolean): TextView {
         val v = TextView(this)
-        v.text = t
+        v.text = tr(t)
         v.textSize = size
         v.setTextColor(color)
         if (bold) v.typeface = Typeface.DEFAULT_BOLD
@@ -71,26 +203,38 @@ class MainActivity : Activity() {
     private fun card(): LinearLayout {
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
-        c.background = rounded(cardColor, 36f)
-        c.setPadding(36, 30, 36, 30)
+        c.background = rounded(cardColor, 22f)
+        c.setPadding(22, 20, 22, 20)
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        lp.setMargins(0, 0, 0, 28)
+        lp.setMargins(0, 0, 0, 18)
         c.layoutParams = lp
         return c
     }
 
     private fun smallBtn(t: String, action: () -> Unit): Button {
         val b = Button(this)
-        b.text = t
-        b.textSize = 14f
+        b.text = tr(t)
+        b.textSize = 13f
+        b.isAllCaps = false
+        b.typeface = Typeface.DEFAULT_BOLD
         b.setTextColor(Color.WHITE)
-        b.background = rounded(blue, 30f)
-        b.setPadding(10, 26, 10, 26)
+        val key = t.lowercase(Locale.ROOT)
+        val fill = when {
+            key.contains("حذف") || key.contains("مسح") || key.contains("إلغاء") -> danger
+            key.contains("مؤقت") || key.contains("pause") -> amber
+            key.contains("رفع") || key.contains("بدء") || key.contains("تثبيت") || key.contains("استئناف") || key.contains("resume") -> green
+            key.contains("اختيار") || key.contains("select") -> blue
+            else -> surfaceAlt
+        }
+        b.background = rounded(fill, 14f)
+        b.setPadding(10, 12, 10, 12)
+        b.minimumHeight = 46
+        b.elevation = if (fill == surfaceAlt) 0f else 1f
         val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        lp.setMargins(8, 8, 8, 8)
+        lp.setMargins(7, 7, 7, 7)
         b.layoutParams = lp
         b.setOnClickListener { action() }
         return b
@@ -107,8 +251,8 @@ class MainActivity : Activity() {
         v.setText(value)
         v.setTextColor(Color.WHITE)
         v.setHintTextColor(gray)
-        v.background = rounded(Color.parseColor("#0F1A2E"), 24f)
-        v.setPadding(30, 26, 30, 26)
+        v.background = rounded(Color.parseColor("#0F1A2E"), 16f)
+        v.setPadding(18, 16, 18, 16)
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -121,7 +265,15 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
-        currentPath = prefs.getString("dest", "/data/pkg") ?: "/data/pkg"
+        fileGridMode = prefs.getBoolean("file_grid_mode", true)
+        val savedPhoneTree = prefs.getString("phone_tree_uri", null)?.let { try { Uri.parse(it) } catch (_: Exception) { null } }
+        val hasSavedPhoneGrant = savedPhoneTree != null && contentResolver.persistedUriPermissions.any { it.uri == savedPhoneTree && it.isReadPermission }
+        phoneTreeUri = if (hasSavedPhoneGrant) savedPhoneTree else null
+        if (savedPhoneTree != null && !hasSavedPhoneGrant) prefs.edit().remove("phone_tree_uri").apply()
+        phoneCurrentDocId = phoneTreeUri?.let { try { DocumentsContract.getTreeDocumentId(it) } catch (_: Exception) { null } }
+        currentPath = if (prefs.getBoolean("remember_path", false)) prefs.getString("last_path", "/") ?: "/" else "/"
+        restoreQueue()
+        applyTheme(prefs.getString("theme", "night") ?: "night")
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
@@ -129,7 +281,7 @@ class MainActivity : Activity() {
 
         val header = LinearLayout(this)
         header.orientation = LinearLayout.HORIZONTAL
-        header.setPadding(40, 36, 40, 20)
+        header.setPadding(24, 20, 24, 12)
         header.addView(text("⚙", 22f, Color.WHITE, false))
         val title = text("PS4 Transfer Pro", 21f, Color.WHITE, true)
         title.gravity = Gravity.CENTER
@@ -149,7 +301,7 @@ class MainActivity : Activity() {
             val scroll = ScrollView(this)
             val col = LinearLayout(this)
             col.orientation = LinearLayout.VERTICAL
-            col.setPadding(36, 20, 36, 36)
+            col.setPadding(20, 14, 20, 24)
             scroll.addView(col)
             frame.addView(scroll)
             pages.add(col)
@@ -158,12 +310,6 @@ class MainActivity : Activity() {
 
         // ===== الرئيسية =====
         val home = page()
-        val connCard = card()
-        connText = text("🔴 غير متصل", 17f, Color.WHITE, true)
-        connCard.addView(connText)
-        connCard.addView(text("اضغط اختبار الاتصال من قائمة الاتصال", 13f, gray, false))
-        home.addView(connCard)
-
         home.addView(text("مركز النقل", 19f, Color.WHITE, true))
         val transferCard = card()
         statusText = text("الحالة: جاهز", 15f, Color.WHITE, false)
@@ -176,108 +322,721 @@ class MainActivity : Activity() {
         home.addView(transferCard)
 
         val r1 = row()
-        r1.addView(smallBtn("➕ نقل جديد") { pickFiles() })
-        r1.addView(smallBtn("📡 مسح الشبكة") { discover() })
+        r1.addView(actionTile("📁", "اختيار الملفات", blue) { pickFiles() })
+        r1.addView(actionTile("▶", "بدء النقل", green) { upload() })
+        r1.addView(actionTile("📦", "تثبيت مباشر", amber) { pickPkgForInstall() })
         home.addView(r1)
-        val r2 = row()
-        r2.addView(smallBtn("⬆ بدء الرفع") { upload() })
-        r2.addView(smallBtn("📁 ملفات PS4") { showPage(2) })
-        home.addView(r2)
 
-        home.addView(text("الملفات المختارة", 17f, Color.WHITE, true))
-        pickedBox = LinearLayout(this)
-        pickedBox.orientation = LinearLayout.VERTICAL
-        pickedBox.addView(text("ما اخترت شيء بعد، اضغط نقل جديد", 13f, gray, false))
-        home.addView(pickedBox)
+        val queueCard = card()
+        queueCard.addView(text("قائمة النقل", 17f, Color.WHITE, true))
+        queueSummary = text("لا توجد ملفات في قائمة النقل", 13f, gray, false)
+        queueCard.addView(queueSummary)
+        val queueActions = row()
+        queueActions.addView(smallBtn("إيقاف مؤقت") { pauseQueue() }.also { pauseButton = it })
+        queueActions.addView(smallBtn("إدارة القائمة") { showQueueTools() })
+        queueActions.addView(smallBtn("🔗 رابط") { showUrlDownloadDialog() })
+        queueCard.addView(queueActions)
+        urlDownloadControls = row().apply {
+            visibility = View.GONE
+            urlPauseButton = smallBtn("إيقاف مؤقت") { toggleUrlDownloadPause() }
+            addView(urlPauseButton)
+            addView(smallBtn("إلغاء التنزيل") { cancelUrlDownload() })
+        }
+        queueCard.addView(urlDownloadControls)
+        queueBox = LinearLayout(this)
+        queueBox.orientation = LinearLayout.VERTICAL
+        queueCard.addView(queueBox)
+        home.addView(queueCard)
+        renderQueue()
 
         // ===== الاتصال =====
         val conn = page()
         conn.addView(text("اتصال جديد", 19f, Color.WHITE, true))
         val connForm = card()
-        connForm.addView(text("عنوان IP متاع PS4", 14f, gray, false))
+        connForm.addView(text("عنوان IP لجهاز PS4", 14f, gray, false))
         ipInput = input(prefs.getString("ip", "192.168.1.50") ?: "192.168.1.50")
         connForm.addView(ipInput)
         connForm.addView(text("منفذ FTP", 14f, gray, false))
         portInput = input(prefs.getString("port", "2121") ?: "2121")
         connForm.addView(portInput)
         connForm.addView(text("مسار الوجهة على PS4", 14f, gray, false))
-        destInput = input(currentPath)
+        destInput = input(prefs.getString("dest", "/data/pkg") ?: "/data/pkg")
         connForm.addView(destInput)
         conn.addView(connForm)
+        val resultCard = card()
+        resultCard.addView(text("نتيجة الاتصال", 16f, Color.WHITE, true))
+        connStatusText = text("لم يتم اختبار الاتصال بعد", 14f, gray, false)
+        resultCard.addView(connStatusText)
+        conn.addView(resultCard)
         val r3 = row()
-        r3.addView(smallBtn("🔌 اختبار الاتصال") { testConnection() })
-        r3.addView(smallBtn("📡 مسح تلقائي") { discover() })
+        r3.addView(smallBtn("اختبار الاتصال") { testConnection() })
+        r3.addView(smallBtn("البحث عن PS4") { discover() })
         conn.addView(r3)
+        val diagnostics = card()
+        diagnostics.addView(text("أدوات فحص الاتصال", 16f, Color.WHITE, true))
+        diagnostics.addView(text("ابحث عن منفذ FTP المفتوح على عنوان الجهاز، أو قِس زمن استجابة خادم FTP.", 12f, gray, false))
+        val diagRow = row()
+        diagRow.addView(smallBtn("اكتشاف منفذ FTP") { autoDetectFtpPort() })
+        diagRow.addView(smallBtn("قياس الاستجابة") { measureFtpResponse() })
+        diagnostics.addView(diagRow)
+        conn.addView(diagnostics)
         val savedCard = card()
         savedCard.addView(text("🎮 الجهاز المحفوظ", 16f, Color.WHITE, true))
-        savedCard.addView(text("يتحفظ IP والمنفذ والمسار تلقائياً بعد كل عملية", 13f, gray, false))
+        savedCard.addView(text("يُحفظ عنوان IP والمنفذ ومسار الوجهة تلقائياً بعد كل عملية.", 13f, gray, false))
         conn.addView(savedCard)
 
         // ===== الملفات =====
         val files = page()
         files.addView(text("مدير الملفات", 19f, Color.WHITE, true))
-        val pathCard = card()
-        pathText = text("📂 " + currentPath, 15f, Color.WHITE, true)
+        val sourceTabs = row().apply { gravity = Gravity.CENTER }
+        phoneSourceTab = text("الهاتف", 15f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, 44, 1f)
+            setOnClickListener {
+                showingPhoneFiles = true
+                updateFileSourceTabs()
+                showPhoneFiles()
+            }
+        }
+        ps4SourceTab = text("PS4", 15f, gray, false).apply {
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, 44, 1f)
+            setOnClickListener {
+                showingPhoneFiles = false
+                updateFileSourceTabs()
+                showFiles()
+            }
+        }
+        sourceTabs.addView(phoneSourceTab)
+        sourceTabs.addView(ps4SourceTab)
+        files.addView(sourceTabs)
+        // PS4_TRANSFER_PRO_FILE_TOOLBAR: file-specific actions are available by long-press.
+        val pathCard = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8, 3, 8, 3) }
+        pathText = text("📂 " + currentPath, 12f, Color.WHITE, true).apply { maxLines = 1; includeFontPadding = true }
         pathCard.addView(pathText)
-        pathCard.addView(text("اضغط على مجلد للدخول، واضغط مطولاً على ملف للحذف", 12f, gray, false))
         files.addView(pathCard)
-        val r4 = row()
-        r4.addView(smallBtn("🔄 عرض الملفات") { showFiles() })
-        r4.addView(smallBtn("⬆ المجلد الأعلى") { goUp() })
-        files.addView(r4)
-        val r5 = row()
-        r5.addView(smallBtn("➕ مجلد جديد") {
-            askName("اسم المجلد الجديد") { makeFolder(it) }
+        val fileToolbar = row().apply { gravity = Gravity.CENTER; setPadding(0, 2, 0, 4) }
+        fun fileIcon(symbol: String, description: String, action: () -> Unit): TextView =
+            text(symbol, 22f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                contentDescription = tr(description)
+                layoutParams = LinearLayout.LayoutParams(0, 46, 1f)
+                background = rounded(surfaceAlt, 12f)
+                setOnClickListener { action() }
+            }
+        filesBackButton = Button(this).apply {
+            text = "↑"; textSize = 19f; isAllCaps = false; setTextColor(Color.WHITE)
+            background = rounded(surfaceAlt, 12f); minimumWidth = 0; minimumHeight = 0
+            setPadding(0, 0, 0, 0); layoutParams = LinearLayout.LayoutParams(0, 46, 1f)
+            visibility = View.GONE; contentDescription = tr("الرجوع للمجلد السابق")
+            setOnClickListener { goUp() }
+        }
+        fileToolbar.addView(filesBackButton)
+        fileToolbar.addView(fileIcon("+", "مجلد جديد") {
+            askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) }
         })
-        r5.addView(smallBtn("🏠 /data/pkg") {
-            currentPath = "/data/pkg"
-            destInput.setText(currentPath)
-            pathText.text = "📂 " + currentPath
-            showFiles()
-        })
-        files.addView(r5)
+        fileViewModeButton = Button(this).apply {
+            text = if (fileGridMode) "▦" else "☰"; textSize = 21f; isAllCaps = false
+            setTextColor(Color.WHITE); background = rounded(surfaceAlt, 12f)
+            minimumWidth = 0; minimumHeight = 0; setPadding(0, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(0, 46, 1f)
+            contentDescription = tr("تغيير طريقة عرض الملفات")
+            setOnClickListener {
+                fileGridMode = !fileGridMode
+                getSharedPreferences("ps4", MODE_PRIVATE).edit().putBoolean("file_grid_mode", fileGridMode).apply()
+                text = if (fileGridMode) "▦" else "☰"
+                if (showingPhoneFiles) showPhoneFiles() else showFiles()
+            }
+        }
+        fileToolbar.addView(fileViewModeButton)
+        fileToolbar.addView(fileIcon("⋮", "أدوات مدير الملفات") { showFileManagerTools() })
+        files.addView(fileToolbar)
+
         filesBox = LinearLayout(this)
         filesBox.orientation = LinearLayout.VERTICAL
-        filesBox.addView(text("اضغط عرض الملفات باش تظهر هنا", 13f, gray, false))
         files.addView(filesBox)
+        files.setPadding(16, 8, 16, 88)
 
-        // ===== الإعدادات =====
+        fun settingAction(target: LinearLayout, label: String, action: () -> Unit) {
+            val actionRow = row()
+            actionRow.addView(smallBtn(label, action))
+            target.addView(actionRow)
+        }
+        fun settingCard(): LinearLayout = card().apply {
+            setPadding(16, 12, 16, 12)
+            (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, 0, 0, 10)
+        }
+
+        // ===== الإعدادات: أقسام منفصلة وخيارات مرتبطة بوظائف فعلية =====
         val settings = page()
         settings.addView(text("الإعدادات والميزات", 19f, Color.WHITE, true))
-        val perf = card()
-        perf.addView(text("إعدادات الأداء", 16f, Color.WHITE, true))
-        perf.addView(switchRow("وضع السرعة القصوى", "fast"))
-        perf.addView(switchRow("وضع الاستقرار", "stable"))
-        perf.addView(switchRow("منع إطفاء الشاشة أثناء النقل", "awake"))
-        perf.addView(switchRow("فحص سلامة الملف قبل النقل", "check"))
-        perf.addView(switchRow("إعادة المحاولة تلقائياً عند الفشل", "retry"))
-        settings.addView(perf)
-        val info = card()
+
+        val transferSettings = settingCard()
+        transferSettings.addView(text("🚀 النقل والأداء", 16f, Color.WHITE, true))
+        transferSettings.addView(switchRow("إعادة محاولة الملفات المتعثرة تلقائياً", "auto_retry"))
+        transferSettings.addView(text("عدد محاولات إعادة النقل", 13f, gray, false))
+        settingAction(transferSettings, "تحديد عدد المحاولات") { chooseRetryLimit() }
+        transferSettings.addView(switchRow("إبقاء الشاشة مضاءة أثناء استخدام التطبيق", "awake"))
+        transferSettings.addView(switchRow("وضع السرعة القصوى للنقل", "max_speed"))
+        transferSettings.addView(switchRow("وضع الاستقرار للاتصالات البطيئة", "stable"))
+        settings.addView(transferSettings)
+
+        val connectionSettings = settingCard()
+        connectionSettings.addView(text("🔌 الاتصال بجهاز PS4", 16f, Color.WHITE, true))
+        connectionSettings.addView(switchRow("الاتصال تلقائياً بجهاز PS4 عند فتح التطبيق", "auto_connect"))
+        connectionSettings.addView(switchRow("البحث التلقائي عن PS4 عند فتح التطبيق", "auto_discover_ps4"))
+        settings.addView(connectionSettings)
+
+        val fileSettings = settingCard()
+        fileSettings.addView(text("📁 مدير الملفات", 16f, Color.WHITE, true))
+        fileSettings.addView(switchRow("تذكر آخر مجلد في مدير الملفات", "remember_path"))
+        fileSettings.addView(switchRow("إظهار الملفات المخفية", "show_hidden_files"))
+        settings.addView(fileSettings)
+
+        val safetySettings = settingCard()
+        safetySettings.addView(text("🛡️ التنبيهات والحماية", 16f, Color.WHITE, true))
+        safetySettings.addView(switchRow("تأكيد قبل حذف الملفات من PS4", "confirm_delete"))
+        safetySettings.addView(switchRow("تأكيد قبل مسح المهام غير النشطة", "confirm_clear_queue"))
+        safetySettings.addView(switchRow("تنبيه عند انخفاض البطارية", "battery_alert"))
+        safetySettings.addView(text("حد تنبيه البطارية", 13f, gray, false))
+        settingAction(safetySettings, "تغيير حد البطارية") { chooseBatteryThreshold() }
+        settings.addView(safetySettings)
+
+        val notificationSettings = settingCard()
+        notificationSettings.addView(text("🔔 الإشعارات", 16f, Color.WHITE, true))
+        notificationSettings.addView(switchRow("أزرار التحكم في إشعار النقل", "notification_controls"))
+        notificationSettings.addView(text("عند إيقافها تختفي أزرار الإيقاف والاستئناف والإلغاء من إشعار خدمة النقل.", 12f, gray, false))
+        settings.addView(notificationSettings)
+
+        val appearance = settingCard()
+        appearance.addView(text("🎨 المظهر واللغة", 16f, Color.WHITE, true))
+        val appearanceActions = row()
+        appearanceActions.addView(smallBtn("🎨 تغيير السمة") { chooseTheme() })
+        appearanceActions.addView(smallBtn("🌐 اللغة") { chooseLanguage() })
+        appearance.addView(appearanceActions)
+        settings.addView(appearance)
+
+        val history = settingCard()
+        history.addView(text("📊 السجل والإحصائيات", 16f, Color.WHITE, true))
+        history.addView(switchRow("حفظ سجل عمليات النقل", "history_enabled"))
+        settingAction(history, "📜 سجل النقل") { showHistory() }
+        val statsPrefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        val statsEnglish = prefs.getString("language", "ar") == "en"
+        statsBytesText = text((if (statsEnglish) "Data transferred: " else "البيانات المنقولة: ") + fmt(statsPrefs.getLong("stats_bytes", 0L)), 13f, gray, false)
+        statsCountText = text((if (statsEnglish) "Successful: " else "عمليات ناجحة: ") + statsPrefs.getInt("stats_success", 0) +
+            (if (statsEnglish) " • Failed: " else " • فاشلة: ") + statsPrefs.getInt("stats_failed", 0), 13f, gray, false)
+        history.addView(statsBytesText)
+        history.addView(statsCountText)
+        settings.addView(history)
+
+        val info = settingCard()
         info.addView(text("ℹ عن التطبيق", 16f, Color.WHITE, true))
-        info.addView(text("PS4 Transfer Pro\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\nالمنفذ الافتراضي 2121", 13f, gray, false))
+        val aboutText = if (prefs.getString("language", "ar") == "en") "PS4 Transfer Pro\\nTransfer PKG files from your phone to PS4 over FTP\\nDefault port: 2121" else "PS4 Transfer Pro\\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\\nالمنفذ الافتراضي 2121"
+        info.addView(text(aboutText, 13f, gray, false))
         settings.addView(info)
 
+        // ===== مكتبة تطبيقات PS4 =====
+        val apps = page()
+        val appsHeader = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        val appsTitle = text("تطبيقات PS4", 19f, Color.WHITE, true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        appsHeader.addView(appsTitle)
+        val appsSources = TextView(this).apply {
+            text = "المصادر"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(54, 48)
+            setOnClickListener { showOfficialPs4Libraries() }
+        }
+        appsHeader.addView(appsSources)
+        val appsAdd = TextView(this).apply {
+            text = "+"
+            textSize = 28f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = null
+            includeFontPadding = true
+            layoutParams = LinearLayout.LayoutParams(44, 48)
+            setOnClickListener { showAddPs4AppOptions() }
+            contentDescription = tr("إضافة تطبيق")
+        }
+        appsHeader.addView(appsAdd)
+        apps.addView(appsHeader)
+        val appsSearch = input("").apply {
+            hint = tr("ابحث باسم التطبيق")
+            setSingleLine(true)
+            setPadding(16, 8, 16, 8)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    ps4AppsSearchTerm = s?.toString()?.trim().orEmpty()
+                    renderPs4Apps()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
+        val appsSearchRow = row().apply {
+            gravity = Gravity.CENTER
+            setPadding(24, 0, 24, 0)
+        }
+        appsSearch.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 46).apply {
+            setMargins(0, 2, 0, 4)
+        }
+        appsSearch.textSize = 13f
+        appsSearchRow.addView(appsSearch)
+        apps.addView(appsSearchRow)
+        ps4AppsCategoryBar = row().apply { gravity = Gravity.CENTER }
+        apps.addView(ps4AppsCategoryBar)
+        ps4AppsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        apps.addView(ps4AppsBox)
+        renderPs4Apps()
+        refreshPs4AppCatalog()
+
         // ===== شريط القوائم تحت =====
-        val nav = LinearLayout(this)
-        nav.orientation = LinearLayout.HORIZONTAL
-        nav.setBackgroundColor(Color.parseColor("#0F1A2E"))
-        nav.setPadding(10, 14, 10, 14)
+        navContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#0F1A2E"))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 82)
+        }
+        val indicator = View(this).apply {
+            background = rounded(blue, 13f)
+            alpha = 0.95f
+            elevation = 0f
+        }
+        navIndicator = indicator
+        navContainer!!.addView(indicator, FrameLayout.LayoutParams(1, FrameLayout.LayoutParams.MATCH_PARENT))
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.TRANSPARENT)
+            setPadding(4, 4, 4, 4)
+        }
         navBtns = mutableListOf()
-        val labels = listOf("🏠\nالرئيسية", "🔌\nالاتصال", "📁\nالملفات", "⚙\nالإعدادات")
+        val labels = listOf("🏠\nالرئيسية", "🔌\nاتصال", "📁\nملفات", "⚙\nإعدادات", "🎮\nPS4")
         for (i in labels.indices) {
-            val b = text(labels[i], 13f, gray, false)
+            val b = text(labels[i], 11.5f, gray, true)
             b.gravity = Gravity.CENTER
-            b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            b.setPadding(0, 10, 0, 10)
+            b.includeFontPadding = true
+            b.maxLines = 2
+            b.minLines = 2
+            b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                setMargins(2, 2, 2, 2)
+            }
+            b.setPadding(1, 4, 1, 4)
+            b.background = rounded(Color.TRANSPARENT, 13f)
             val index = i
             b.setOnClickListener { showPage(index) }
             navBtns.add(b)
             nav.addView(b)
         }
-        root.addView(nav)
+        nav.elevation = 2f
+        navContainer!!.addView(nav, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        navContainer!!.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            moveNavIndicator(selectedPageIndex, false)
+        }
+        root.addView(navContainer)
 
+        window.statusBarColor = bg
+        window.navigationBarColor = Color.parseColor("#0F1A2E")
         setContentView(root)
+        try {
+            if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 501)
+            val filter = IntentFilter(TransferKeepAliveService.ACTION_COMMAND)
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(transferCommandReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            else registerReceiver(transferCommandReceiver, filter)
+        } catch (_: Exception) {}
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            view.setPadding(0, insets.systemWindowInsetTop, 0, 0)
+            navContainer?.setPadding(0, 0, 0, insets.systemWindowInsetBottom)
+            insets
+        }
+        root.requestApplyInsets()
         showPage(0)
+        renderQueue()
+        // Automatic LAN discovery starts on launch; no need to open the connection tab.
+        if (prefs.getBoolean("auto_discover_ps4", true)) {
+            window.decorView.postDelayed({ if (!isFinishing && !discoveryRunning) discover() }, 900L)
+        } else if (prefs.getBoolean("auto_connect", true) && prefs.getString("ip", "").orEmpty().isNotBlank()) {
+            window.decorView.postDelayed({ if (!isFinishing) testConnection() }, 450L)
+        }
+    }
+
+    private fun applyTheme(theme: String) {
+        when (theme) {
+            "black" -> {
+                bg = Color.parseColor("#080808")
+                cardColor = Color.parseColor("#191919")
+                blue = Color.parseColor("#2F80ED")
+                green = Color.parseColor("#159D82")
+                amber = Color.parseColor("#C58B2A")
+                danger = Color.parseColor("#C6535B")
+                surfaceAlt = Color.parseColor("#242424")
+                gray = Color.parseColor("#B0B0B0")
+            }
+            "purple" -> {
+                bg = Color.parseColor("#140D22")
+                cardColor = Color.parseColor("#26183A")
+                blue = Color.parseColor("#A56BDE")
+                green = Color.parseColor("#2CA58D")
+                amber = Color.parseColor("#D49B43")
+                danger = Color.parseColor("#C65B78")
+                surfaceAlt = Color.parseColor("#342448")
+                gray = Color.parseColor("#C6B5D8")
+            }
+            else -> {
+                bg = Color.parseColor("#0B1220")
+                cardColor = Color.parseColor("#16213A")
+                blue = Color.parseColor("#2F80ED")
+                green = Color.parseColor("#16A085")
+                amber = Color.parseColor("#D99A32")
+                danger = Color.parseColor("#C6535B")
+                surfaceAlt = Color.parseColor("#202D43")
+                gray = Color.parseColor("#A8B6C8")
+            }
+        }
+    }
+
+    private fun chooseTheme() {
+        val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+        val labels = if (english) arrayOf("Night blue", "Black", "Purple") else arrayOf("أزرق ليلي", "أسود", "بنفسجي")
+        val values = arrayOf("night", "black", "purple")
+        val current = getSharedPreferences("ps4", MODE_PRIVATE).getString("theme", "night")
+        val selected = values.indexOf(current).coerceAtLeast(0)
+        AlertDialog.Builder(this).setTitle(tr("سمة التطبيق"))
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("theme", values[which]).apply()
+                dialog.dismiss()
+                recreate()
+            }.setNegativeButton(tr("إلغاء"), null).show()
+    }
+
+    private fun chooseRetryLimit() {
+        val values = intArrayOf(1, 2, 3, 5, 8)
+        val labels = values.map { "$it" }.toTypedArray()
+        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        val selected = values.indexOf(prefs.getInt("retry_limit", 3)).coerceAtLeast(0)
+        AlertDialog.Builder(this).setTitle(tr("عدد محاولات إعادة النقل"))
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                prefs.edit().putInt("retry_limit", values[which]).apply()
+                dialog.dismiss()
+                setStatus("تم حفظ عدد محاولات إعادة النقل: " + values[which])
+            }.setNegativeButton(tr("إلغاء"), null).show()
+    }
+
+    private fun chooseBatteryThreshold() {
+        val values = intArrayOf(5, 10, 15, 20, 25, 30)
+        val labels = values.map { "$it%" }.toTypedArray()
+        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        val selected = values.indexOf(prefs.getInt("battery_threshold", 15)).coerceAtLeast(0)
+        AlertDialog.Builder(this).setTitle(tr("حد تنبيه البطارية"))
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                prefs.edit().putInt("battery_threshold", values[which]).apply()
+                dialog.dismiss()
+                setStatus("تم حفظ حد تنبيه البطارية: " + values[which] + "%")
+            }.setNegativeButton(tr("إلغاء"), null).show()
+    }
+
+    private fun chooseLanguage() {
+        val labels = arrayOf("العربية", "English")
+        val values = arrayOf("ar", "en")
+        val current = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar")
+        val selected = values.indexOf(current).coerceAtLeast(0)
+        showDarkDialog(AlertDialog.Builder(this).setTitle(tr("لغة التطبيق"))
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("language", values[which]).apply()
+                dialog.dismiss()
+                recreate()
+            }.setNegativeButton("إلغاء", null))
+    }
+
+    private fun tr(value: String): String {
+        if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") != "en") return value
+        val connectionPrefixes = listOf(
+            "✓ الاتصال ناجح" to "✓ Connection successful",
+            "✕ فشل الاتصال:" to "✕ Connection failed:",
+            "تم العثور على خادم FTP في الجهاز:" to "FTP server found at:",
+            "لم يتم العثور على PS4." to "PS4 not found.",
+            "تعذر البحث عن PS4:" to "Could not find PS4:",
+            "جارٍ اختبار الاتصال..." to "Testing connection...",
+            "جارٍ تحديد شبكة Wi-Fi والبحث عن جهاز PS4..." to "Searching the Wi-Fi network for PS4...",
+            "أدخل رقم منفذ صالحاً قبل البحث." to "Enter a valid FTP port before searching.",
+            "جارٍ فحص منافذ FTP الشائعة على " to "Scanning common FTP ports on ",
+            "تم العثور على خدمة FTP على المنفذ " to "FTP service found on port ",
+            "جارٍ قياس زمن استجابة خادم FTP..." to "Measuring FTP server response time...",
+            "الخادم يستجيب • زمن الاتصال وأمر PWD: " to "Server responded • connection and PWD time: ",
+            "فشل قياس الاستجابة:" to "Response measurement failed:"
+        )
+        val connectionMatch = connectionPrefixes.firstOrNull { value.startsWith(it.first) }
+        if (connectionMatch != null) return connectionMatch.second + value.removePrefix(connectionMatch.first)
+        val translations = mapOf(
+            "الرئيسية" to "Home", "الاتصال" to "Connection", "الملفات" to "Files", "الإعدادات" to "Settings",
+            "🏠\nالرئيسية" to "🏠\nHome", "🔌\nالاتصال" to "🔌\nConnection", "📁\nالملفات" to "📁\nFiles", "⚙\nالإعدادات" to "⚙\nSettings",
+            "مركز النقل" to "Transfer Center", "الحالة: جاهز" to "Status: Ready",
+            "＋ اختيار ملفات" to "＋ Select files", "↑ رفع إلى PS4" to "↑ Upload to PS4",
+            "اختيار الملفات" to "Choose files", "بدء النقل" to "Start transfer", "تثبيت مباشر" to "Direct install",
+            "الاتصال تلقائياً بجهاز PS4 عند فتح التطبيق" to "Connect to PS4 automatically on app launch",
+            "إعادة محاولة الملفات المتعثرة تلقائياً" to "Automatically retry failed transfers",
+            "تنبيه عند انخفاض البطارية إلى 15%" to "Warn when battery drops to 15%",
+            "أزرار التحكم في إشعار النقل" to "Show controls in transfer notification",
+            "إعدادات النقل والاتصال" to "Transfer and connection settings",
+"إبقاء الشاشة مضاءة أثناء استخدام التطبيق" to "Keep screen awake while using the app",
+            "إلغاء وإزالة من القائمة" to "Cancel and remove from queue",
+            "إلغاء الملف من قائمة النقل" to "Cancel file from transfer queue",
+            "إلغاء الملف" to "Cancel file",
+            "ملف PKG" to "PKG file",
+            "↑ بدء النقل" to "↑ Start transfer", "تثبيت مباشر من ملف" to "Install directly from file",
+            "▦ مدير الملفات" to "▦ File manager", "⌁ الاتصال" to "⌁ Connection",
+            "الملفات المختارة" to "Selected files", "لم تختر ملفات بعد. اضغط «اختيار ملفات» للبدء." to "No files selected. Tap Select files to begin.",
+            "اتصال جديد" to "New connection", "عنوان IP لجهاز PS4" to "PS4 IP address",
+            "منفذ FTP" to "FTP port", "مسار الوجهة على PS4" to "PS4 destination path",
+            "نتيجة الاتصال" to "Connection result", "لم يتم اختبار الاتصال بعد" to "Connection has not been tested yet",
+            "اختبار الاتصال" to "Test connection", "البحث عن PS4" to "Find PS4",
+            "🎮 الجهاز المحفوظ" to "🎮 Saved device",
+            "يُحفظ عنوان IP والمنفذ ومسار الوجهة تلقائياً بعد كل عملية." to "IP address, port and destination are saved automatically.",
+            "مدير الملفات" to "File manager", "🔄 عرض الملفات" to "🔄 Refresh files",
+            "⬆ المجلد الأعلى" to "⬆ Parent folder", "↑ الرجوع إلى المجلد السابق" to "↑ Go to parent folder",
+            "＋ مجلد جديد" to "＋ New folder", "⌕ بحث" to "⌕ Search", "المجلد الرئيسي" to "Root folder", "إلغاء البحث" to "Clear search",
+            "اضغط «عرض الملفات» لعرض محتويات المجلد هنا." to "Tap Refresh files to view this folder.",
+            "الإعدادات والميزات" to "Settings and features", "إعدادات الشاشة" to "Screen settings",
+            "إبقاء الشاشة مضاءة أثناء استخدام التطبيق" to "Keep screen on while using the app",
+            "عند تفعيل هذا الخيار، تبقى الشاشة مضاءة ولا تنطفئ تلقائياً أثناء استخدام التطبيق." to "When enabled, the screen stays on while you use the app.",
+            "المظهر واللغة" to "Appearance and language", "🎨 تغيير سمة التطبيق" to "🎨 Change app theme",
+            "🌐 اللغة / Language" to "🌐 Language", "ℹ عن التطبيق" to "ℹ About",
+            "📜 سجل النقل" to "📜 Transfer history", "سمة التطبيق" to "App theme", "لغة التطبيق" to "App language",
+            "إلغاء" to "Cancel", "موافق" to "OK", "تنزيل" to "Download", "إعادة تسمية" to "Rename", "حذف" to "Delete",
+            "مجلد • اضغط لفتحه" to "Folder • tap to open", "المجلد فارغ" to "Folder is empty", "لا توجد نتائج للبحث" to "No search results",
+            "اضغط على المجلد لفتحه، أو اضغط مطولاً على الملف لحذفه." to "Tap a folder to open it, or long-press a file to delete it.",
+            "اسم المجلد الجديد" to "New folder name", "ابحث عن ملف أو مجلد" to "Search for a file or folder",
+            "ترتيب: الاسم" to "Sort: name", "ترتيب: الحجم" to "Sort: size", "الحجم" to "Size", "الاسم" to "Name",
+            "مسح السجل" to "Clear history", "إغلاق" to "Close", "لا توجد عمليات مسجلة بعد" to "No operations recorded yet",
+            "سجل عمليات النقل" to "Transfer history", "اسم الملف غير صالح" to "Invalid file name",
+            "لم يتم العثور على شبكة محلية. تأكد من اتصال الهاتف بشبكة Wi-Fi." to "No local network found. Connect the phone to Wi-Fi.",
+            "تعذر الوصول إلى معلومات الشبكة." to "Could not read network information.",
+            "تعذر الوصول إلى خادم FTP" to "Could not reach the FTP server",
+            "يرجى اختيار ملف واحد على الأقل قبل بدء الرفع." to "Select at least one file before uploading.",
+            "تم إنشاء المجلد:" to "Folder created:", "فشل إنشاء المجلد:" to "Could not create folder:",
+            "فشل الحذف:" to "Delete failed:", "تم الحذف:" to "Deleted:",
+            "فشل التنزيل:" to "Download failed:", "تم تنزيل" to "Downloaded",
+            "جارٍ رفع:" to "Uploading:", "جارٍ تنزيل" to "Downloading",
+            "تعذر بدء التنزيل:" to "Could not start download:",
+            "المجلد الرئيسي" to "Root folder"
+        )
+        val extraTranslations = mapOf(
+            "قائمة النقل" to "Transfer queue",
+            "لا توجد ملفات في قائمة النقل" to "No files in the transfer queue",
+            "＋ اختيار ملفات" to "＋ Add files",
+            "↑ بدء النقل" to "↑ Start transfer",
+            "إيقاف مؤقت" to "Pause",
+            "استئناف النقل" to "Resume transfer",
+            "إدارة القائمة" to "Manage queue",
+            "إعادة محاولة الملفات الفاشلة" to "Retry failed files",
+            "حذف الملفات المكتملة" to "Remove completed files",
+            "مسح المهام غير النشطة" to "Clear inactive tasks",
+            "إغلاق" to "Close",
+            "جارٍ النقل" to "Transferring",
+            "في الانتظار" to "Queued",
+            "فشل" to "Failed",
+            "لا توجد مهام نشطة. أضف ملفات PKG للبدء." to "No active tasks. Add PKG files to begin.",
+            "متوسط " to "Avg. ",
+            "الوقت المتبقي: " to "Time remaining: ",
+            "جارٍ حساب الوقت..." to "Calculating time...",
+            "0 ثانية" to "0 seconds",
+            "التاريخ غير متاح" to "Date unavailable",
+            "☰ قائمة" to "☰ List",
+            "▦ مربعات" to "▦ Grid",
+            "🔗 رابط" to "🔗 URL",
+            "إلغاء التنزيل" to "Cancel download",
+            "تنزيل ملف من رابط" to "Download from URL",
+            "أدخل رابط تنزيل مباشر يبدأ بـ http أو https." to "Enter a direct HTTP or HTTPS download URL.",
+            "التالي" to "Next",
+            "الرابط غير صالح. استخدم رابط HTTP أو HTTPS مباشر." to "Invalid URL. Use a direct HTTP or HTTPS link.",
+            "يوجد تنزيل من رابط قيد التنفيذ بالفعل." to "A URL download is already running.",
+            "بدأ تنزيل الرابط:" to "Started URL download:",
+            "الخادم لا يدعم الاستئناف الجزئي؛ سيُعاد التنزيل من البداية." to "This server does not support ranged resume; the download will restart.",
+            "انقطع الاتصال قبل اكتمال تنزيل الملف." to "Connection ended before the file was fully downloaded.",
+            "تعذر فتح الملف الذي اخترته للكتابة." to "Could not open the selected file for writing.",
+            "التنزيل متوقف مؤقتاً عند " to "Download paused at ",
+            ". اضغط استئناف للمتابعة." to ". Press Resume to continue.",
+            "تم إلغاء تنزيل الرابط وحذف الملف الجزئي إن سمح مزود الملفات بذلك." to "URL download cancelled. The partial file was deleted if the storage provider allowed it.",
+            "اكتمل تنزيل " to "Downloaded ",
+            "فشل تنزيل الرابط:" to "URL download failed:",
+            "تم إيقاف تنزيل الرابط مؤقتاً." to "URL download paused.",
+            "جارٍ استئناف تنزيل الرابط..." to "Resuming URL download...",
+            "تنزيل إلى الهاتف" to "Download to phone",
+            "نسخ داخل PS4" to "Copy inside PS4",
+            "فتح المجلد" to "Open folder",
+            "حذف المجلد" to "Delete folder",
+            "البحث في المجلد الحالي" to "Search this folder",
+            "مسح البحث" to "Clear search",
+            "📱 الهاتف" to "📱 Phone",
+            "اختيار مجلد" to "Choose folder",
+            "اختر تبويب الهاتف أو PS4 لعرض الملفات." to "Choose Phone or PS4 to browse files.",
+            "اختر مجلد الهاتف لعرض ملفاته ومجلداته هنا." to "Choose a phone folder to browse its files and folders.",
+            "اختر مجلداً من الهاتف للبدء." to "Choose a folder on the phone to begin.",
+            "أنت في المجلد الرئيسي للهاتف." to "You are at the phone folder root.",
+            "جارٍ قراءة ملفات الهاتف..." to "Reading phone files...",
+            " عنصر من الهاتف." to " items from phone.",
+            "فشل قراءة ملفات الهاتف:" to "Could not read phone files:",
+            "إرسال إلى PS4" to "Send to PS4",
+            "نسخ داخل الهاتف" to "Copy in phone",
+            "حساب MD5" to "Calculate MD5",
+            "تم نسخ الملف إلى حافظة الهاتف. انتقل إلى المجلد المطلوب ثم اضغط لصق." to "File copied to phone clipboard. Open the destination folder and tap Paste.",
+            "لا يوجد ملف منسوخ داخل الهاتف." to "No phone file is copied.",
+            "تم نسخ الملف داخل الهاتف • " to "Copied inside phone • ",
+            "فشل نسخ الملف داخل الهاتف:" to "Phone copy failed:",
+            "تم حذف " to "Deleted ",
+            " من الهاتف." to " from phone.",
+            "فشل حذف العنصر:" to "Could not delete item:",
+            "تعذر حساب MD5:" to "Could not calculate MD5:",
+            "تعذر قراءة مسار مجلد الهاتف. اختر المجلد مرة أخرى." to "Could not read the phone folder path. Select the folder again.",
+            "تم إنشاء المجلد: " to "Created folder: ",
+            "فشل إنشاء المجلد:" to "Could not create folder:",
+            "اسم الملف غير صالح." to "Invalid file name.",
+            "نسخة من " to "Copy of ",
+            "اضغط على المجلد لفتحه، أو اضغط مطولاً على الملف لعرض خياراته." to "Tap a folder to open it, or long-press a file for its actions.",
+            "اضغط «تحديث» لعرض محتويات المجلد هنا." to "Tap Refresh to view this folder.",
+            "تم إيقاف قائمة النقل مؤقتاً." to "Transfer queue paused.",
+            "تم إيقاف التثبيت المباشر مؤقتاً." to "Direct installation paused.",
+            "تم استئناف التثبيت المباشر." to "Direct installation resumed.",
+            "تم إيقاف النقل مؤقتاً من الإشعار." to "Transfer paused from notification.",
+            "تم استئناف النقل من الإشعار." to "Transfer resumed from notification.",
+            "تم إلغاء الملف وإزالته من قائمة النقل فقط." to "File cancelled and removed from the transfer queue only.",
+            "تم إلغاء النقل من الإشعار." to "Transfer cancelled from notification.",
+            "تم إيقاف النقل مؤقتاً من الإشعار." to "Transfer paused from notification.",
+            "تم استئناف النقل من الإشعار." to "Transfer resumed from notification.",
+            "تم إيقاف التثبيت المباشر مؤقتاً." to "Direct installation paused.",
+            "تم استئناف التثبيت المباشر." to "Direct installation resumed.",
+            "تم إلغاء الملف وإزالته من قائمة النقل فقط." to "File cancelled and removed from the transfer queue only.",
+            "تم إيقاف التثبيت المباشر مؤقتاً." to "Direct installation paused.",
+            "تم استئناف التثبيت المباشر." to "Direct installation resumed.",
+            "تم إلغاء الملف وإزالته من قائمة النقل فقط." to "File cancelled and removed from the transfer queue only.",
+            "تمت متابعة قائمة النقل." to "Transfer resumed.",
+            "البيانات المنقولة:" to "Data transferred:",
+            "عمليات ناجحة:" to "Successful:" ,
+            "فاشلة:" to "Failed:",
+            "مركز النقل" to "Transfer center",
+            "الحالة: جاهز" to "Status: Ready",
+            "قائمة النقل" to "Transfer queue",
+            "لا توجد ملفات في قائمة النقل" to "No files in the transfer queue",
+            "اتصال جديد" to "New connection",
+            "عنوان IP لجهاز PS4" to "PS4 IP address",
+            "مسار الوجهة على PS4" to "PS4 destination path",
+            "نتيجة الاتصال" to "Connection result",
+            "لم يتم اختبار الاتصال بعد" to "Connection has not been tested yet",
+            "أدوات فحص الاتصال" to "Connection diagnostics",
+            "ابحث عن منفذ FTP المفتوح على عنوان الجهاز، أو قِس زمن استجابة خادم FTP." to "Find an open FTP port on the console or measure the FTP server response time.",
+            "اكتشاف منفذ FTP" to "Detect FTP port",
+            "قياس الاستجابة" to "Measure response",
+            "🎮 الجهاز المحفوظ" to "🎮 Saved console",
+            "يُحفظ عنوان IP والمنفذ ومسار الوجهة تلقائياً بعد كل عملية." to "The IP address, port and destination path are saved automatically.",
+            "قائمة انتظار النقل" to "Transfer queue",
+            "إدارة قائمة النقل" to "Manage transfer queue",
+            "إعادة محاولة الملفات الفاشلة" to "Retry failed files",
+            "حذف الملفات المكتملة" to "Remove completed files",
+            "مسح المهام غير النشطة" to "Clear inactive tasks",
+            "جارٍ النقل" to "Transferring",
+            "في الانتظار" to "Queued",
+            "لا توجد مهام نشطة. أضف ملفات PKG للبدء." to "No active tasks. Add PKG files to begin.",
+            "الملفات المختارة" to "Selected files",
+            "لا توجد مهام ضمن هذا التصنيف." to "No tasks in this category.",
+            "تم إيقاف قائمة النقل مؤقتاً." to "Transfer queue paused.",
+            "تمت متابعة قائمة النقل." to "Transfer resumed.",
+            "تمت إضافة " to "Added ",
+            " ملف إلى قائمة الانتظار." to " file(s) to the queue.",
+            "جارٍ تنزيل " to "Downloading ",
+            " بنجاح • " to " successfully • ",
+            "جارٍ جلب قائمة الملفات..." to "Loading file list...",
+            "تم جلب " to "Loaded ",
+            " عنصر" to " item(s)",
+            "فشل جلب القائمة:" to "Could not load file list:",
+            "تم إنشاء المجلد:" to "Created folder:",
+            "فشل إنشاء المجلد:" to "Could not create folder:",
+            "فشل الحذف:" to "Delete failed:",
+            "تم الحذف:" to "Deleted:",
+            "فشل التنزيل:" to "Download failed:",
+            "تعذر بدء التنزيل:" to "Could not start download:",
+            "الحجم: " to "Size: ",
+            "المسار: " to "Path: ",
+            "المجلد فارغ" to "Folder is empty",
+            "لا توجد نتائج للبحث" to "No search results",
+            "إدارة قائمة النقل" to "Manage transfer queue",
+            "سجل عمليات النقل" to "Transfer history",
+            "الكل" to "All",
+            "رفع" to "Upload",
+            "تنزيل" to "Download",
+            "مسح قائمة النقل" to "Clear transfer queue",
+            "سيتم حذف المهام غير النشطة من القائمة. المهمة الجاري نقلها لن تُحذف." to "Inactive tasks will be removed. The active transfer will not be deleted.",
+            "تم تنظيف قائمة النقل." to "Transfer queue cleaned.",
+            "تم حذف المهام المكتملة من القائمة." to "Completed tasks removed from the queue.",
+            "هل تريد مسح سجل العمليات بالكامل؟" to "Do you want to clear the entire operation history?",
+            "لا توجد عمليات ضمن هذا التصنيف" to "No operations in this category",
+            "تم مسح سجل النقل" to "Transfer history cleared",
+            "فشل قياس الاستجابة:" to "Response test failed:",
+            "الخادم يستجيب • زمن الاتصال وأمر PWD: " to "Server responded • connection and PWD time: ",
+            "تم العثور على خدمة FTP على المنفذ " to "FTP service found on port ",
+            "لم يُعثر على FTP في المنافذ الشائعة. أدخل المنفذ يدوياً وتأكد من تشغيل الخادم." to "No FTP service found on common ports. Enter the port manually and make sure the server is running.",
+            "جارٍ فحص منافذ FTP الشائعة على " to "Scanning common FTP ports on ",
+            "تنبيه: بطارية الهاتف منخفضة (" to "Warning: phone battery is low (",
+            "فشل نقل " to "Transfer failed for ",
+            "اكتمل نقل الملفات الموجودة في القائمة." to "All queued files have been transferred.",
+            "انتهى النقل مع " to "Transfer finished with ",
+            " ملفات فاشلة." to " failed file(s).",
+            "توقف مركز النقل:" to "Transfer center stopped:",
+            "تعذر تشغيل خدمة النقل في الخلفية:" to "Could not start the background transfer service:",
+            "توجد ملفات فاشلة. استخدم «إعادة محاولة الفاشل» لبدء نقلها مجدداً." to "Some files failed. Use Retry failed files to try again.",
+            "لا توجد ملفات جاهزة للنقل." to "No files are ready to transfer.",
+            "تم تجاهل ملف فارغ أو تعذر معرفة حجمه:" to "Skipped an empty file or a file with unknown size:",
+            "تم تجاهل ملف لا يمكن قراءته حالياً:" to "Skipped a file that cannot currently be read:",
+            "تم العثور على خادم FTP في الجهاز:" to "FTP server found at:",
+            "لم يتم العثور على PS4. تأكد من تشغيل خادم FTP على الجهاز، واتصال الهاتف وPS4 بالشبكة نفسها، وصحة المنفذ." to "PS4 was not found. Make sure FTP is running, both devices use the same network, and the port is correct.",
+            "جارٍ تحديد شبكة Wi-Fi والبحث عن جهاز PS4..." to "Scanning the Wi-Fi network for PS4...",
+            "البحث عن PS4 جارٍ بالفعل." to "PS4 search is already running.",
+            "جارٍ اختبار الاتصال..." to "Testing connection...",
+            "✓ الاتصال ناجح • " to "✓ Connected • ",
+            "✕ فشل الاتصال: " to "✕ Connection failed: "
+        )
+        return translations[value] ?: extraTranslations[value] ?: value
+    }
+
+    private fun actionTile(symbol: String, label: String, color: Int, action: () -> Unit): View {
+        val tile = LinearLayout(this)
+        tile.orientation = LinearLayout.VERTICAL
+        tile.gravity = Gravity.CENTER
+        tile.background = rounded(cardColor, 18f)
+        // Preserve the tile appearance while giving Arabic captions enough
+        // measured height for two complete lines, including descenders.
+        tile.clipChildren = false
+        tile.clipToPadding = false
+        tile.setPadding(6, 8, 6, 8)
+        val icon = text(symbol, 30f, color, true)
+        icon.gravity = Gravity.CENTER
+        icon.includeFontPadding = true
+        icon.minHeight = 64
+        icon.setPadding(0, 8, 0, 12)
+        icon.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        tile.addView(icon)
+        val caption = text(label, 13f, Color.WHITE, true)
+        caption.gravity = Gravity.CENTER
+        caption.maxLines = 2
+        caption.minLines = 2
+        caption.includeFontPadding = true
+        caption.setLineSpacing(4f, 1.15f)
+        caption.setPadding(4, 2, 4, 4)
+        caption.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 60
+        )
+        tile.addView(caption)
+        val lp = LinearLayout.LayoutParams(0, 164, 1f)
+        lp.setMargins(5, 5, 5, 5)
+        tile.layoutParams = lp
+        tile.isClickable = true
+        tile.isFocusable = true
+        tile.setOnClickListener { action() }
+        return tile
     }
 
     private fun switchRow(label: String, key: String): LinearLayout {
@@ -289,7 +1048,10 @@ class MainActivity : Activity() {
         t.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         r.addView(t)
         val s = Switch(this)
-        s.isChecked = prefs.getBoolean(key, false)
+        s.isChecked = prefs.getBoolean(key, key == "auto_connect" || key == "auto_discover_ps4" || key == "auto_retry" || key == "battery_alert" || key == "notification_controls" || key == "show_hidden_files" || key == "confirm_delete" || key == "confirm_clear_queue" || key == "max_speed" || key == "history_enabled")
+        if (key == "awake" && s.isChecked) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         s.setOnCheckedChangeListener { _, checked ->
             prefs.edit().putBoolean(key, checked).apply()
             if (key == "awake") {
@@ -301,16 +1063,825 @@ class MainActivity : Activity() {
         return r
     }
 
+
+    private fun showDarkDialog(builder: AlertDialog.Builder): AlertDialog {
+        val dialog = builder.create()
+        dialog.show()
+        dialog.window?.setBackgroundDrawable(rounded(cardColor, 22f))
+        listOf(AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL).forEach {
+            dialog.getButton(it)?.setTextColor(Color.parseColor("#72AFFF"))
+        }
+        return dialog
+    }
+
+    private fun showModernChoiceDialog(
+        title: String,
+        subtitle: String? = null,
+        choices: List<Pair<String, String>>,
+        onChoice: (Int) -> Unit
+    ) {
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(18, 8, 18, 8) }
+        if (!subtitle.isNullOrBlank()) content.addView(text(subtitle, 12f, gray, false).apply { setPadding(2, 0, 2, 12) })
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(ScrollView(this).apply { addView(content) })
+            .setNegativeButton("إغلاق", null)
+            .create()
+        choices.forEachIndexed { index, choice ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = rounded(surfaceAlt, 15f)
+                setPadding(16, 13, 16, 13)
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 5, 0, 5) }
+                addView(text(choice.first, 14f, Color.WHITE, true))
+                if (choice.second.isNotBlank()) addView(text(choice.second, 11f, gray, false).apply { setPadding(0, 4, 0, 0) })
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { dialog.dismiss(); onChoice(index) }
+            }
+            content.addView(item)
+        }
+        dialog.show()
+        dialog.window?.setBackgroundDrawable(rounded(cardColor, 22f))
+        dialog.window?.setLayout((resources.displayMetrics.widthPixels * 0.90f).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(Color.parseColor("#72AFFF"))
+    }
+
+    private fun updateFileSourceTabs() {
+        if (!::phoneSourceTab.isInitialized || !::ps4SourceTab.isInitialized) return
+        val phoneSelected = showingPhoneFiles
+        phoneSourceTab.setTextColor(if (phoneSelected) Color.WHITE else gray)
+        ps4SourceTab.setTextColor(if (!phoneSelected) Color.WHITE else gray)
+        phoneSourceTab.paintFlags = if (phoneSelected) phoneSourceTab.paintFlags or Paint.UNDERLINE_TEXT_FLAG else phoneSourceTab.paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
+        ps4SourceTab.paintFlags = if (!phoneSelected) ps4SourceTab.paintFlags or Paint.UNDERLINE_TEXT_FLAG else ps4SourceTab.paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
+    }
+
+    private fun loadPs4Apps(): MutableList<Ps4AppEntry> {
+        val raw = getSharedPreferences("ps4", MODE_PRIVATE).getString("ps4_app_library", "[]") ?: "[]"
+        val result = mutableListOf<Ps4AppEntry>()
+        try {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val o = array.optJSONObject(i) ?: continue
+                result.add(Ps4AppEntry(o.optString("id"), o.optString("name"), o.optString("description"),
+                    o.optString("category", "أخرى"), o.optString("version", "غير محدد"),
+                    o.optLong("size", 0L), o.optString("uri"), o.optString("url")))
+            }
+        } catch (_: Exception) {}
+        val builtInApps = listOf(
+            Ps4AppEntry("apollo", "Apollo Save Tool", "إدارة وحفظ ونسخ واستعادة ملفات حفظ الألعاب. المصدر الرسمي: bucanero/apollo-ps4.", "أدوات", "v2.5.0", 23330816L, "", "https://github.com/bucanero/apollo-ps4/releases/latest/download/IV0000-APOL00004_00-APOLLO0000000PS4.pkg"),
+            Ps4AppEntry("sspi", "SSPI Package Installer", "مدير حزم homebrew مع تنزيلات قابلة للاستئناف. يتطلب PS4 مفعلاً لتشغيل homebrew.", "متاجر", "v5.11.7", 157351936L, "", "https://github.com/Xyhlo/SSPI/releases/latest/download/sspi5.11.7.pkg"),
+            Ps4AppEntry("orbiskit", "OrbisKit", "مدير ملفات وخدمات ونسخ احتياطي وخادم ويب على PS4.", "أدوات", "v1.04", 6619136L, "", "https://github.com/hiya1985/OrbisKit/releases/latest/download/OrbisKit-v1.04.pkg"),
+            Ps4AppEntry("ps4hub", "PS4Hub", "لوحة تحكم وملفات NTFS ومدير ألعاب وتثبيت PKG وكتالوج Homebrew. تم التحقق منه على PS4 Pro وFirmware 14.02؛ توافق 13.52 غير مؤكد.", "أدوات", "v1.29", 0L, "", "https://github.com/laroping/ps4hub/releases/download/v1.29/ps4hub.pkg"),
+            Ps4AppEntry("orbisfox", "OrbisFox Browser", "متصفح PS4 تجريبي Alpha؛ ليس إصداراً مستقراً، والأداء والتوافق غير مضمونين على كل الأجهزة.", "مشغلات", "v0.69-alpha", 290521088L, "", "https://github.com/Wkrotik/OrbisFox/releases/download/v0.69-alpha/OrbisFox-0.69-alpha-Homebrew.pkg")
+        )
+        val catalogPrefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        if (!catalogPrefs.getBoolean("ps4_catalog_seed_20261227", false)) {
+            var catalogChanged = false
+            builtInApps.forEach { builtIn ->
+                if (result.none { it.id == builtIn.id }) {
+                    result.add(builtIn)
+                    catalogChanged = true
+                }
+            }
+            catalogPrefs.edit().putBoolean("ps4_catalog_seed_20261227", true).apply()
+            if (catalogChanged) savePs4Apps(result)
+        }
+        if (!catalogPrefs.getBoolean("ps4_catalog_extra_apps_20261227", false)) {
+            val extraApps = listOf(
+                Ps4AppEntry("ps4store", "PS4 Store", "متجر Homebrew من LightningMods. ملف PKG المتاح هنا هو إصدار 4.5؛ إصدار 4.7 لا يوفّر ملف PKG ضمن أصول الإصدار المنشورة.", "متاجر", "v4.5", 24772608L, "", "https://github.com/LightningMods/PS4-Store/releases/download/4.5/Store-R2.pkg"),
+                Ps4AppEntry("ps4cheats", "PS4 Cheats Manager", "إدارة ملفات الغش للألعاب على PS4. يتطلب بيئة Homebrew متوافقة.", "أدوات", "v1.2.2", 19202048L, "", "https://github.com/bucanero/PS4CheatsManager/releases/download/v1.2.2/IV0000-CHTM00777_00-PS4CHEATSMANAGER.pkg")
+            )
+            var changed = false
+            extraApps.forEach { app ->
+                if (result.none { it.id == app.id }) {
+                    result.add(app)
+                    changed = true
+                }
+            }
+            catalogPrefs.edit().putBoolean("ps4_catalog_extra_apps_20261227", true).apply()
+            if (changed) savePs4Apps(result)
+        }
+        if (!catalogPrefs.getBoolean("ps4_catalog_wave2_20261227", false)) {
+            val newApps = listOf(
+                Ps4AppEntry("ezremote", "ezRemote Client", "مدير ملفات متقدم يدعم FTP وSFTP وSMB وNFS وWebDAV وGoogle Drive، ويمكنه تثبيت PKG من المصادر البعيدة. يحتاج تفعيل BinLoader في GoldHEN لميزات الخلفية.", "أدوات", "v2.16", 64290816L, "", "https://github.com/cy33hc/ps4-ezremote-client/releases/download/2.16/ezremote_client.pkg"),
+                Ps4AppEntry("fpkgi", "FPKGi+", "متصفح Homebrew مع أغلفة ومعلومات وقائمة تنزيل وتثبيت وتحديث التطبيقات. لا يتضمن ألعاباً أو ملفات PKG؛ يعرض مصادر المحتوى التي تضيفها.", "متاجر", "v01.08", 47054848L, "", "https://github.com/jw-notes/FPKGiPLUS-PS4/releases/download/v01.08/IV0000-FPKP00001_00-FPKGIPLUS0000000.pkg"),
+                Ps4AppEntry("onefamily", "OneFamily", "أداة توافق وحدات التحكم USB غير المدعومة مع PS4، مع معايرة وتحويل أزرار. الإصدار يذكر جداول Firmware تشمل 13.52؛ التوافق الفعلي يتأثر بنوع اليد وبيئة GoldHEN.", "أدوات", "v1.2.4", 8847360L, "", "https://github.com/ChiricoG/OneFamily/releases/download/v1.2.4/onefamily_companion.pkg"),
+                Ps4AppEntry("ytadblock", "YouTube AdBlock + SponsorBlock", "مثبّت إضافة تخطي الإعلانات والمقاطع المعلّمة في YouTube، ويتطلب YouTube 02.32 (CUSA01015) ومحمّل إضافات GoldHEN.", "أدوات", "v01.04", 6619136L, "", "https://github.com/FourZeroCode/PS4-YT-AdBlock-SponsorBlock-Installer/releases/download/v01.04/IV0000-SBCK00001_00-SPONSORBLOCKCF01.pkg")
+            )
+            var changed = false
+            newApps.forEach { app ->
+                if (result.none { it.id == app.id }) { result.add(app); changed = true }
+            }
+            catalogPrefs.edit().putBoolean("ps4_catalog_wave2_20261227", true).apply()
+            if (changed) savePs4Apps(result)
+        }
+        return result
+    }
+
+    @Volatile private var catalogRefreshRunning = false
+    @Volatile private var lastCatalogRefreshAt = 0L
+
+    private fun refreshPs4AppCatalog(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        val catalogPrefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        val lastSavedRefresh = catalogPrefs.getLong("ps4_catalog_last_refresh", 0L)
+        val lastRefresh = maxOf(lastCatalogRefreshAt, lastSavedRefresh)
+        if (catalogRefreshRunning || (!force && now - lastRefresh < TimeUnit.HOURS.toMillis(6))) return
+        catalogRefreshRunning = true
+        Thread {
+            try {
+                val repos = linkedMapOf(
+                    "apollo" to "bucanero/apollo-ps4",
+                    "sspi" to "Xyhlo/SSPI",
+                    "orbiskit" to "hiya1985/OrbisKit",
+                    "ps4hub" to "laroping/ps4hub",
+                    "ps4cheats" to "bucanero/PS4CheatsManager",
+                    "ps4store" to "LightningMods/PS4-Store",
+                    "orbisfox" to "Wkrotik/OrbisFox",
+                    "ezremote" to "cy33hc/ps4-ezremote-client",
+                    "fpkgi" to "jw-notes/FPKGiPLUS-PS4",
+                    "onefamily" to "ChiricoG/OneFamily",
+                    "ytadblock" to "FourZeroCode/PS4-YT-AdBlock-SponsorBlock-Installer"
+                )
+                val current = loadPs4Apps().toMutableList()
+                for ((id, repository) in repos) {
+                    var connection: HttpURLConnection? = null
+                    try {
+                        connection = (URL("https://api.github.com/repos/" + repository + "/releases?per_page=20").openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 7000
+                            readTimeout = 9000
+                            instanceFollowRedirects = true
+                            setRequestProperty("Accept", "application/vnd.github+json")
+                            setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
+                        }
+                        if (connection.responseCode !in 200..299) continue
+                        val releases = connection.inputStream.bufferedReader(Charsets.UTF_8).use { JSONArray(it.readText()) }
+                        var chosenRelease: JSONObject? = null
+                        var chosenAsset: JSONObject? = null
+                        for (i in 0 until releases.length()) {
+                            val release = releases.optJSONObject(i) ?: continue
+                            if (release.optBoolean("draft", false)) continue
+                            val assets = release.optJSONArray("assets") ?: continue
+                            for (j in 0 until assets.length()) {
+                                val candidate = assets.optJSONObject(j) ?: continue
+                                if (candidate.optString("name").endsWith(".pkg", true)) {
+                                    chosenRelease = release
+                                    chosenAsset = candidate
+                                    break
+                                }
+                            }
+                            if (chosenAsset != null) break
+                        }
+                        val release = chosenRelease ?: continue
+                        val asset = chosenAsset ?: continue
+                        val index = current.indexOfFirst { it.id == id }
+                        if (index >= 0) {
+                            val old = current[index]
+                            current[index] = old.copy(
+                                version = release.optString("tag_name", old.version),
+                                size = asset.optLong("size", old.size),
+                                url = asset.optString("browser_download_url", old.url)
+                            )
+                        }
+                    } catch (_: Exception) {
+                    } finally {
+                        connection?.disconnect()
+                    }
+                }
+                savePs4Apps(current)
+                lastCatalogRefreshAt = System.currentTimeMillis()
+                catalogPrefs.edit().putLong("ps4_catalog_last_refresh", lastCatalogRefreshAt).apply()
+                runOnUiThread { if (::ps4AppsBox.isInitialized) renderPs4Apps() }
+            } finally {
+                catalogRefreshRunning = false
+            }
+        }.start()
+    }
+
+    private fun savePs4Apps(items: List<Ps4AppEntry>) {
+        val array = JSONArray()
+        items.forEach { item ->
+            array.put(JSONObject().put("id", item.id).put("name", item.name).put("description", item.description)
+                .put("category", item.category).put("version", item.version).put("size", item.size)
+                .put("uri", item.uri).put("url", item.url))
+        }
+        getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("ps4_app_library", array.toString()).apply()
+    }
+
+    private fun loadPs4AppCover(appId: String, target: ImageView) {
+        val urls = mapOf(
+            "apollo" to "https://raw.githubusercontent.com/bucanero/apollo-ps4/main/sce_sys/icon0.png",
+            "sspi" to "https://raw.githubusercontent.com/Xyhlo/SSPI/main/docs/banner.png",
+            "orbiskit" to "https://raw.githubusercontent.com/hiya1985/OrbisKit/main/sce_sys/icon0.png",
+            "ps4hub" to "https://raw.githubusercontent.com/laroping/ps4hub/main/media/ps4hub.png",
+            "orbisfox" to "https://raw.githubusercontent.com/Wkrotik/OrbisFox/main/assets/icon.jpg",
+            "ps4store" to "https://raw.githubusercontent.com/LightningMods/PS4-Store/master/App%20Media-Assets/sce_sys/icon0.png",
+            "ps4cheats" to "https://raw.githubusercontent.com/bucanero/PS4CheatsManager/main/assets/images/cheat.png",
+            "ezremote" to "https://store.brewology.com/v2/shots/ps4/383/icon-df543f0f349a.png",
+            "onefamily" to "https://store.brewology.com/v2/shots/ps4/447/icon-e2ef3f05d4b8.png",
+            "fpkgi" to "https://store.brewology.com/v2/shots/ps4/5566/icon-9a4a5e996b32.png",
+            "ytadblock" to "https://store.brewology.com/v2/shots/ps4/5118/icon-27a5fcbb3a22.png"
+        )
+        val key = urls[appId] ?: return
+        ps4AppCoverCache[key]?.let { target.setImageBitmap(it); return }
+        if (!ps4AppCoverLoading.add(key)) return
+        Thread {
+            var bitmap: Bitmap? = null
+            try {
+                val connection = (URL(key).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 12000
+                    setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
+                }
+                try { connection.inputStream.use { bitmap = BitmapFactory.decodeStream(it) } }
+                finally { connection.disconnect() }
+                if (bitmap != null) ps4AppCoverCache[key] = bitmap!!
+            } catch (_: Exception) {
+            } finally {
+                ps4AppCoverLoading.remove(key)
+            }
+            val result = bitmap
+            if (result != null) runOnUiThread {
+                if (target.tag == key) target.setImageBitmap(result)
+            }
+        }.start()
+    }
+
+    private fun renderPs4Apps() {
+        if (!::ps4AppsBox.isInitialized || !::ps4AppsCategoryBar.isInitialized) return
+        runOnUiThread {
+            ps4AppsCategoryBar.removeAllViews()
+            listOf("الكل", "أدوات", "متاجر", "مشغلات", "إعدادات", "أخرى").forEach { category ->
+                val tab = text(category, 10.5f, if (ps4AppsCategory == category) Color.WHITE else gray, ps4AppsCategory == category)
+                tab.gravity = Gravity.CENTER
+                tab.includeFontPadding = true
+                tab.minHeight = 52
+                tab.setPadding(2, 8, 2, 8)
+                tab.layoutParams = LinearLayout.LayoutParams(0, 52, 1f)
+                if (ps4AppsCategory == category) tab.paintFlags = tab.paintFlags or Paint.UNDERLINE_TEXT_FLAG
+                tab.setOnClickListener { ps4AppsCategory = category; renderPs4Apps() }
+                ps4AppsCategoryBar.addView(tab)
+            }
+            ps4AppsBox.removeAllViews()
+            val all = loadPs4Apps()
+            val visible = all.filter { (ps4AppsCategory == "الكل" || it.category == ps4AppsCategory) &&
+                (ps4AppsSearchTerm.isBlank() || it.name.contains(ps4AppsSearchTerm, true)) }
+            if (visible.isEmpty()) {
+                ps4AppsBox.addView(text(if (all.isEmpty()) "لا توجد تطبيقات" else "لا توجد نتائج مطابقة",
+                    14f, gray, false).apply {
+                    gravity = Gravity.CENTER
+                    textAlignment = View.TEXT_ALIGNMENT_CENTER
+                    includeFontPadding = true
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 260)
+                    setPadding(8, 40, 8, 40)
+                })
+                return@runOnUiThread
+            }
+            visible.forEach { entry ->
+                val itemCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = rounded(cardColor, 18f)
+                    setPadding(14, 12, 14, 12)
+                    val line = row().apply { gravity = Gravity.CENTER_VERTICAL }
+                    val coverColors = when (entry.id) {
+                        "apollo" -> intArrayOf(Color.parseColor("#315B91"), Color.parseColor("#14243F"))
+                        "sspi" -> intArrayOf(Color.parseColor("#287C79"), Color.parseColor("#15333D"))
+                        "orbiskit" -> intArrayOf(Color.parseColor("#7251A1"), Color.parseColor("#29203F"))
+                        "ps4hub" -> intArrayOf(Color.parseColor("#2864B5"), Color.parseColor("#111F43"))
+                        "orbisfox" -> intArrayOf(Color.parseColor("#B66B32"), Color.parseColor("#3D2334"))
+                        "ezremote" -> intArrayOf(Color.parseColor("#327D9B"), Color.parseColor("#17364B"))
+                        "onefamily" -> intArrayOf(Color.parseColor("#315B91"), Color.parseColor("#14243F"))
+                        "fpkgi" -> intArrayOf(Color.parseColor("#245DA8"), Color.parseColor("#132A52"))
+                        "ytadblock" -> intArrayOf(Color.parseColor("#B02B34"), Color.parseColor("#45171D"))
+                        else -> intArrayOf(blue, cardColor)
+                    }
+                    val cover = ImageView(this@MainActivity).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        background = GradientDrawable(GradientDrawable.Orientation.TL_BR, coverColors).apply { cornerRadius = 12f }
+                        clipToOutline = true
+                        tag = ""
+                        layoutParams = LinearLayout.LayoutParams(58, 68)
+                    }
+                    line.addView(cover)
+                    val coverUrl = when (entry.id) {
+                        "apollo" -> "https://raw.githubusercontent.com/bucanero/apollo-ps4/main/sce_sys/icon0.png"
+                        "sspi" -> "https://raw.githubusercontent.com/Xyhlo/SSPI/main/docs/banner.png"
+                        "orbiskit" -> "https://raw.githubusercontent.com/hiya1985/OrbisKit/main/sce_sys/icon0.png"
+                        "ps4hub" -> "https://raw.githubusercontent.com/laroping/ps4hub/main/media/ps4hub.png"
+                        "orbisfox" -> "https://raw.githubusercontent.com/Wkrotik/OrbisFox/main/assets/icon.jpg"
+                        "ps4store" -> "https://raw.githubusercontent.com/LightningMods/PS4-Store/master/App%20Media-Assets/sce_sys/icon0.png"
+                        "ps4cheats" -> "https://raw.githubusercontent.com/bucanero/PS4CheatsManager/main/assets/images/cheat.png"
+                        "ezremote" -> "https://store.brewology.com/v2/shots/ps4/383/icon-df543f0f349a.png"
+                        "onefamily" -> "https://store.brewology.com/v2/shots/ps4/447/icon-e2ef3f05d4b8.png"
+                        "fpkgi" -> "https://store.brewology.com/v2/shots/ps4/5566/icon-9a4a5e996b32.png"
+                        "ytadblock" -> "https://store.brewology.com/v2/shots/ps4/5118/icon-27a5fcbb3a22.png"
+                        else -> ""
+                    }
+                    cover.tag = coverUrl
+                    loadPs4AppCover(entry.id, cover)
+                    val info = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        setPadding(10, 0, 8, 0)
+                        addView(text(entry.name, 14f, Color.WHITE, true))
+                        addView(text(entry.category + " • " + entry.version + " • " +
+                            (if (entry.size > 0L) fmt(entry.size) else "الحجم غير معروف"), 10f, gray, false))
+                    }
+                    line.addView(info)
+                    line.addView(TextView(this@MainActivity).apply {
+                        text = "تثبيت"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(Color.WHITE); gravity = Gravity.CENTER
+                        background = rounded(green, 10f); setPadding(12, 8, 12, 8)
+                        setOnClickListener {
+                            showPs4AppInstallTarget(entry)
+                        }
+                    })
+                    addView(line)
+                    if (entry.description.isNotBlank()) addView(text(entry.description, 12f, gray, false).apply {
+                        setPadding(56, 6, 0, 0); maxLines = 2
+                    })
+                    setOnClickListener { showPs4AppDetails(entry) }
+                    setOnLongClickListener { showPs4AppActions(entry); true }
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        setMargins(0, 0, 0, 10)
+                    }
+                }
+                ps4AppsBox.addView(itemCard)
+            }
+        }
+    }
+
+    private fun showOfficialPs4Libraries() {
+        val names = arrayOf(
+            "Homebrew Store — PS4-Store",
+            "Itemzflow — مدير الألعاب",
+            "PS4-Xplorer — مدير الملفات",
+            "Apollo Save Tool",
+            "PS4 Cheats Manager",
+            "GoldHEN Cheats Manager",
+            "GoldHEN",
+            "Apollo Saves Database",
+            "Brewology — أحدث التطبيقات",
+            "Brewology — أدوات PS4",
+            "FPKGi+ — مصدر التطبيق",
+            "ezRemote Client — المصدر الرسمي",
+            "PKG-Zone — Itemzflow"
+        )
+        val urls = arrayOf(
+            "https://github.com/LightningMods/PS4-Store",
+            "https://github.com/LightningMods/Itemzflow",
+            "https://github.com/Lapy055/PS4-Xplorer",
+            "https://github.com/bucanero/apollo-ps4",
+            "https://github.com/bucanero/PS4CheatsManager",
+            "https://github.com/GoldHEN/GoldHEN_Cheat_Manager",
+            "https://github.com/GoldHEN/GoldHEN",
+            "https://github.com/bucanero/apollo-saves",
+            "https://store.brewology.com/ps4/apps/",
+            "https://store.brewology.com/ps4/tools/",
+            "https://github.com/jw-notes/FPKGiPLUS-PS4",
+            "https://github.com/cy33hc/ps4-ezremote-client",
+            "https://pkg-zone.com/details/ITEM00001"
+        )
+        showDarkDialog(AlertDialog.Builder(this)
+            .setTitle("مكتبات ومصادر PS4 الرسمية")
+            .setItems(names) { _, which ->
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(urls[which])))
+                } catch (_: Exception) {
+                    setStatus("تعذر فتح رابط المصدر.")
+                }
+            }.setNegativeButton("إغلاق", null))
+    }
+
+    private fun showAddPs4AppOptions() {
+        showDarkDialog(AlertDialog.Builder(this).setTitle("إضافة تطبيق إلى المكتبة")
+            .setItems(arrayOf("اختيار ملف PKG من الهاتف", "إضافة رابط مباشر لملف PKG")) { _, which ->
+                if (which == 0) {
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    }
+                    startActivityForResult(intent, 106)
+                } else showPs4AppUrlDialog()
+            }.setNegativeButton("إلغاء", null))
+    }
+
+    private fun showPs4AppUrlDialog() {
+        val field = input("").apply { hint = "https://example.com/application.pkg"; setSingleLine(true) }
+        showDarkDialog(AlertDialog.Builder(this).setTitle("رابط مباشر لملف PKG")
+            .setMessage("الصق رابط تنزيل مباشر ينتهي بملف PKG.").setView(field)
+            .setPositiveButton("التالي") { _, _ ->
+                val value = field.text.toString().trim()
+                val parsed = try { URL(value) } catch (_: Exception) { null }
+                if (parsed == null || (parsed.protocol != "http" && parsed.protocol != "https") ||
+                    !parsed.path.substringAfterLast('/').contains(".pkg", true)) {
+                    setStatus("الرابط غير صالح أو لا يشير إلى ملف PKG مباشر.")
+                } else {
+                    pendingLibraryUri = null
+                    pendingLibraryUrl = value
+                    showPs4AppMetadataDialog(parsed.path.substringAfterLast('/').ifBlank { "تطبيق PS4.pkg" }, -1L)
+                }
+            }.setNegativeButton("إلغاء", null))
+    }
+
+    private fun showPs4AppMetadataDialog(suggestedName: String, size: Long) {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 6, 20, 4) }
+        val nameField = input(suggestedName)
+        val descField = input("").apply { hint = "وصف مختصر لما يفعله التطبيق"; minLines = 2 }
+        val versionField = input("").apply { hint = "الإصدار (اختياري)" }
+        var selectedCategory = "أخرى"
+        val categoryLabel = text("التصنيف: أخرى  ▾", 14f, Color.WHITE, true).apply {
+            background = rounded(surfaceAlt, 12f); setPadding(14, 13, 14, 13)
+            setOnClickListener {
+                val values = arrayOf("أدوات", "متاجر", "مشغلات", "إعدادات", "أخرى")
+                showDarkDialog(AlertDialog.Builder(this@MainActivity).setTitle("اختر التصنيف").setItems(values) { _, which ->
+                    selectedCategory = values[which]
+                    text = "التصنيف: " + selectedCategory + "  ▾"
+                }.setNegativeButton("إلغاء", null))
+            }
+        }
+        panel.addView(text("اسم التطبيق", 12f, gray, false)); panel.addView(nameField)
+        panel.addView(text("الوصف", 12f, gray, false)); panel.addView(descField)
+        panel.addView(text("الإصدار", 12f, gray, false)); panel.addView(versionField)
+        panel.addView(categoryLabel)
+        showDarkDialog(AlertDialog.Builder(this).setTitle("بيانات تطبيق PS4").setView(panel)
+            .setPositiveButton("حفظ في المكتبة") { _, _ ->
+                val name = nameField.text.toString().trim()
+                if (name.isBlank()) { setStatus("اكتب اسم التطبيق أولاً."); return@setPositiveButton }
+                val uri = pendingLibraryUri?.toString().orEmpty()
+                val url = pendingLibraryUrl.orEmpty()
+                if (uri.isBlank() && url.isBlank()) { setStatus("لم يتم تحديد ملف PKG أو رابط."); return@setPositiveButton }
+                val items = loadPs4Apps()
+                items.add(Ps4AppEntry(UUID.randomUUID().toString(), name, descField.text.toString().trim(),
+                    selectedCategory, versionField.text.toString().trim().ifBlank { "غير محدد" }, size, uri, url))
+                savePs4Apps(items)
+                pendingLibraryUri = null; pendingLibraryUrl = null
+                renderPs4Apps()
+                setStatus("تمت إضافة " + name + " إلى مكتبة تطبيقات PS4.")
+            }.setNegativeButton("إلغاء", null))
+    }
+
+    private fun showPs4AppDetails(entry: Ps4AppEntry) {
+        val message = entry.description + "\n\nالتصنيف: " + entry.category +
+            "\nالإصدار: " + entry.version + "\nالحجم: " +
+            (if (entry.size > 0L) fmt(entry.size) else "غير معروف") +
+            "\nالمصدر: " + (if (entry.url.isNotBlank()) "رابط مباشر" else "ملف محفوظ على الهاتف")
+        showDarkDialog(AlertDialog.Builder(this).setTitle(entry.name).setMessage(message)
+            .setPositiveButton("تثبيت") { _, _ -> showPs4AppInstallTarget(entry) }
+            .setNeutralButton("خيارات") { _, _ -> showPs4AppActions(entry) }
+            .setNegativeButton("إغلاق", null))
+    }
+
+    private fun showPs4AppInstallTarget(entry: Ps4AppEntry) {
+        showModernChoiceDialog(
+            "اختر وجهة التطبيق",
+            entry.name + " • اختر ما تريد فعله بملف PKG.",
+            listOf(
+                "تثبيت على جهاز PS4" to "إرسال الحزمة عبر الشبكة إلى Remote Package Installer على PS4.",
+                "تنزيل إلى الهاتف" to "حفظ تلقائياً داخل Download/PS4 Transfer Pro مع إشعار تقدم وإكمال."
+            )
+        ) { which ->
+            if (which == 0) {
+                showModernChoiceDialog(
+                    "تأكيد التثبيت على PS4",
+                    "تأكد من اتصال الهاتف وPS4 بالشبكة نفسها، وتشغيل GoldHEN وRemote Package Installer على المنفذ 12800.",
+                    listOf("ابدأ التثبيت" to "سيتم إرسال ملف PKG إلى جهاز PS4.")
+                ) { installPs4App(entry) }
+            } else downloadPs4AppToDownloads(entry)
+        }
+    }
+
+    private fun showPs4AppActions(entry: Ps4AppEntry) {
+        showModernChoiceDialog(
+            entry.name,
+            "إدارة التطبيق داخل مكتبة PS4 Transfer Pro.",
+            listOf(
+                "تثبيت على PS4" to "إرسال ملف PKG إلى جهاز PS4.",
+                "تنزيل إلى الهاتف" to "حفظ نسخة داخل مجلد Download.",
+                "حذف من المكتبة" to "إزالة البطاقة من المكتبة فقط، دون حذف ملف المصدر.",
+                "معلومات التطبيق" to "عرض الإصدار والحجم والمصدر."
+            )
+        ) { which ->
+            when (which) {
+                0 -> showPs4AppInstallTarget(entry)
+                1 -> downloadPs4AppToDownloads(entry)
+                2 -> showModernChoiceDialog("حذف من المكتبة", "سيُحذف العنصر من المكتبة فقط، ولن يُحذف ملف PKG الأصلي.", listOf("تأكيد الحذف" to entry.name)) {
+                    savePs4Apps(loadPs4Apps().filterNot { it.id == entry.id })
+                    renderPs4Apps()
+                }
+                3 -> showPs4AppDetails(entry)
+            }
+        }
+    }
+
+    private fun installPs4App(entry: Ps4AppEntry) {
+        if (entry.uri.isBlank() && entry.url.isBlank()) {
+            setStatus("لا يوجد ملف PKG أو رابط تنزيل صالح لهذا التطبيق.")
+            return
+        }
+        if (queueRunning || urlDownloadRunning || directInstallServer != null) {
+            setStatus("أنه عملية النقل أو التثبيت الحالية أولاً ثم حاول تثبيت التطبيق.")
+            return
+        }
+        val needsPackageDownload = entry.uri.isBlank()
+        TransferRuntime.cancelRequested = false
+        TransferRuntime.paused = false
+        if (needsPackageDownload && !startTransferKeepAlive()) return
+        setStatus("جارٍ تجهيز ملف " + entry.name + " للتثبيت المباشر...")
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                if (entry.uri.isNotBlank()) {
+                    val uri = Uri.parse(entry.uri)
+                    val sourceName = try { fileName(uri) } catch (_: Exception) { entry.name }
+                    val pkgName = if (sourceName.endsWith(".pkg", true)) sourceName else entry.name + ".pkg"
+                    val size = fileSize(uri).takeIf { it > 0L } ?: entry.size
+                    if (size <= 0L) throw Exception("تعذر تحديد حجم ملف PKG.")
+                    runOnUiThread {
+                        setStatus("تم تجهيز " + pkgName + ". جارٍ إرسال أمر التثبيت إلى PS4...")
+                        startDirectInstall(uri, pkgName, size)
+                    }
+                } else {
+                    val parsed = URL(entry.url)
+                    if (parsed.protocol != "http" && parsed.protocol != "https") throw Exception("رابط PKG غير مدعوم.")
+                    var pkgName = try {
+                        java.net.URLDecoder.decode(parsed.path.substringAfterLast('/'), "UTF-8")
+                    } catch (_: Exception) { "" }
+                    if (pkgName.isBlank() || !pkgName.endsWith(".pkg", true)) pkgName = entry.id + ".pkg"
+                    val file = java.io.File(cacheDir, "ps4-app-" + entry.id + ".pkg")
+                    connection = (parsed.openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 20000
+                        readTimeout = 45000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
+                    }
+                    connection!!.connect()
+                    if (connection!!.responseCode !in 200..299) throw Exception("تعذر تنزيل ملف PKG (HTTP " + connection!!.responseCode + ").")
+                    val total = connection!!.getHeaderFieldLong("Content-Length", entry.size)
+                    updateTransferNotification(entry.name, 0, "Downloading package before PS4 install")
+                    var received = 0L
+                    var lastUi = 0L
+                    connection!!.inputStream.use { source ->
+                        file.outputStream().use { target ->
+                            val buffer = ByteArray(256 * 1024)
+                            while (true) {
+                                while (TransferRuntime.paused && !TransferRuntime.cancelRequested) Thread.sleep(250L)
+                                if (TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل PKG قبل التثبيت.")
+                                val count = source.read(buffer)
+                                if (count < 0) break
+                                if (TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل PKG قبل التثبيت.")
+                                target.write(buffer, 0, count)
+                                received += count
+                                val now = System.currentTimeMillis()
+                                if (now - lastUi >= 500L) {
+                                    lastUi = now
+                                    val percent = if (total > 0L) (received * 100L / total).toInt().coerceIn(0, 99) else 0
+                                    updateTransferNotification(entry.name, percent, fmt(received) + (if (total > 0L) " / " + fmt(total) else ""))
+                                    runOnUiThread {
+                                        progress.max = 1000
+                                        progress.progress = if (total > 0L) (received * 1000L / total).toInt().coerceIn(0, 1000) else 0
+                                        speedText.text = "تنزيل PKG قبل التثبيت: " + fmt(received) + (if (total > 0L) " / " + fmt(total) else "")
+                                    }
+                                }
+                            }
+                            target.flush()
+                        }
+                    }
+                    if (received <= 0L || (total > 0L && received != total)) {
+                        throw Exception("حجم ملف PKG الذي تم تنزيله غير مكتمل.")
+                    }
+                    val size = file.length()
+                    if (size <= 0L) throw Exception("ملف PKG الذي تم تنزيله فارغ.")
+                    runOnUiThread {
+                        setStatus("اكتمل تجهيز PKG. جارٍ إرساله إلى PS4...")
+                        startDirectInstall(Uri.fromFile(file), pkgName, size)
+                    }
+                }
+            } catch (e: Exception) {
+                if (needsPackageDownload && directInstallServer == null) stopTransferKeepAlive()
+                setStatus("تعذر تثبيت " + entry.name + ": " + (e.message ?: "خطأ غير معروف") +
+                    ". تأكد من تشغيل Remote Package Installer على PS4 والمنفذ 12800.")
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
+    }
+
+    private fun downloadPs4AppToDownloads(entry: Ps4AppEntry) {
+        if (queueRunning || urlDownloadRunning || directInstallServer != null) {
+            setStatus("أنه عملية النقل أو التثبيت الحالية أولاً ثم حاول تنزيل التطبيق.")
+            return
+        }
+        if (Build.VERSION.SDK_INT < 29) {
+            pendingLibraryDownloadId = entry.id
+            val title = if (entry.name.endsWith(".pkg", true)) entry.name else entry.name + ".pkg"
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/octet-stream"
+                putExtra(Intent.EXTRA_TITLE, title)
+            }
+            startActivityForResult(intent, 107)
+            return
+        }
+        TransferRuntime.cancelRequested = false
+        TransferRuntime.paused = false
+        queuePaused = false
+        setStatus("جارٍ تنزيل " + entry.name + " إلى مجلد Download...")
+        if (!startTransferKeepAlive()) return
+        Thread {
+            var connection: HttpURLConnection? = null
+            var target: Uri? = null
+            var serviceStarted = true
+            try {
+                val safeName = (if (entry.name.endsWith(".pkg", true)) entry.name else entry.name + ".pkg")
+                    .map { if (it in "/\\\\:*?\"<>|") '_' else it }.joinToString("")
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/vnd.playstation.package")
+                    put(MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/PS4 Transfer Pro")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                target = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw Exception("تعذر إنشاء الملف داخل مجلد Download.")
+                val source: InputStream = if (entry.uri.isNotBlank()) {
+                    openPkgInputStream(Uri.parse(entry.uri))
+                } else {
+                    connection = (URL(entry.url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15000
+                        readTimeout = 30000
+                        setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
+                    }
+                    connection!!.connect()
+                    if (connection!!.responseCode !in 200..299) throw Exception("HTTP " + connection!!.responseCode)
+                    connection!!.inputStream
+                }
+                val total = connection?.getHeaderFieldLong("Content-Length", entry.size) ?: entry.size
+                updateTransferNotification(safeName, 0, "Starting download")
+                var copied = 0L
+                source.use { input ->
+                    val output = contentResolver.openOutputStream(target!!, "w")
+                        ?: throw Exception("تعذر فتح ملف Download للكتابة.")
+                    output.use { out ->
+                        val buffer = ByteArray(128 * 1024)
+                        var lastUi = 0L
+                        while (true) {
+                            while (TransferRuntime.paused && !TransferRuntime.cancelRequested) Thread.sleep(250L)
+                            if (TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل التطبيق.")
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل التطبيق.")
+                            out.write(buffer, 0, count)
+                            copied += count
+                            val now = System.currentTimeMillis()
+                            if (now - lastUi >= 500L) {
+                                lastUi = now
+                                val percent = if (total > 0L) (copied * 100L / total).toInt().coerceIn(0, 99) else 0
+                                updateTransferNotification(safeName, percent, fmt(copied) + (if (total > 0L) " / " + fmt(total) else ""))
+                                runOnUiThread {
+                                    progress.max = 1000
+                                    progress.progress = if (total > 0L) (copied * 1000L / total).toInt().coerceIn(0, 1000) else 0
+                                    speedText.text = "تنزيل " + entry.name + " • " + fmt(copied)
+                                }
+                            }
+                        }
+                        out.flush()
+                    }
+                }
+                if (copied <= 0L) throw Exception("تم استلام ملف فارغ.")
+                if (total > 0L && copied != total) throw Exception("التنزيل غير مكتمل: تم استلام " + fmt(copied) + " من " + fmt(total))
+                contentResolver.update(target!!, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                updateTransferNotification(safeName, 100, "Download complete")
+                postDownloadCompleteNotification(entry.name)
+                setStatus("اكتمل تنزيل " + entry.name + " داخل Download/PS4 Transfer Pro.")
+            } catch (e: Exception) {
+                target?.let { try { contentResolver.delete(it, null, null) } catch (_: Exception) {} }
+                setStatus("فشل تنزيل " + entry.name + ": " + (e.message ?: "خطأ غير معروف"))
+            } finally {
+                connection?.disconnect()
+                if (serviceStarted) stopTransferKeepAlive()
+                runOnUiThread {
+                    if (::speedText.isInitialized) speedText.text = ""
+                    if (::progress.isInitialized) progress.progress = 0
+                }
+            }
+        }.start()
+    }
+
+    private fun postDownloadCompleteNotification(appName: String, title: String = "اكتمل التنزيل", detail: String = appName + " • Download/PS4 Transfer Pro") {
+        try {
+            val channelId = "ps4_transfer_completed"
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(
+                    android.app.NotificationChannel(channelId, "اكتملت التنزيلات", android.app.NotificationManager.IMPORTANCE_DEFAULT)
+                )
+            }
+            val launch = packageManager.getLaunchIntentForPackage(packageName)
+            val pending = launch?.let {
+                android.app.PendingIntent.getActivity(this, 4202, it,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                        (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) android.app.PendingIntent.FLAG_IMMUTABLE else 0))
+            }
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                android.app.Notification.Builder(this, channelId)
+            } else {
+                android.app.Notification.Builder(this)
+            }
+            builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(title)
+                .setContentText(detail)
+                .setAutoCancel(true)
+                .setContentIntent(pending)
+            manager.notify(4202, builder.build())
+        } catch (_: Exception) {}
+    }
+
+    private fun downloadPs4AppToUri(entry: Ps4AppEntry, targetUri: Uri) {
+        Thread {
+            var connection: HttpURLConnection? = null
+            try {
+                val source: InputStream = if (entry.uri.isNotBlank()) {
+                    contentResolver.openInputStream(Uri.parse(entry.uri)) ?: throw Exception("تعذر فتح ملف PKG.")
+                } else {
+                    connection = (URL(entry.url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 15000
+                        readTimeout = 30000
+                    }
+                    connection!!.connect()
+                    if (connection!!.responseCode !in 200..299) throw Exception("HTTP " + connection!!.responseCode)
+                    connection!!.inputStream
+                }
+                source.use { input ->
+                    val output = contentResolver.openOutputStream(targetUri) ?: throw Exception("تعذر إنشاء الملف على الهاتف.")
+                    output.use { out ->
+                        val buffer = ByteArray(128 * 1024)
+                        var copied = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            out.write(buffer, 0, count)
+                            copied += count
+                            if (copied % (2L * 1024L * 1024L) < buffer.size) runOnUiThread {
+                                speedText.text = "تنزيل " + entry.name + " • " + fmt(copied)
+                            }
+                        }
+                        out.flush()
+                    }
+                }
+                setStatus("تم تنزيل " + entry.name + " إلى الهاتف.")
+            } catch (e: Exception) {
+                setStatus("فشل تنزيل PKG: " + (e.message ?: "خطأ غير معروف"))
+            } finally {
+                connection?.disconnect()
+                runOnUiThread { speedText.text = ""; progress.progress = 0 }
+            }
+        }.start()
+    }
+
+    private fun moveNavIndicator(index: Int, animated: Boolean) {
+        val container = navContainer ?: return
+        val indicator = navIndicator ?: return
+        if (!::navBtns.isInitialized || index !in navBtns.indices) return
+        val button = navBtns[index]
+        if (container.width <= 0 || button.width <= 0) {
+            container.post { moveNavIndicator(index, animated) }
+            return
+        }
+        val targetWidth = (button.width + 6).coerceAtLeast(1)
+        val params = indicator.layoutParams as FrameLayout.LayoutParams
+        if (params.width != targetWidth) {
+            params.width = targetWidth
+            indicator.layoutParams = params
+        }
+        val targetX = button.left - 3f
+        if (animated) indicator.animate().translationX(targetX).setDuration(260L).start()
+        else indicator.translationX = targetX
+    }
+
     private fun showPage(index: Int) {
+        selectedPageIndex = index
         for (i in pages.indices) {
             val scroll = pages[i].parent as View
             scroll.visibility = if (i == index) View.VISIBLE else View.GONE
-            navBtns[i].setTextColor(if (i == index) blue else gray)
+            navBtns[i].setTextColor(if (i == index) Color.WHITE else gray)
+            navBtns[i].background = rounded(Color.TRANSPARENT, 13f)
+            navBtns[i].elevation = 0f
+        }
+        moveNavIndicator(index, true)
+        filesBackButton.visibility = if (index == 2) View.VISIBLE else View.GONE
+        if (index == 2) {
+            updateFileSourceTabs()
+            if (showingPhoneFiles) {
+                showPhoneFiles()
+            } else showFiles()
+        } else if (index == 4) {
+            renderPs4Apps()
+            refreshPs4AppCatalog()
         }
     }
 
     private fun saveAll() {
-        currentPath = destPath()
         pathText.text = "📂 " + currentPath
         getSharedPreferences("ps4", MODE_PRIVATE).edit()
             .putString("ip", ipInput.text.toString())
@@ -319,74 +1890,295 @@ class MainActivity : Activity() {
     }
 
     private fun setStatus(t: String) {
-        runOnUiThread { statusText.text = "الحالة: " + t }
+        runOnUiThread {
+            val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+            statusText.text = (if (english) "Status: " else "الحالة: ") + if (english) translateStatus(t) else t
+        }
     }
 
-    private fun ps4Ip(): String = ipInput.text.toString().trim()
-    private fun ftpPort(): Int = portInput.text.toString().trim().toIntOrNull() ?: 2121
+    private fun setConnectionStatus(message: String, success: Boolean? = null) {
+        runOnUiThread {
+            connStatusText.text = tr(message)
+            connStatusText.setTextColor(if (success == true) Color.parseColor("#4CAF50") else if (success == false) Color.parseColor("#FF6B6B") else Color.WHITE)
+        }
+    }
+
+    private fun translateStatus(message: String): String {
+        val prefixes = listOf(
+            "جارٍ رفع:" to "Uploading:",
+            "تم تجهيز خادم الملف. جارٍ إرسال أمر التثبيت إلى PS4..." to "File server is ready. Sending the install request to PS4...",
+            "قبل PS4 طلب التثبيت. جارٍ إرسال " to "PS4 accepted the install request. Sending ",
+            "أرسل PS4 جميع بيانات الملف. تحقق من شاشة التنزيلات على الجهاز لاكتمال التثبيت." to "PS4 received all package data. Check the console Downloads screen to confirm installation.",
+            "فشل بدء التثبيت المباشر:" to "Could not start direct installation:",
+            "جارٍ تنزيل " to "Downloading ",
+            "تم تنزيل " to "Downloaded ",
+            "فشل التنزيل:" to "Download failed:",
+            "تمت إضافة " to "Added ",
+            "فشل نقل " to "Transfer failed for ",
+            "تنبيه: بطارية الهاتف منخفضة (" to "Warning: phone battery is low (",
+            "توقف مركز النقل:" to "Transfer center stopped:",
+            "تعذر تشغيل خدمة النقل في الخلفية:" to "Could not start background transfer service:",
+            "فشل جلب القائمة:" to "Could not load file list:",
+            "تم جلب " to "Loaded ",
+            "تم إنشاء المجلد:" to "Created folder:",
+            "فشل إنشاء المجلد:" to "Could not create folder:",
+            "تم الحذف:" to "Deleted:",
+            "فشل الحذف:" to "Delete failed:",
+            "فشلت إعادة التسمية:" to "Rename failed:",
+            "تمت إعادة التسمية بنجاح" to "Rename completed successfully",
+            "تم إيقاف قائمة النقل مؤقتاً." to "Transfer queue paused.",
+            "تمت متابعة قائمة النقل." to "Transfer resumed.",
+            "لا يوجد نقل جارٍ لإيقافه." to "No active transfer to pause.",
+            "لا توجد ملفات جاهزة للنقل." to "No files are ready to transfer.",
+            "اكتمل نقل الملفات الموجودة في القائمة." to "All queued files have been transferred.",
+            "مسح قائمة النقل" to "Clear transfer queue",
+            "توجد ملفات فاشلة. استخدم «إعادة محاولة الفاشل» لبدء نقلها مجدداً." to "Some files failed. Use Retry failed files to try again.",
+            "جارٍ اختبار الاتصال..." to "Testing connection...",
+            "الاتصال ناجح" to "Connection successful",
+            "فشل الاتصال:" to "Connection failed:",
+            "جارٍ تحديد شبكة Wi-Fi والبحث عن جهاز PS4..." to "Searching the local Wi-Fi network for PS4...",
+            "لم يتم العثور على PS4." to "PS4 was not found.",
+            "تعذر البحث عن PS4:" to "Could not search for PS4:",
+            "جارٍ جلب قائمة الملفات..." to "Loading file list...",
+            "فشل جلب القائمة:" to "Could not load the list:",
+            "اكتمل الرفع بنجاح" to "Upload completed successfully",
+            "فشل الرفع:" to "Upload failed:"
+        )
+        val match = prefixes.firstOrNull { message.startsWith(it.first) }
+        return if (match != null) match.second + message.removePrefix(match.first) else tr(message)
+    }
+
+    private fun ps4Ip(): String {
+        val host = ipInput.text.toString().trim()
+        val parsed = host.split(".")
+        if (parsed.size != 4 || parsed.any { part ->
+                part.isEmpty() || part.length > 3 || part.any { !it.isDigit() } ||
+                    (part.toIntOrNull() ?: 256) !in 0..255
+            }) {
+            throw IllegalArgumentException("عنوان IP غير صالح. أدخل عنوان IPv4 مثل 192.168.1.13")
+        }
+        return parsed.joinToString(".") { it.toInt().toString() }
+    }
+
+    private fun ftpPort(): Int {
+        val raw = portInput.text.toString().trim()
+        val port = raw.toIntOrNull() ?: throw IllegalArgumentException("منفذ FTP غير صالح.")
+        if (port !in 1..65535) throw IllegalArgumentException("منفذ FTP يجب أن يكون بين 1 و65535.")
+        return port
+    }
     private fun destPath(): String {
-        val d = destInput.text.toString().trim()
-        return if (d.isEmpty()) "/" else d
+        val raw = destInput.text.toString().trim().ifEmpty { "/" }
+        if (!raw.startsWith("/") || raw.contains("\r") || raw.contains("\n") || raw.contains("\u0000")) {
+            throw IllegalArgumentException("مسار الوجهة غير صالح. استخدم مساراً يبدأ بـ /.")
+        }
+        if (raw.split("/").any { it == "." || it == ".." }) {
+            throw IllegalArgumentException("مسار الوجهة لا يمكن أن يحتوي على . أو ..")
+        }
+        return raw.trimEnd('/').ifEmpty { "/" }
+    }
+
+    private fun safeRemoteName(name: String): String {
+        val value = name.trim()
+        if (value.isEmpty() || value == "." || value == ".." || value.contains("/") ||
+            value.contains("\\") || value.contains("\r") || value.contains("\n") || value.contains("\u0000")) {
+            throw IllegalArgumentException("اسم الملف غير صالح.")
+        }
+        return value
     }
 
     private fun askName(title: String, action: (String) -> Unit) {
         val input = EditText(this)
-        AlertDialog.Builder(this)
-            .setTitle(title)
+        showDarkDialog(AlertDialog.Builder(this)
+            .setTitle(tr(title))
             .setView(input)
-            .setPositiveButton("موافق") { _, _ ->
+            .setPositiveButton(tr("موافق")) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isNotEmpty()) action(name)
             }
-            .setNegativeButton("إلغاء", null)
-            .show()
+            .setNegativeButton("إلغاء", null))
     }
 
     private fun discover() {
-        setStatus("جاري البحث عن PS4...")
+        val port = portInput.text.toString().trim().toIntOrNull()
+        if (port == null || port !in 1..65535) {
+            setConnectionStatus("أدخل رقم منفذ صالحاً قبل البحث.", false)
+            return
+        }
+        if (discoveryRunning) {
+            setConnectionStatus("البحث عن PS4 جارٍ بالفعل.")
+            return
+        }
+        discoveryRunning = true
+        saveAll()
+        setConnectionStatus("جارٍ البحث السريع عن خادم PS4 المتوافق عبر Wi-Fi...")
         Thread {
+            var executor: java.util.concurrent.ExecutorService? = null
             try {
-                val socket = DatagramSocket()
-                socket.broadcast = true
-                socket.soTimeout = 3000
-                val msg = "SRCH".toByteArray()
-                socket.send(DatagramPacket(msg, msg.size, InetAddress.getByName("255.255.255.255"), 987))
-                val buf = ByteArray(1024)
-                val reply = DatagramPacket(buf, buf.size)
-                socket.receive(reply)
-                val ip = reply.address.hostAddress ?: ""
-                runOnUiThread { ipInput.setText(ip); saveAll() }
-                setStatus("تم العثور على PS4: " + ip)
-                socket.close()
+                val hosts = linkedSetOf<String>()
+                val interfaces = NetworkInterface.getNetworkInterfaces()
+                    ?: throw Exception("تعذر الوصول إلى معلومات الشبكة.")
+                while (interfaces.hasMoreElements()) {
+                    val network = interfaces.nextElement()
+                    val interfaceName = network.name.lowercase(Locale.US)
+                    val isLanInterface = interfaceName.startsWith("wlan") ||
+                        interfaceName.startsWith("wifi") || interfaceName.startsWith("p2p") ||
+                        interfaceName.startsWith("eth") || interfaceName.startsWith("ap")
+                    if (!network.isUp || network.isLoopback || !isLanInterface) continue
+                    for (interfaceAddress in network.interfaceAddresses) {
+                        val address = interfaceAddress.address
+                        if (address !is Inet4Address || !address.isSiteLocalAddress ||
+                            address.isLoopbackAddress || address.isLinkLocalAddress) continue
+                        val prefix = interfaceAddress.networkPrefixLength.toInt().coerceIn(1, 30)
+                        // Scan the actual subnet for normal home networks; cap unusually large
+                        // subnets to the phone's /24 segment to avoid a 65K-host scan.
+                        val scanPrefix = if (prefix >= 22) prefix else 24
+                        val mask = (-1L shl (32 - scanPrefix)) and 0xFFFFFFFFL
+                        val bytes = address.address
+                        val localIp = ((bytes[0].toLong() and 255L) shl 24) or
+                            ((bytes[1].toLong() and 255L) shl 16) or
+                            ((bytes[2].toLong() and 255L) shl 8) or
+                            (bytes[3].toLong() and 255L)
+                        val subnet = localIp and mask
+                        val broadcast = subnet or (mask.inv() and 0xFFFFFFFFL)
+                        var candidate = subnet + 1L
+                        while (candidate < broadcast) {
+                            if (candidate != localIp) {
+                                hosts.add(
+                                    ((candidate ushr 24) and 255L).toString() + "." +
+                                    ((candidate ushr 16) and 255L).toString() + "." +
+                                    ((candidate ushr 8) and 255L).toString() + "." +
+                                    (candidate and 255L).toString()
+                                )
+                            }
+                            candidate++
+                        }
+                    }
+                }
+                if (hosts.isEmpty()) throw Exception("لم يتم العثور على شبكة Wi-Fi محلية قابلة للفحص.")
+                val savedIp = try { ps4Ip() } catch (_: Exception) { "" }
+                if (savedIp.isNotBlank() && hasFtpService(savedIp, port)) {
+                    runOnUiThread {
+                        ipInput.setText(savedIp)
+                        saveAll()
+                        setConnectionStatus("عنوان الجهاز المحفوظ يستجيب لخادم FTP: " + savedIp, true)
+                    }
+                    return@Thread
+                }
+                val candidates = hosts.filter { it != savedIp }
+                executor = Executors.newFixedThreadPool(48)
+                val completion = ExecutorCompletionService<String?>(executor)
+                candidates.forEach { host ->
+                    completion.submit(Callable { if (hasFtpService(host, port)) host else null })
+                }
+                var completed = 0
+                var foundIp: String? = null
+                while (completed < candidates.size && foundIp == null) {
+                    val future = completion.poll(250, TimeUnit.MILLISECONDS)
+                    if (future != null) {
+                        completed++
+                        val candidateHost = try { future.get() } catch (_: Exception) { null }
+                        if (candidateHost != null) foundIp = candidateHost
+                        if (completed % 24 == 0 || completed == candidates.size) {
+                            setConnectionStatus("جارٍ فحص الشبكة بدقة: $completed من ${candidates.size} عنواناً...")
+                        }
+                    }
+                }
+                if (foundIp != null) {
+                    val discoveredIp = foundIp
+                    runOnUiThread {
+                        ipInput.setText(discoveredIp)
+                        saveAll()
+                        setConnectionStatus("تم العثور على خادم FTP يستجيب عند: " + discoveredIp +
+                            " • تأكد أن هذا هو جهاز PS4 المقصود.", true)
+                    }
+                } else {
+                    setConnectionStatus("لم يتم العثور على خادم FTP على المنفذ المحدد. تأكد من تشغيل خادم FTP على PS4 وأن الهاتف والجهاز على الشبكة نفسها.", false)
+                }
             } catch (e: Exception) {
-                setStatus("لم يتم العثور، أدخل IP يدوياً من قائمة الاتصال")
+                setConnectionStatus("تعذر البحث عن PS4: " + (e.message ?: "تحقق من اتصال Wi-Fi."), false)
+            } finally {
+                executor?.shutdownNow()
+                discoveryRunning = false
             }
         }.start()
+    }
+
+    private fun hasFtpService(host: String, port: Int): Boolean {
+        val socket = Socket()
+        return try {
+            socket.tcpNoDelay = true
+            socket.connect(InetSocketAddress(host, port), 350)
+            socket.soTimeout = 650
+            val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.ISO_8859_1))
+            val writer = socket.getOutputStream()
+            fun readFtpReply(): String {
+                var line = reader.readLine() ?: return ""
+                if (line.length > 3 && line[3] == '-') {
+                    val code = line.substring(0, 3)
+                    repeat(20) {
+                        val next = reader.readLine() ?: return line
+                        line = next
+                        if (next.length > 3 && next.substring(0, 3) == code && next[3] == ' ') return line
+                    }
+                }
+                return line
+            }
+            if (!readFtpReply().startsWith("220")) return false
+            writer.write("USER anonymous\r\n".toByteArray(Charsets.ISO_8859_1))
+            writer.flush()
+            var reply = readFtpReply()
+            if (reply.startsWith("331")) {
+                writer.write("PASS anonymous@\r\n".toByteArray(Charsets.ISO_8859_1))
+                writer.flush()
+                reply = readFtpReply()
+            }
+            if (!reply.startsWith("2")) return false
+            writer.write("PWD\r\n".toByteArray(Charsets.ISO_8859_1))
+            writer.flush()
+            readFtpReply().startsWith("2")
+        } catch (_: Exception) {
+            false
+        } finally {
+            try { socket.close() } catch (_: Exception) {}
+        }
     }
 
     private fun testConnection() {
         saveAll()
-        setStatus("جاري اختبار الاتصال...")
+        val host = try { ps4Ip() } catch (e: Exception) { setConnectionStatus(e.message ?: "عنوان IP غير صالح", false); return }
+        val port = try { ftpPort() } catch (e: Exception) { setConnectionStatus(e.message ?: "منفذ FTP غير صالح", false); return }
+        TransferRuntime.cancelRequested = false
+        TransferRuntime.paused = false
+        setConnectionStatus("جارٍ اختبار الاتصال...")
         Thread {
             try {
-                ftp { f ->
-                    val r = f.send("PWD")
-                    runOnUiThread {
-                        connText.text = "🟢 متصل بـ PS4\n" + ps4Ip() + ":" + ftpPort()
-                    }
-                    setStatus("الاتصال ناجح: " + r)
-                }
+                val client = Ftp(host, port)
+                try {
+                    client.connect()
+                    val reply = client.send("PWD")
+                    if (!reply.startsWith("2")) throw Exception(reply.ifBlank { "لم يستجب خادم FTP للأمر PWD" })
+                    setConnectionStatus("✓ الاتصال ناجح • " + host + ":" + port, true)
+                } finally { client.close() }
             } catch (e: Exception) {
-                runOnUiThread { connText.text = "🔴 غير متصل" }
-                setStatus("فشل الاتصال: " + e.message)
+                val reason = (e.message?.takeIf { it.isNotBlank() } ?: "تعذر الوصول إلى خادم FTP").take(120)
+                setConnectionStatus("✕ فشل الاتصال: " + reason, false)
             }
         }.start()
+    }
+
+    private fun pickPkgForInstall() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        intent.type = "*/*"
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        startActivityForResult(intent, 102)
     }
 
     private fun pickFiles() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
         intent.type = "*/*"
         intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         startActivityForResult(intent, 100)
     }
 
@@ -400,22 +2192,555 @@ class MainActivity : Activity() {
             } else {
                 data.data?.let { list.add(it) }
             }
-            picked = list
-            pickedBox.removeAllViews()
             for (uri in list) {
-                pickedBox.addView(fileCard("📦", fileName(uri), fmt(fileSize(uri))))
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
             }
-            setStatus("تم اختيار " + list.size + " ملف، اضغط بدء الرفع")
+            enqueueFiles(list)
+            setStatus("تمت إضافة " + list.size + " ملف إلى قائمة الانتظار.")
+        } else if (requestCode == 102 && resultCode == RESULT_OK && data?.data != null) {
+            val uri = data.data!!
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            val name = fileName(uri)
+            val size = fileSize(uri)
+            if (!name.lowercase(Locale.ROOT).endsWith(".pkg")) {
+                setStatus("التثبيت المباشر يقبل ملفات PKG فقط.")
+            } else if (size <= 0L) {
+                setStatus("حجم ملف PKG غير صالح أو تعذر قراءته.")
+            } else {
+                startDirectInstall(uri, name, size)
+            }
+        } else if (requestCode == 101 && resultCode == RESULT_OK && data?.data != null) {
+            val targetUri = data.data!!
+            val remoteName = pendingDownloadName
+            Thread {
+                try {
+                    ftp { f ->
+                        val remotePath = currentPath.trimEnd('/') + "/" + remoteName
+                        val sizeReply = f.send("SIZE " + remotePath)
+                        val total = if (sizeReply.startsWith("213")) sizeReply.substringAfter("213").trim().toLongOrNull() ?: -1L else -1L
+                        val ds = f.data()
+                        val response = f.send("RETR " + remotePath)
+                        if (!response.startsWith("1")) { ds.close(); throw Exception("تعذر بدء التنزيل: " + response) }
+                        val output = contentResolver.openOutputStream(targetUri) ?: throw Exception("تعذر إنشاء الملف على الهاتف")
+                        var received = 0L
+                        var lastSampleTime = System.currentTimeMillis()
+                        var lastSampleBytes = 0L
+                        var speedBytes = 0.0
+                        var lastUi = 0L
+                        ds.getInputStream().use { input ->
+                            output.use { out ->
+                                val buffer = ByteArray(262144)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    out.write(buffer, 0, count)
+                                    received += count
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastSampleTime >= 600L) {
+                                        val measured = (received - lastSampleBytes) / ((now - lastSampleTime) / 1000.0)
+                                        speedBytes = if (speedBytes == 0.0) measured else speedBytes * 0.65 + measured * 0.35
+                                        lastSampleTime = now
+                                        lastSampleBytes = received
+                                    }
+                                    if (now - lastUi >= 500L) {
+                                        lastUi = now
+                                        val eta = if (total > received && speedBytes > 1.0) formatEta(kotlin.math.ceil((total - received) / speedBytes).toLong()) else if (total > 0L && received >= total) "0 ثانية" else "جارٍ حساب الوقت..."
+                                        runOnUiThread {
+                                            progress.max = 1000
+                                            progress.progress = if (total > 0L) ((received.toDouble() / total) * 1000.0).toInt().coerceIn(0, 1000) else 0
+                                            speedText.text = "تنزيل: " + remoteName + "\n" + fmt(received) + (if (total > 0L) " / " + fmt(total) else "") +
+                                                " • " + String.format(Locale.US, "%.2f MB/s", speedBytes / 1048576.0) +
+                                                "\n" + tr("الوقت المتبقي: ") + eta
+                                        }
+                                    }
+                                }
+                                out.flush()
+                            }
+                        }
+                        ds.close()
+                        val completed = f.readReply()
+                        if (!completed.startsWith("2")) throw Exception("اكتمل النقل بشكل غير مؤكد: " + completed)
+                        recordTransfer("تنزيل", remoteName)
+                        setStatus("تم تنزيل " + remoteName + " بنجاح • " + fmt(received))
+                    }
+                } catch (e: Exception) { setStatus("فشل التنزيل: " + e.message) }
+            }.start()
+        } else if (requestCode == 103 && resultCode == RESULT_OK && data?.data != null) {
+            val targetUri = data.data!!
+            try { contentResolver.takePersistableUriPermission(targetUri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            startUrlDownload(pendingUrlDownload, targetUri, pendingUrlDownloadName)
+        } else if (requestCode == 106 && resultCode == RESULT_OK && data?.data != null) {
+            val uri = data.data!!
+            val name = fileName(uri)
+            if (!name.endsWith(".pkg", true)) {
+                setStatus("مكتبة تطبيقات PS4 تقبل ملفات PKG فقط.")
+                return
+            }
+            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            pendingLibraryUri = uri
+            pendingLibraryUrl = null
+            showPs4AppMetadataDialog(name, fileSize(uri))
+        } else if (requestCode == 107 && resultCode == RESULT_OK && data?.data != null) {
+            val entry = loadPs4Apps().firstOrNull { it.id == pendingLibraryDownloadId }
+            pendingLibraryDownloadId = null
+            if (entry != null) downloadPs4AppToUri(entry, data.data!!)
+        } else if (requestCode == 105 && resultCode == RESULT_OK && data?.data != null) {
+            val treeUri = data.data!!
+            val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            try { contentResolver.takePersistableUriPermission(treeUri, if (flags == 0) Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION else flags) } catch (_: Exception) {}
+            val hasGrant = contentResolver.persistedUriPermissions.any { it.uri == treeUri && it.isReadPermission }
+            if (!hasGrant) {
+                phoneTreeUri = null
+                getSharedPreferences("ps4", MODE_PRIVATE).edit().remove("phone_tree_uri").apply()
+                setStatus("لم يتم منح إذن قراءة مجلد الهاتف. اختر المجلد ووافق على السماح بالوصول.")
+                showPhoneFiles()
+                return
+            }
+            phoneTreeUri = treeUri
+            phoneCurrentDocId = try { DocumentsContract.getTreeDocumentId(treeUri) } catch (_: Exception) { null }
+            phoneFolderStack.clear()
+            getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("phone_tree_uri", treeUri.toString()).apply()
+            showingPhoneFiles = true
+            showPage(2)
         }
     }
 
-    private fun fileCard(icon: String, name: String, sub: String): LinearLayout {
+    private fun showUrlDownloadDialog() {
+        val urlInput = input("").apply {
+            hint = "https://example.com/file.pkg"
+            setSingleLine(true)
+        }
+        showDarkDialog(AlertDialog.Builder(this)
+            .setTitle("تنزيل ملف من رابط")
+            .setMessage("أدخل رابط تنزيل مباشر يبدأ بـ http أو https.")
+            .setView(urlInput)
+            .setPositiveButton("التالي") { _, _ ->
+                val value = urlInput.text.toString().trim()
+                val parsed = try { URL(value) } catch (_: Exception) { null }
+                if (parsed == null || (parsed.protocol != "http" && parsed.protocol != "https")) {
+                    setStatus("الرابط غير صالح. استخدم رابط HTTP أو HTTPS مباشر.")
+                    return@setPositiveButton
+                }
+                pendingUrlDownload = value
+                pendingUrlDownloadName = try {
+                    java.net.URLDecoder.decode(parsed.path.substringAfterLast('/').ifBlank { "download.bin" }, "UTF-8")
+                } catch (_: Exception) { "download.bin" }
+                startUrlDownloadToDownloads(value, pendingUrlDownloadName)
+            }
+            .setNegativeButton("إلغاء", null))
+    }
+
+    private fun startUrlDownloadToDownloads(url: String, name: String) {
+        if (Build.VERSION.SDK_INT < 29) {
+            pendingUrlDownload = url
+            pendingUrlDownloadName = name
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_TITLE, name)
+            }
+            startActivityForResult(intent, 103)
+            return
+        }
+        val safeName = name.map { if (it in "/\\:*?\"<>|") '_' else it }.joinToString("").ifBlank { "download.bin" }
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+            put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+            put(MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/PS4 Transfer Pro")
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val target = try { contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) } catch (_: Exception) { null }
+        if (target == null) {
+            setStatus("تعذر إنشاء الملف داخل Download/PS4 Transfer Pro.")
+            return
+        }
+        startUrlDownload(url, target, safeName, true)
+    }
+
+    private fun startUrlDownload(url: String, targetUri: Uri, name: String, saveToDownloads: Boolean = false) {
+        if (urlDownloadRunning || queueRunning || directInstallServer != null) {
+            if (saveToDownloads) try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) {}
+            setStatus("أنه عملية النقل أو التثبيت الحالية أولاً ثم حاول تنزيل الرابط.")
+            return
+        }
+        TransferRuntime.cancelRequested = false
+        TransferRuntime.paused = false
+        if (!startTransferKeepAlive()) {
+            if (saveToDownloads) try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) {}
+            return
+        }
+        urlDownloadPaused = false
+        urlDownloadCancelled = false
+        urlDownloadRunning = true
+        urlDownloadControls?.visibility = View.VISIBLE
+        urlPauseButton?.text = tr("إيقاف مؤقت")
+        setStatus("بدأ تنزيل الرابط: " + name)
+        Thread {
+            var offset = 0L
+            var total = -1L
+            var completed = false
+            var failure: String? = null
+            var speedBytes = 0.0
+            var lastSampleTime = System.currentTimeMillis()
+            var lastSampleBytes = 0L
+            var lastUi = 0L
+            try {
+                while (!completed && !urlDownloadCancelled && !TransferRuntime.cancelRequested) {
+                    var resumedAfterPause = false
+                    synchronized(urlDownloadLock) {
+                        while ((urlDownloadPaused || TransferRuntime.paused) && !urlDownloadCancelled && !TransferRuntime.cancelRequested) {
+                            resumedAfterPause = true
+                            urlDownloadLock.wait(500L)
+                        }
+                    }
+                    if (resumedAfterPause) {
+                        lastSampleTime = System.currentTimeMillis()
+                        lastSampleBytes = offset
+                        speedBytes = 0.0
+                    }
+                    if (urlDownloadCancelled || TransferRuntime.cancelRequested) break
+                    if (total > 0L && offset >= total) {
+                        completed = true
+                        break
+                    }
+                    val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 15000
+                        readTimeout = 30000
+                        useCaches = false
+                        setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
+                        if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
+                    }
+                    urlDownloadConnection = connection
+                    try {
+                        connection.connect()
+                        val response = connection.responseCode
+                        if (response !in 200..299) throw Exception("HTTP $response")
+                        if (offset > 0L && response != HttpURLConnection.HTTP_PARTIAL) {
+                            offset = 0L
+                            total = -1L
+                            lastSampleBytes = 0L
+                            lastSampleTime = System.currentTimeMillis()
+                            speedBytes = 0.0
+                            setStatus("الخادم لا يدعم الاستئناف الجزئي؛ سيُعاد التنزيل من البداية.")
+                        }
+                        val contentLength = connection.getHeaderFieldLong("Content-Length", -1L)
+                        val rangeHeader = connection.getHeaderField("Content-Range")
+                        val rangeTotal = rangeHeader?.substringAfterLast('/')?.toLongOrNull() ?: -1L
+                        total = when {
+                            rangeTotal > 0L -> rangeTotal
+                            contentLength > 0L -> offset + contentLength
+                            else -> -1L
+                        }
+                        val outputMode = if (offset > 0L && response == HttpURLConnection.HTTP_PARTIAL) "wa" else "wt"
+                        val output = contentResolver.openOutputStream(targetUri, outputMode)
+                            ?: throw Exception("تعذر فتح الملف الذي اخترته للكتابة.")
+                        val input = connection.inputStream
+                        var pausedDuringRead = false
+                        input.use { source ->
+                            output.use { destination ->
+                                val buffer = ByteArray(128 * 1024)
+                                while (!urlDownloadCancelled && !TransferRuntime.cancelRequested) {
+                                    if (urlDownloadPaused || TransferRuntime.paused) {
+                                        pausedDuringRead = true
+                                        break
+                                    }
+                                    val count = source.read(buffer)
+                                    if (count < 0) {
+                                        if (urlDownloadPaused || TransferRuntime.paused) {
+                                            pausedDuringRead = true
+                                            break
+                                        }
+                                        if (total > 0L && offset < total) throw Exception("انقطع الاتصال قبل اكتمال تنزيل الملف.")
+                                        completed = true
+                                        break
+                                    }
+                                    if (count == 0) continue
+                                    destination.write(buffer, 0, count)
+                                    offset += count
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastSampleTime >= 600L) {
+                                        val measured = (offset - lastSampleBytes) / ((now - lastSampleTime) / 1000.0)
+                                        speedBytes = if (speedBytes == 0.0) measured else speedBytes * 0.65 + measured * 0.35
+                                        lastSampleTime = now
+                                        lastSampleBytes = offset
+                                    }
+                                    if (now - lastUi >= 400L) {
+                                        lastUi = now
+                                        val eta = if (total > offset && speedBytes > 1.0) formatEta(kotlin.math.ceil((total - offset) / speedBytes).toLong()) else if (total > 0L && offset >= total) "0 ثانية" else "جارٍ حساب الوقت..."
+                                                                                val percent = if (total > 0L) (offset * 100L / total).toInt().coerceIn(0, 99) else 0
+                                        updateTransferNotification(name, percent, fmt(offset) + (if (total > 0L) " / " + fmt(total) else ""))
+runOnUiThread {
+                                            progress.max = 1000
+                                            progress.progress = if (total > 0L) ((offset.toDouble() / total) * 1000.0).toInt().coerceIn(0, 1000) else 0
+                                            speedText.text = name + "\n" + fmt(offset) + (if (total > 0L) " / " + fmt(total) else "") +
+                                                " • " + String.format(Locale.US, "%.2f MB/s", speedBytes / 1048576.0) +
+                                                "\n" + tr("الوقت المتبقي: ") + eta
+                                        }
+                                    }
+                                }
+                                destination.flush()
+                            }
+                        }
+                        if (!urlDownloadPaused && !TransferRuntime.paused && !urlDownloadCancelled && !TransferRuntime.cancelRequested && !pausedDuringRead) completed = true
+                    } catch (e: Exception) {
+                        if (!urlDownloadPaused && !TransferRuntime.paused && !urlDownloadCancelled && !TransferRuntime.cancelRequested) throw e
+                    } finally {
+                        try { connection.disconnect() } catch (_: Exception) {}
+                        if (urlDownloadConnection === connection) urlDownloadConnection = null
+                    }
+                    if ((urlDownloadPaused || TransferRuntime.paused) && !urlDownloadCancelled && !TransferRuntime.cancelRequested) {
+                        setStatus("التنزيل متوقف مؤقتاً عند " + fmt(offset) + ". اضغط استئناف للمتابعة.")
+                    }
+                }
+                if (urlDownloadCancelled || TransferRuntime.cancelRequested) {
+                    val deleted = try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) { 0 }
+                    if (deleted <= 0) {
+                        try { DocumentsContract.deleteDocument(contentResolver, targetUri) } catch (_: Exception) {}
+                    }
+                    setStatus("تم إلغاء تنزيل الرابط وحذف الملف الجزئي إن سمح مزود الملفات بذلك.")
+                } else if (completed) {
+                    if (saveToDownloads) contentResolver.update(targetUri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                    updateTransferNotification(name, 100, "Download complete")
+                    postDownloadCompleteNotification(name)
+                    recordTransfer("تنزيل من رابط", name)
+                    setStatus("اكتمل تنزيل " + name + " بنجاح • " + fmt(offset) +
+                        (if (saveToDownloads) " • Download/PS4 Transfer Pro" else ""))
+                }
+            } catch (e: Exception) {
+                failure = e.message ?: "خطأ غير معروف"
+                if (saveToDownloads) try { contentResolver.delete(targetUri, null, null) } catch (_: Exception) {}
+                setStatus("فشل تنزيل الرابط: " + failure)
+            } finally {
+                val wasCancelled = urlDownloadCancelled || TransferRuntime.cancelRequested
+                urlDownloadConnection = null
+                urlDownloadRunning = false
+                urlDownloadPaused = false
+                urlDownloadCancelled = wasCancelled
+                TransferRuntime.cancelRequested = false
+                TransferRuntime.paused = false
+                runOnUiThread {
+                    urlDownloadControls?.visibility = View.GONE
+                    urlPauseButton?.text = tr("إيقاف مؤقت")
+                    if (completed) {
+                        progress.max = 1000
+                        progress.progress = 1000
+                        speedText.text = name + " • اكتمل التنزيل"
+                    } else if (urlDownloadCancelled || TransferRuntime.cancelRequested) {
+                        progress.max = 1000
+                        progress.progress = 0
+                        speedText.text = ""
+                    }
+                }
+                synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
+                stopTransferKeepAlive()
+            }
+        }.start()
+    }
+
+    private fun toggleUrlDownloadPause() {
+        if (!urlDownloadRunning) return
+        urlDownloadPaused = !urlDownloadPaused
+        if (urlDownloadPaused) {
+            urlDownloadConnection?.disconnect()
+            urlPauseButton?.text = tr("استئناف النقل")
+            setStatus("تم إيقاف تنزيل الرابط مؤقتاً.")
+        } else {
+            urlPauseButton?.text = tr("إيقاف مؤقت")
+            synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
+            setStatus("جارٍ استئناف تنزيل الرابط...")
+        }
+    }
+
+    private fun cancelUrlDownload() {
+        if (!urlDownloadRunning) return
+        urlDownloadCancelled = true
+        urlDownloadPaused = false
+        urlDownloadConnection?.disconnect()
+        synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
+        setStatus("جارٍ إلغاء تنزيل الرابط...")
+    }
+
+    private fun openPkgInputStream(uri: Uri): InputStream {
+        return when (uri.scheme?.lowercase(Locale.ROOT)) {
+            "file" -> java.io.FileInputStream(java.io.File(uri.path ?: throw IllegalArgumentException("مسار PKG غير صالح")))
+            "content" -> contentResolver.openInputStream(uri) ?: throw IllegalStateException("تعذر فتح ملف PKG")
+            else -> throw IllegalArgumentException("مصدر ملف PKG غير مدعوم")
+        }
+    }
+
+    private fun startDirectInstall(uri: Uri, name: String, size: Long) {
+        saveAll()
+        TransferRuntime.cancelRequested = false
+        TransferRuntime.paused = false
+        queuePaused = false
+        if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
+        val host = try { ps4Ip() } catch (e: Exception) { setStatus(e.message ?: "عنوان PS4 غير صالح"); stopTransferKeepAlive(); return }
+        val localHost = try { localIpv4() } catch (e: Exception) { setStatus(e.message ?: "تعذر تحديد عنوان الهاتف على الشبكة"); stopTransferKeepAlive(); return }
+        try {
+            openPkgInputStream(uri).use { if (it.read() < 0) throw Exception("الملف فارغ أو غير قابل للقراءة") }
+        } catch (e: Exception) { setStatus("تعذر قراءة ملف PKG: " + (e.message ?: "خطأ غير معروف")); stopTransferKeepAlive(); return }
+
+        Thread {
+            var server: LocalPkgHttpServer? = null
+            var connection: HttpURLConnection? = null
+            try {
+                val previousServer = directInstallServer
+                directInstallServer = null
+                previousServer?.close()
+                val currentServer = LocalPkgHttpServer(
+                    name, size,
+                    { openPkgInputStream(uri) },
+                    { sent, total, speed ->
+                        runOnUiThread {
+                            progress.max = 1000
+                            progress.progress = ((sent.toDouble() / total.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
+                            val eta = if (speed > 0.000001) formatEta(kotlin.math.ceil((total - sent).coerceAtLeast(0L) / (speed * 1_000_000.0)).toLong()) else "جارٍ حساب الوقت..."
+                            speedText.text = name + "\n" + fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed) + "\n" + tr("الوقت المتبقي: ") + eta
+                            updateTransferNotification(name, ((sent * 100L) / total).toInt(), fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed))
+                        }
+                    },
+                    {
+                        runOnUiThread {
+                            progress.progress = 1000
+                            updateTransferNotification(name, 100, "Package sent to PS4 • verify installation on console")
+                            postDownloadCompleteNotification(name, "تم إرسال PKG إلى PS4", name + " • تحقق من شاشة التنزيلات على PS4")
+                            setStatus("أرسل PS4 جميع بيانات الملف. تحقق من شاشة التنزيلات على الجهاز لاكتمال التثبيت.")
+                        }
+                    },
+                    {
+                        runOnUiThread {
+                            if (directInstallServer === server) {
+                                directInstallServer = null
+                                stopTransferKeepAlive()
+                                if (::progress.isInitialized) {
+                                    progress.max = 1000
+                                    progress.progress = if (TransferRuntime.cancelRequested) 0 else 1000
+                                }
+                                if (::speedText.isInitialized && TransferRuntime.cancelRequested) speedText.text = ""
+                                if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
+                            }
+                        }
+                    }
+                )
+                server = currentServer
+                if (!startTransferKeepAlive()) throw IllegalStateException("تعذر تشغيل خدمة إبقاء خادم الملف متاحاً")
+                directInstallServer = currentServer
+                val port = currentServer.start()
+                val packageUrl = "http://" + localHost + ":" + port + currentServer.requestPath
+                setStatus("تم تجهيز خادم الملف. جارٍ إرسال أمر التثبيت إلى PS4...")
+                val endpoint = URL("http://" + host + ":12800/api/install")
+                connection = (endpoint.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 10000
+                    readTimeout = 20000
+                    doOutput = true
+                    useCaches = false
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Accept", "application/json")
+                }
+                val payload = JSONObject().put("type", "direct").put("packages", JSONArray().put(packageUrl)).toString()
+                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)); it.flush() }
+                val code = connection.responseCode
+                val response = try {
+                    (if (code in 200..299) connection.inputStream else connection.errorStream)
+                        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                } catch (_: Exception) { "" }
+                val responseLower = response.lowercase(Locale.ROOT)
+                val explicitReject = responseLower.contains("\"success\":false") ||
+                    responseLower.contains("\"status\":\"error\"") ||
+                    responseLower.contains("\"error\"") || responseLower.contains("failed")
+                if (code !in 200..299 || explicitReject) {
+                    throw Exception("رفض خادم التثبيت الطلب (HTTP " + code + "): " + response.take(240))
+                }
+                setStatus("قبل PS4 طلب التثبيت. جارٍ إرسال " + name + " من الهاتف؛ يمكنك مغادرة واجهة التطبيق وسيستمر الإرسال بالخلفية ما دامت خدمة النقل تعمل.")
+                runOnUiThread { progress.progress = 0; speedText.text = name + "\n" + fmt(0L) + " / " + fmt(size) }
+                updateTransferNotification(name, 0, fmt(0L) + " / " + fmt(size) + " • Starting")
+                updateTransferNotification(name, 0, "Starting direct install")
+            } catch (e: Exception) {
+                if (directInstallServer === server || server == null) {
+                    directInstallServer = null
+                    stopTransferKeepAlive()
+                }
+                server?.close()
+                setStatus("فشل بدء التثبيت المباشر: " + (e.message ?: "خطأ غير معروف") + ". تأكد من تشغيل Remote Package Installer على PS4 والمنفذ 12800.")
+            } finally {
+                connection?.disconnect()
+            }
+        }.start()
+    }
+
+    private fun localIpv4(): String {
+        val found = mutableListOf<Pair<Int, String>>()
+        val interfaces = NetworkInterface.getNetworkInterfaces() ?: throw Exception("لا توجد واجهات شبكة متاحة")
+        while (interfaces.hasMoreElements()) {
+            val network = interfaces.nextElement()
+            val n = network.name.lowercase(Locale.US)
+            if (!network.isUp || network.isLoopback || n.startsWith("lo") || n.startsWith("tun") || n.startsWith("rmnet")) continue
+            for (address in network.interfaceAddresses) {
+                val ip = address.address
+                if (ip is Inet4Address && ip.isSiteLocalAddress && !ip.isLoopbackAddress) {
+                    val priority = if (n.startsWith("wlan") || n.startsWith("wifi") || n.startsWith("p2p")) 0 else 1
+                    found.add(priority to ip.hostAddress)
+                }
+            }
+        }
+        return found.sortedBy { it.first }.firstOrNull()?.second
+            ?: throw Exception("اتصل بشبكة Wi-Fi نفسها المتصل بها جهاز PS4 ثم أعد المحاولة")
+    }
+
+    private fun fileCard(icon: String, name: String, sub: String, grid: Boolean = false, localUri: Uri? = null): LinearLayout {
+        if (grid) {
+            val c = LinearLayout(this)
+            c.orientation = LinearLayout.VERTICAL
+            c.gravity = Gravity.CENTER_HORIZONTAL
+            c.background = rounded(cardColor, 16f)
+            c.setPadding(10, 10, 10, 10)
+            if (icon == "🎮") {
+                val cover = ImageView(this)
+                cover.scaleType = ImageView.ScaleType.CENTER_CROP
+                cover.background = rounded(surfaceAlt, 10f)
+                cover.setImageResource(android.R.drawable.ic_menu_gallery)
+                cover.layoutParams = LinearLayout.LayoutParams(88, 88)
+                c.addView(cover)
+                if (localUri != null) loadLocalGameCover(localUri, cover)
+                else loadRemoteGameCover(currentPath.trimEnd('/') + "/" + name, name, cover)
+            } else {
+                val iconView = text(icon, 34f, Color.WHITE, false)
+                iconView.gravity = Gravity.CENTER
+                iconView.layoutParams = LinearLayout.LayoutParams(88, 88)
+                c.addView(iconView)
+            }
+            val title = text(name, 12f, Color.WHITE, true)
+            title.maxLines = 2
+            title.gravity = Gravity.CENTER
+            title.setPadding(0, 7, 0, 2)
+            c.addView(title)
+            val detail = text(sub, 10f, gray, false)
+            detail.gravity = Gravity.CENTER
+            detail.maxLines = 2
+            c.addView(detail)
+            return c
+        }
         val c = card()
         val r = row()
         r.gravity = Gravity.CENTER_VERTICAL
-        val iconView = text(icon, 30f, Color.WHITE, false)
-        iconView.setPadding(0, 0, 24, 0)
-        r.addView(iconView)
+        if (icon == "🎮") {
+            val cover = ImageView(this)
+            cover.scaleType = ImageView.ScaleType.CENTER_CROP
+            cover.background = rounded(cardColor, 10f)
+            cover.setImageResource(android.R.drawable.ic_menu_gallery)
+            val coverParams = LinearLayout.LayoutParams(64, 64)
+            coverParams.setMargins(0, 0, 16, 0)
+            cover.layoutParams = coverParams
+            r.addView(cover)
+            if (localUri != null) loadLocalGameCover(localUri, cover)
+            else loadRemoteGameCover(currentPath.trimEnd('/') + "/" + name, name, cover)
+        } else {
+            val iconView = text(icon, 30f, Color.WHITE, false)
+            iconView.setPadding(0, 0, 24, 0)
+            r.addView(iconView)
+        }
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -424,6 +2749,48 @@ class MainActivity : Activity() {
         r.addView(col)
         c.addView(r)
         return c
+    }
+
+    private fun showFileSearchDialog() {
+        val query = EditText(this).apply { setText(searchTerm); setSelection(text.length) }
+        AlertDialog.Builder(this)
+            .setTitle("البحث في المجلد الحالي")
+            .setView(query)
+            .setPositiveButton("بحث") { _, _ ->
+                searchTerm = query.text.toString().trim()
+                if (showingPhoneFiles) showPhoneFiles() else showFiles()
+            }
+            .setNeutralButton("مسح البحث") { _, _ ->
+                searchTerm = ""
+                if (showingPhoneFiles) showPhoneFiles() else showFiles()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun showRemoteFileActions(name: String, size: Long) {
+        val path = currentPath.trimEnd('/') + "/" + name
+        showModernChoiceDialog(
+            name,
+            "الحجم: " + fmt(size) + "\nالمسار: " + currentPath,
+            listOf(
+                "تنزيل إلى الهاتف" to "حفظ الملف في الهاتف.",
+                "نسخ داخل PS4" to "نسخ الملف إلى مجلد آخر على جهاز PS4.",
+                "إعادة تسمية" to "تغيير اسم الملف.",
+                "حذف" to "حذف الملف من جهاز PS4."
+            )
+        ) { which ->
+            when (which) {
+                0 -> startDownload(name)
+                1 -> {
+                    pendingRemoteCopyPath = path
+                    pendingRemoteCopyName = name
+                    setStatus("تم نسخ الملف إلى الحافظة. افتح أدوات مدير الملفات ثم اختر لصق.")
+                }
+                2 -> askName("الاسم الجديد") { newName -> renameRemote(name, newName) }
+                3 -> requestDeleteRemote(name)
+            }
+        }
     }
 
     private fun fileName(uri: Uri): String {
@@ -457,20 +2824,62 @@ class MainActivity : Activity() {
         return String.format(Locale.US, "%.2f GB", bytes / 1073741824.0)
     }
 
-    inner class Ftp(private val host: String, private val port: Int) {
+    private fun formatEta(secondsRaw: Long): String {
+        val seconds = secondsRaw.coerceAtLeast(0L)
+        val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+        if (english) {
+            val days = seconds / 86400
+            val hours = (seconds % 86400) / 3600
+            val minutes = (seconds % 3600) / 60
+            val secs = seconds % 60
+            return when {
+                days > 0 -> "${days}d ${hours}h"
+                hours > 0 -> "${hours}h ${minutes}m"
+                minutes > 0 -> "${minutes}m ${secs}s"
+                else -> "${secs}s"
+            }
+        }
+        val days = seconds / 86400
+        val hours = (seconds % 86400) / 3600
+        val minutes = (seconds % 3600) / 60
+        val secs = seconds % 60
+        fun unit(value: Long, one: String, two: String, many: String): String =
+            value.toString() + " " + when (value) { 1L -> one; 2L -> two; else -> many }
+        return when {
+            days > 0 -> unit(days, "يوم", "يومان", "أيام") + (if (hours > 0) " و" + unit(hours, "ساعة", "ساعتان", "ساعات") else "")
+            hours > 0 -> unit(hours, "ساعة", "ساعتان", "ساعات") + (if (minutes > 0) " و" + unit(minutes, "دقيقة", "دقيقتان", "دقائق") else "")
+            minutes > 0 -> unit(minutes, "دقيقة", "دقيقتان", "دقائق") + (if (secs > 0) " و" + unit(secs, "ثانية", "ثانيتان", "ثوانٍ") else "")
+            else -> unit(secs, "ثانية", "ثانيتان", "ثوانٍ")
+        }
+    }
+
+    private fun ftpIoTimeout(): Int =
+        if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("stable", false)) 120000 else 60000
+
+    inner class Ftp(private val host: String, private val port: Int, private val ioTimeout: Int = ftpIoTimeout()) {
         private val socket = Socket()
         private lateinit var reader: BufferedReader
         private lateinit var writer: OutputStream
+        private val dataSockets = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
 
         fun connect() {
+            if (host.isBlank() || port !in 1..65535) throw Exception("عنوان PS4 أو منفذ FTP غير صالح")
             socket.connect(InetSocketAddress(host, port), 10000)
-            socket.soTimeout = 30000
-            reader = BufferedReader(InputStreamReader(socket.getInputStream()))
+            socket.soTimeout = ioTimeout
+            socket.tcpNoDelay = true
+            reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.US_ASCII))
             writer = socket.getOutputStream()
-            readReply()
-            send("USER anonymous")
-            send("PASS anonymous@")
-            send("TYPE I")
+            val greeting = readReply()
+            if (!greeting.startsWith("2")) throw Exception("رفض خادم FTP الاتصال: $greeting")
+            val userReply = send("USER anonymous")
+            if (userReply.startsWith("3")) {
+                val passReply = send("PASS anonymous@")
+                if (!passReply.startsWith("2")) throw Exception("فشل تسجيل الدخول إلى FTP: $passReply")
+            } else if (!userReply.startsWith("2")) {
+                throw Exception("رفض اسم المستخدم في FTP: $userReply")
+            }
+            val typeReply = send("TYPE I")
+            if (!typeReply.startsWith("2")) throw Exception("تعذر تفعيل النقل الثنائي: $typeReply")
         }
 
         fun readReply(): String {
@@ -487,183 +2896,1612 @@ class MainActivity : Activity() {
         }
 
         fun send(cmd: String): String {
-            writer.write((cmd + "\r\n").toByteArray())
+            writer.write((cmd + "\r\n").toByteArray(Charsets.ISO_8859_1))
             writer.flush()
             return readReply()
         }
 
         fun data(): Socket {
-            val r = send("PASV")
-            val start = r.indexOf('(')
-            val end = r.indexOf(')', start)
-            if (start < 0 || end < 0) throw Exception("PASV failed: " + r)
-            val parts = r.substring(start + 1, end).split(",")
-            val ip = parts[0] + "." + parts[1] + "." + parts[2] + "." + parts[3]
-            val p = parts[4].trim().toInt() * 256 + parts[5].trim().toInt()
+            val reply = send("PASV")
+            if (!reply.startsWith("227")) throw Exception("رفض خادم FTP وضع PASV: " + reply)
+            val match = Regex("""\((\d{1,3}(?:,\d{1,3}){5})\)""").find(reply)
+                ?: throw Exception("رد PASV غير مفهوم من PS4: " + reply)
+            val parts = match.groupValues[1].split(",").mapNotNull { it.trim().toIntOrNull() }
+            if (parts.size != 6 || parts.any { it !in 0..255 }) throw Exception("عنوان PASV غير صالح: " + reply)
+            val advertisedIp = parts.take(4).joinToString(".")
+            val dataPort = parts[4] * 256 + parts[5]
+            if (dataPort !in 1..65535) throw Exception("منفذ بيانات FTP غير صالح")
+            // PS4 FTP servers sometimes advertise an unreachable or private PASV host.
+            val targetIp = if (advertisedIp == "0.0.0.0" || advertisedIp.startsWith("127.") ||
+                advertisedIp.startsWith("169.254.") || advertisedIp != host) host else advertisedIp
             val ds = Socket()
-            ds.connect(InetSocketAddress(ip, p), 10000)
-            ds.soTimeout = 30000
-            return ds
+            try {
+                ds.connect(InetSocketAddress(targetIp, dataPort), 10000)
+                ds.soTimeout = ioTimeout
+                ds.tcpNoDelay = true
+                val bufferSize = if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("max_speed", true)) 1024 * 1024 else 256 * 1024
+                try { ds.sendBufferSize = bufferSize } catch (_: Exception) {}
+                try { ds.receiveBufferSize = bufferSize } catch (_: Exception) {}
+                dataSockets.add(ds)
+                return ds
+            } catch (e: Exception) {
+                try { ds.close() } catch (_: Exception) {}
+                throw Exception("تعذر فتح قناة بيانات FTP على $targetIp:$dataPort: ${e.message}", e)
+            }
         }
 
         fun close() {
-            try { send("QUIT") } catch (e: Exception) { }
-            try { socket.close() } catch (e: Exception) { }
+            dataSockets.forEach { try { it.close() } catch (_: Exception) {} }
+            dataSockets.clear()
+            try {
+                if (socket.isConnected && !socket.isClosed) {
+                    writer.write("QUIT\r\n".toByteArray(Charsets.ISO_8859_1))
+                    writer.flush()
+                }
+            } catch (_: Exception) {}
+            try { socket.close() } catch (_: Exception) {}
         }
     }
 
     private fun ftp(block: (Ftp) -> Unit) {
-        val f = Ftp(ps4Ip(), ftpPort())
-        f.connect()
-        try { block(f) } finally { f.close() }
+        var lastConnectError: Exception? = null
+        for (attempt in 0..2) {
+            val f = Ftp(ps4Ip(), ftpPort())
+            try {
+                try {
+                    f.connect()
+                } catch (e: Exception) {
+                    lastConnectError = e
+                    if (attempt >= 2) throw e
+                    try { Thread.sleep(350L) } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        throw e
+                    }
+                    continue
+                }
+                block(f)
+                return
+            } finally {
+                f.close()
+            }
+        }
+        throw lastConnectError ?: Exception("تعذر الاتصال بخادم FTP.")
     }
 
-    private fun upload() {
-        if (picked.isEmpty()) {
-            setStatus("اختر ملفات أولاً من نقل جديد")
+    private fun enqueueFiles(uris: List<Uri>) {
+        synchronized(queueLock) {
+            for (uri in uris) {
+                val name = fileName(uri)
+                val size = fileSize(uri)
+                if (size <= 0L) {
+                    setStatus("تم تجاهل ملف فارغ أو تعذر معرفة حجمه: " + name)
+                    continue
+                }
+                val readable = try {
+                    contentResolver.openInputStream(uri)?.use { it.read() >= 0 } ?: false
+                } catch (_: Exception) { false }
+                if (!readable) {
+                    setStatus("تم تجاهل ملف لا يمكن قراءته حالياً: " + name)
+                    continue
+                }
+                if (transferQueue.any { it.uri.toString() == uri.toString() && it.state != "done" }) continue
+                transferQueue.add(TransferTask(UUID.randomUUID().toString(), uri, name, size))
+            }
+            persistQueueLocked()
+        }
+        renderQueue()
+    }
+
+    private fun persistQueueLocked() {
+        val array = JSONArray()
+        for (task in transferQueue) {
+            val item = JSONObject()
+            item.put("id", task.id)
+            item.put("uri", task.uri.toString())
+            item.put("name", task.name)
+            item.put("size", task.size)
+            item.put("state", if (task.state == "running") "queued" else task.state)
+            item.put("sent", task.sent)
+            item.put("error", task.error)
+            item.put("attempts", task.attempts)
+            item.put("sha256", task.sha256)
+            array.put(item)
+        }
+        getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("transfer_queue", array.toString()).apply()
+    }
+
+    private fun restoreQueue() {
+        val raw = getSharedPreferences("ps4", MODE_PRIVATE).getString("transfer_queue", "[]") ?: "[]"
+        try {
+            val array = JSONArray(raw)
+            for (i in 0 until array.length()) {
+                val item = array.getJSONObject(i)
+                val uri = Uri.parse(item.getString("uri"))
+                val state = item.optString("state", "queued")
+                transferQueue.add(TransferTask(
+                    item.optString("id", UUID.randomUUID().toString()), uri,
+                    item.optString("name", "file.pkg"), item.optLong("size", 0L),
+                    if (state == "running") "queued" else state,
+                    item.optLong("sent", 0L), item.optString("error", ""),
+                    item.optInt("attempts", 0), item.optString("sha256", "")
+                ))
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {
+            transferQueue.clear()
+        }
+    }
+
+    private fun renderQueue() {
+        if (!::queueBox.isInitialized) return
+        val snapshot = synchronized(queueLock) { transferQueue.map { it.copy() } }
+        runOnUiThread {
+            queueBox.removeAllViews()
+            activeProgressBar = null
+            val done = snapshot.count { it.state == "done" }
+            val failed = snapshot.count { it.state == "failed" }
+            val waiting = snapshot.count { it.state == "queued" || it.state == "running" || it.state == "paused" }
+            val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+            queueSummary.text = if (english) "Total: ${snapshot.size} • Waiting: $waiting • Done: $done • Failed: $failed" else "الإجمالي: " + snapshot.size + " • قيد الانتظار: " + waiting + " • مكتمل: " + done + " • فاشل: " + failed
+            val currentTask = snapshot.firstOrNull { it.state == "running" }
+            val visibleTasks = snapshot.filter { it.state == "running" || it.state == "queued" || it.state == "failed" }
+                .take(5)
+            if (currentTask == null && visibleTasks.isEmpty()) {
+                queueBox.addView(text("لا توجد مهام نشطة. أضف ملفات PKG للبدء.", 13f, gray, false))
+            }
+            for (task in visibleTasks) {
+                val c = LinearLayout(this)
+                c.orientation = LinearLayout.VERTICAL
+                c.background = rounded(surfaceAlt, 16f)
+                c.setPadding(16, 14, 16, 14)
+                val gameRow = row()
+                val titleId = Regex("(?i)(CUSA[0-9]{5}|PPSA[0-9]{5})").find(task.name)?.value?.uppercase(Locale.US)
+                val cover = ImageView(this)
+                cover.scaleType = ImageView.ScaleType.CENTER_CROP
+                cover.background = rounded(cardColor, 10f)
+                cover.setImageDrawable(android.graphics.drawable.ColorDrawable(cardColor))
+                val coverParams = LinearLayout.LayoutParams(76, 76)
+                coverParams.setMargins(0, 0, 12, 6)
+                cover.layoutParams = coverParams
+                gameRow.addView(cover)
+                if (titleId != null) {
+                    val cached = gameCoverCache[titleId]
+                    if (cached != null) cover.setImageBitmap(cached) else loadGameCover(titleId, cover)
+                } else {
+                    loadLocalGameCover(task.uri, cover)
+                }
+                val info = LinearLayout(this)
+                info.orientation = LinearLayout.VERTICAL
+                info.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                val titleView = text(task.name, 13f, Color.WHITE, true)
+                info.addView(titleView)
+                info.addView(text(titleId ?: "ملف PKG", 10f, gray, false))
+                info.addView(text(when (task.state) {
+                    "running" -> "جارٍ النقل"
+                    "queued" -> "في الانتظار"
+                    "failed" -> "فشل"
+                    else -> task.state
+                }, 11f, if (task.state == "failed") danger else if (task.state == "running") green else gray, true))
+                gameRow.addView(info)
+                c.addView(gameRow)
+                val percent = if (task.size > 0) (task.sent * 100 / task.size).toInt().coerceIn(0, 100) else 0
+                val detail = text(fmt(task.sent) + " / " + fmt(task.size) + "  •  " + percent + "%", 12f, gray, false)
+                detail.setPadding(0, 8, 0, 4)
+                c.addView(detail)
+                val taskProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+                taskProgress.max = 100
+                taskProgress.progress = percent
+                c.addView(taskProgress)
+                val cancelRow = row()
+                cancelRow.addView(smallBtn("إلغاء وإزالة من القائمة") { confirmCancelTask(task.id, task.name) })
+                c.addView(cancelRow)
+                if (task.error.isNotBlank()) c.addView(text(task.error, 11f, danger, false))
+                val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                lp.setMargins(0, 0, 0, 10)
+                c.layoutParams = lp
+                if (task.state == "running") activeProgressBar = taskProgress
+                queueBox.addView(c)
+            }
+        }
+    }
+
+    private fun decodeCoverBitmap(bytes: ByteArray): Bitmap? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            var sample = 1
+            while (bounds.outWidth / sample > 256 || bounds.outHeight / sample > 256) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        } catch (_: Exception) { null }
+    }
+
+    private fun loadGameCover(titleId: String, target: ImageView, tryPs4Icon: Boolean = true) {
+        val cached = gameCoverCache[titleId]
+        if (cached != null) {
+            runOnUiThread { if (!isFinishing && !isDestroyed) target.setImageBitmap(cached) }
             return
         }
-        saveAll()
+        synchronized(gameCoverLoading) {
+            val targets = gameCoverTargets.computeIfAbsent(titleId) {
+                java.util.concurrent.ConcurrentHashMap.newKeySet<ImageView>()
+            }
+            targets.add(target)
+            if (!gameCoverLoading.add(titleId)) return
+        }
         Thread {
-            try {
-                ftp { f ->
-                    for (uri in picked) {
-                        val name = fileName(uri)
-                        val total = fileSize(uri)
-                        val dest = destPath().trimEnd('/') + "/" + name
-                        setStatus("جاري رفع: " + name)
-                        val ds = f.data()
-                        val r = f.send("STOR " + dest)
-                        if (!r.startsWith("1")) throw Exception("STOR failed: " + r)
-                        val input: InputStream = contentResolver.openInputStream(uri)
-                            ?: throw Exception("لا يمكن فتح الملف")
-                        val out = ds.getOutputStream()
-                        val buffer = ByteArray(262144)
-                        var sent = 0L
-                        val startTime = System.currentTimeMillis()
-                        while (true) {
-                            val n = input.read(buffer)
-                            if (n <= 0) break
-                            out.write(buffer, 0, n)
-                            sent += n
-                            if (total > 0) {
-                                val pct = (sent * 100 / total).toInt()
-                                val secs = (System.currentTimeMillis() - startTime) / 1000.0
-                                val speed = if (secs > 0) sent / secs else 0.0
-                                val remain = if (speed > 0) ((total - sent) / speed).toLong() else 0L
-                                runOnUiThread {
-                                    progress.progress = pct
-                                    speedText.text = pct.toString() + "%  •  " +
-                                        fmt(sent) + " / " + fmt(total) + "\n" +
-                                        String.format(Locale.US, "%.1f MB/s", speed / 1048576.0) +
-                                        "  •  المتبقي " + (remain / 60) + " د " + (remain % 60) + " ث"
+            var bitmap: Bitmap? = null
+            // For remote files, first try the installed game's own icon on the PS4.
+            // Phone-local files skip this FTP request and go straight to the Store catalog.
+            if (tryPs4Icon) {
+                try {
+                    ftp { f ->
+                        val data = f.data()
+                        try {
+                            val reply = f.send("RETR /user/appmeta/" + titleId + "/icon0.png")
+                            if (!reply.startsWith("1")) throw Exception(reply)
+                            val bytes = data.getInputStream().use { input ->
+                                val output = java.io.ByteArrayOutputStream()
+                                val buffer = ByteArray(16 * 1024)
+                                var total = 0
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    total += count
+                                    if (total > 3 * 1024 * 1024) throw Exception("Cover too large")
+                                    output.write(buffer, 0, count)
                                 }
+                                output.toByteArray()
                             }
-                        }
-                        out.flush(); out.close(); input.close(); ds.close()
-                        val done = f.readReply()
-                        if (!done.startsWith("2")) throw Exception("الرفع فشل: " + done)
+                            bitmap = decodeCoverBitmap(bytes)
+                        } finally { try { data.close() } catch (_: Exception) {} }
+                        f.readReply()
                     }
-                    runOnUiThread { progress.progress = 100 }
-                    setStatus("اكتمل الرفع بنجاح ✅")
+                } catch (_: Exception) { }
+            }
+
+            // PKG files are often not installed yet, so their appmeta icon may not exist.
+            // Fall back to the public PlayStation Store catalog using the package Title ID.
+            if (bitmap == null) bitmap = downloadPlayStationStoreCover(titleId)
+            val result = bitmap
+            val waitingViews = synchronized(gameCoverLoading) {
+                if (result != null) gameCoverCache[titleId] = result
+                val views = gameCoverTargets.remove(titleId)?.toList() ?: listOf(target)
+                gameCoverLoading.remove(titleId)
+                views
+            }
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    waitingViews.forEach { view ->
+                        if (result != null) view.setImageBitmap(result)
+                        else view.setImageResource(android.R.drawable.ic_menu_gallery)
+                    }
                 }
-            } catch (e: Exception) {
-                setStatus("فشل الرفع: " + e.message)
             }
         }.start()
     }
 
+    private fun downloadPlayStationStoreCover(titleId: String): Bitmap? {
+        val normalizedId = titleId.uppercase(Locale.US).removeSuffix("_00") + "_00"
+        val regions = listOf("US/en", "GB/en", "DE/de", "AU/en", "FR/fr", "ES/es", "IT/it", "JP/ja", "CA/en", "BR/pt")
+        for (region in regions) {
+            var jsonConnection: HttpURLConnection? = null
+            try {
+                val endpoint = "https://store.playstation.com/store/api/chihiro/00_09_000/titlecontainer/" +
+                    region + "/999/" + normalizedId
+                jsonConnection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 8000
+                    readTimeout = 10000
+                    setRequestProperty("User-Agent", "Mozilla/5.0")
+                    setRequestProperty("Accept", "application/json")
+                }
+                if (jsonConnection.responseCode !in 200..299) continue
+                val jsonText = jsonConnection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val images = JSONObject(jsonText).optJSONArray("images") ?: continue
+                val candidates = mutableListOf<Pair<Int, String>>()
+                for (i in 0 until images.length()) {
+                    val item = images.optJSONObject(i) ?: continue
+                    val imageUrl = item.optString("url")
+                    // Store CDN image URLs may include query strings or omit a file extension.
+                    // Try secure image entries and let BitmapFactory validate the actual bytes.
+                    if (imageUrl.startsWith("https://")) {
+                        candidates.add(item.optInt("type", 99) to imageUrl)
+                    }
+                }
+                val ordered = candidates.sortedBy {
+                    when (it.first) {
+                        1 -> 0
+                        10 -> 1
+                        12 -> 2
+                        2 -> 3
+                        13 -> 4
+                        else -> 5
+                    }
+                }
+                for ((_, imageUrl) in ordered) {
+                    var imageConnection: HttpURLConnection? = null
+                    try {
+                        imageConnection = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 8000
+                            readTimeout = 10000
+                            setRequestProperty("User-Agent", "Mozilla/5.0")
+                        }
+                        if (imageConnection.responseCode !in 200..299) continue
+                        val bytes = imageConnection.inputStream.use { input ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(16 * 1024)
+                            var total = 0
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                if (total > 4 * 1024 * 1024) throw Exception("Cover too large")
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        }
+                        val decoded = decodeCoverBitmap(bytes)
+                        if (decoded != null) return decoded
+                    } catch (_: Exception) {
+                    } finally {
+                        imageConnection?.disconnect()
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                jsonConnection?.disconnect()
+            }
+        }
+        return null
+    }
+
+
+    private fun titleIdFromPkgHeader(header: ByteArray): String? {
+        if (header.size < 0x64 || header[0] != 0x7f.toByte() || header[1] != 0x43.toByte() ||
+            header[2] != 0x4e.toByte() || header[3] != 0x54.toByte()) return null
+        val contentId = String(header, 0x40, 0x24, Charsets.US_ASCII)
+        return Regex("(?i)(CUSA[0-9]{5}|PPSA[0-9]{5})").find(contentId)?.value?.uppercase(Locale.US)
+    }
+
+    private fun loadLocalGameCover(uri: Uri, target: ImageView) {
+        val key = "local:" + uri.toString()
+        if (!remoteCoverLoading.add(key)) return
+        Thread {
+            var titleId: String? = null
+            try {
+                contentResolver.openInputStream(uri)?.use { input ->
+                    val header = ByteArray(0x64)
+                    var offset = 0
+                    while (offset < header.size) {
+                        val count = input.read(header, offset, header.size - offset)
+                        if (count < 0) break
+                        offset += count
+                    }
+                    if (offset == header.size) titleId = titleIdFromPkgHeader(header)
+                }
+            } catch (_: Exception) {}
+            remoteCoverLoading.remove(key)
+            if (titleId != null) loadGameCover(titleId!!, target, false)
+        }.start()
+    }
+
+    private fun loadRemoteGameCover(remotePath: String, fileName: String, target: ImageView) {
+        if (!remoteCoverLoading.add(remotePath)) return
+        Thread {
+            var titleId = Regex("(?i)(CUSA[0-9]{5}|PPSA[0-9]{5})").find(fileName)?.value?.uppercase(Locale.US)
+            if (titleId == null) {
+                try {
+                    ftp { f ->
+                        val data = f.data()
+                        try {
+                            val reply = f.send("RETR " + remotePath)
+                            if (reply.startsWith("1")) {
+                                val header = ByteArray(0x64)
+                                var offset = 0
+                                data.getInputStream().use { input ->
+                                    while (offset < header.size) {
+                                        val count = input.read(header, offset, header.size - offset)
+                                        if (count < 0) break
+                                        offset += count
+                                    }
+                                }
+                                if (offset == header.size) titleId = titleIdFromPkgHeader(header)
+                            }
+                        } finally { try { data.close() } catch (_: Exception) {} }
+                        try { f.readReply() } catch (_: Exception) {}
+                    }
+                } catch (_: Exception) {}
+            }
+            remoteCoverLoading.remove(remotePath)
+            if (titleId != null) loadGameCover(titleId!!, target)
+        }.start()
+    }
+
+    private fun confirmCancelTask(id: String, name: String) {
+        AlertDialog.Builder(this)
+            .setTitle("إلغاء الملف من قائمة النقل")
+            .setMessage("سيتم إلغاء «" + name + "» وإزالته من قائمة النقل فقط. لن يُحذف أي ملف من الهاتف أو جهاز PS4.")
+            .setPositiveButton("إلغاء الملف") { _, _ -> cancelTask(id) }
+            .setNegativeButton("رجوع", null).show()
+    }
+
+    private fun cancelTask(id: String) {
+        var cancelled: TransferTask? = null
+        synchronized(queueLock) {
+            cancelled = transferQueue.firstOrNull { it.id == id }?.copy()
+            cancelledTaskIds.add(id)
+            if (activeTaskId == id) try { activeDataSocket?.close() } catch (_: Exception) {}
+            transferQueue.removeAll { it.id == id }
+            persistQueueLocked()
+            queueLock.notifyAll()
+        }
+        renderQueue()
+        val task = cancelled
+        if (task != null) {
+            val percent = if (task.size > 0L) (task.sent * 100L / task.size).toInt().coerceIn(0, 100) else 0
+            if (::progress.isInitialized) { progress.max = 1000; progress.progress = 0 }
+            if (::speedText.isInitialized) speedText.text = ""
+            lastCancelledSummary = "تم إلغاء " + task.name + " • آخر تقدم " + percent + "% • أُزيل من قائمة النقل فقط."
+            setStatus(lastCancelledSummary!!)
+        } else {
+            lastCancelledSummary = "تم إلغاء الملف وإزالته من قائمة النقل فقط."
+            setStatus(lastCancelledSummary!!)
+        }
+    }
+
+    private fun cancelAllTransfers() {
+        val activeDirectServer = directInstallServer
+        directInstallServer = null
+        activeDirectServer?.close()
+        TransferRuntime.paused = false
+        queuePaused = false
+        synchronized(queueLock) {
+            activeTaskId?.let { cancelledTaskIds.add(it) }
+            try { activeDataSocket?.close() } catch (_: Exception) {}
+            transferQueue.clear()
+            queuePaused = false
+            TransferRuntime.cancelRequested = true
+            TransferRuntime.paused = false
+            persistQueueLocked()
+            queueLock.notifyAll()
+        }
+        if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
+        if (::progress.isInitialized) { progress.max = 1000; progress.progress = 0 }
+        if (::speedText.isInitialized) speedText.text = ""
+        if (::statusText.isInitialized) statusText.text = tr("الحالة: جاهز")
+        renderQueue()
+        stopTransferKeepAlive()
+        setStatus("تم إلغاء العملية الحالية ومسح قائمة النقل. لم يتم حذف ملفات الهاتف أو PS4.")
+    }
+
+    private fun pauseQueue() {
+        val direct = directInstallServer
+        if (direct != null) {
+            val paused = !TransferRuntime.paused
+            TransferRuntime.paused = paused
+            direct.setPaused(paused)
+            queuePaused = paused
+            if (::pauseButton.isInitialized) pauseButton.text = tr(if (paused) "استئناف النقل" else "إيقاف مؤقت")
+            sendNotificationCommand(if (paused) TransferKeepAliveService.ACTION_PAUSE else TransferKeepAliveService.ACTION_RESUME)
+            setStatus(if (paused) "تم إيقاف التثبيت المباشر مؤقتاً." else "تم استئناف التثبيت المباشر.")
+            return
+        }
+        if (!queueRunning) {
+            setStatus("لا يوجد نقل جارٍ لإيقافه.")
+            return
+        }
+        queuePaused = !queuePaused
+        TransferRuntime.paused = queuePaused
+        if (::pauseButton.isInitialized) pauseButton.text = tr(if (queuePaused) "استئناف النقل" else "إيقاف مؤقت")
+        sendNotificationCommand(if (queuePaused) TransferKeepAliveService.ACTION_PAUSE else TransferKeepAliveService.ACTION_RESUME)
+        setStatus(if (queuePaused) "تم إيقاف قائمة النقل مؤقتاً." else "تمت متابعة قائمة النقل.")
+        synchronized(queueLock) { queueLock.notifyAll() }
+    }
+
+    private fun sendNotificationCommand(action: String) {
+        try { startService(Intent(this, TransferKeepAliveService::class.java).setAction(action)) } catch (_: Exception) {}
+    }
+
+    private fun updateTransferNotification(name: String, percent: Int, detail: String) {
+        val now = System.currentTimeMillis()
+        if (now - lastNotificationUpdate < 900L && percent < 100) return
+        lastNotificationUpdate = now
+        TransferRuntime.currentName = name
+        TransferRuntime.progressPercent = percent.coerceIn(0, 100)
+        TransferRuntime.progressText = detail
+        try {
+            startService(Intent(this, TransferKeepAliveService::class.java)
+                .setAction(TransferKeepAliveService.ACTION_UPDATE)
+                .putExtra(TransferKeepAliveService.EXTRA_NAME, name)
+                .putExtra(TransferKeepAliveService.EXTRA_PERCENT, percent)
+                .putExtra(TransferKeepAliveService.EXTRA_TEXT, detail))
+        } catch (_: Exception) {}
+    }
+
+    private fun retryFailedTasks() {
+        synchronized(queueLock) {
+            transferQueue.filter { it.state == "failed" || it.state == "cancelled" }.forEach {
+                it.state = "queued"; it.sent = 0L; it.error = ""; it.attempts = 0
+                cancelledTaskIds.remove(it.id)
+            }
+            persistQueueLocked()
+        }
+        renderQueue()
+        upload()
+    }
+
+    private fun showQueueTools() {
+        val actions = arrayOf("إلغاء العملية الحالية", "إعادة محاولة الملفات الفاشلة", "حذف الملفات المكتملة", "مسح المهام غير النشطة")
+        showDarkDialog(AlertDialog.Builder(this).setTitle("إدارة قائمة النقل")
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> cancelAllTransfers()
+                    1 -> retryFailedTasks()
+                    2 -> clearCompletedTasks()
+                    3 -> confirmClearQueue()
+                }
+            }.setNegativeButton("إغلاق", null))
+    }
+
+    private fun awaitQueueResume(task: TransferTask): Boolean {
+        var waitedForResume = false
+        synchronized(queueLock) {
+            while ((queuePaused || TransferRuntime.paused) && !cancelledTaskIds.contains(task.id) && !TransferRuntime.cancelRequested) {
+                waitedForResume = true
+                queueLock.wait(500L)
+            }
+        }
+        if (cancelledTaskIds.contains(task.id) || TransferRuntime.cancelRequested) throw InterruptedException("ألغيت المهمة")
+        return waitedForResume
+    }
+
+
+    private fun startTransferKeepAlive(): Boolean {
+        return try {
+            val intent = Intent(this, TransferKeepAliveService::class.java)
+            val started = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+            if (started == null) throw IllegalStateException("لم يتمكن Android من تشغيل خدمة النقل")
+            true
+        } catch (e: Exception) {
+            setStatus("تعذر تشغيل خدمة النقل في الخلفية: " + (e.message ?: "سبب غير معروف"))
+            false
+        }
+    }
+
+    private fun stopTransferKeepAlive() {
+        try {
+            stopService(Intent(this, TransferKeepAliveService::class.java))
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun upload() {
+        saveAll()
+        lastCancelledSummary = null
+        progress.max = 100
+        TransferRuntime.cancelRequested = false
+        TransferRuntime.paused = false
+        synchronized(queueLock) {
+            if (queueRunning) {
+                queuePaused = false
+                if (::pauseButton.isInitialized) runOnUiThread { pauseButton.text = tr("إيقاف مؤقت") }
+                queueLock.notifyAll()
+                renderQueue()
+                return
+            }
+            if (transferQueue.none { it.state == "queued" }) {
+                val hasFailed = transferQueue.any { it.state == "failed" || it.state == "cancelled" }
+                setStatus(if (hasFailed) "توجد ملفات فاشلة. استخدم «إعادة محاولة الفاشل» لبدء نقلها مجدداً." else "لا توجد ملفات جاهزة للنقل.")
+                return
+            }
+            queueRunning = true
+            queuePaused = false
+            if (::pauseButton.isInitialized) runOnUiThread { pauseButton.text = tr("إيقاف مؤقت") }
+        }
+        if (!startTransferKeepAlive()) {
+            synchronized(queueLock) {
+                queueRunning = false
+                persistQueueLocked()
+            }
+            renderQueue()
+            return
+        }
+        Thread {
+            try {
+                while (!TransferRuntime.cancelRequested) {
+                    val task = synchronized(queueLock) {
+                        transferQueue.firstOrNull { it.state == "queued" }
+                    } ?: break
+                    synchronized(queueLock) {
+                        task.state = "running"
+                        task.attempts++
+                        activeTaskId = task.id
+                        persistQueueLocked()
+                    }
+                    renderQueue()
+                    runOnUiThread {
+                        progress.progress = 0
+                        speedText.text = task.name + "\n" + (if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Preparing transfer..." else "جارٍ تجهيز النقل...")
+                    }
+                    var success = false
+                    var lastError = ""
+                    while (!success && task.attempts <= 3) {
+                        try {
+                            awaitQueueResume(task)
+                            val digest = MessageDigest.getInstance("SHA-256")
+                            ftp { f ->
+                                val base = destPath()
+                                val remoteName = safeRemoteName(task.name)
+                                val dest = (if (base == "/") "" else base) + "/" + remoteName
+                                val ds = f.data()
+                                activeDataSocket = ds
+                                try {
+                                    val response = f.send("STOR " + dest)
+                                    if (!response.startsWith("1")) {
+                                        throw Exception("رفض PS4 استقبال الملف: " + response)
+                                    }
+                                    val input = BufferedInputStream(
+                                        contentResolver.openInputStream(task.uri)
+                                            ?: throw Exception("تعذر قراءة الملف من الهاتف"),
+                                        1024 * 1024
+                                    )
+                                    val out = BufferedOutputStream(ds.getOutputStream(), 1024 * 1024)
+                                    val buffer = ByteArray(1024 * 1024)
+                                    var sent = 0L
+                                    val startTime = System.currentTimeMillis()
+                                    var lastUiUpdate = 0L
+                                    var lastSpeedSampleTime = startTime
+                                    var lastSpeedSampleBytes = 0L
+                                    var displayedSpeed = 0.0
+                                    var lowBatteryWarned = false
+                                    var lastBatteryCheck = startTime
+                                    try {
+                                        while (true) {
+                                            if (awaitQueueResume(task)) {
+                                                lastSpeedSampleTime = System.currentTimeMillis()
+                                                lastSpeedSampleBytes = sent
+                                                displayedSpeed = 0.0
+                                            }
+                                            val count = input.read(buffer)
+                                            if (count < 0) break
+                                            if (count == 0) continue
+                                            out.write(buffer, 0, count)
+                                            digest.update(buffer, 0, count)
+                                            sent += count
+                                            synchronized(queueLock) { task.sent = sent }
+                                            val now = System.currentTimeMillis()
+                                            if (now - lastBatteryCheck >= 5000L) {
+                                                lastBatteryCheck = now
+                                                val battery = getSystemService(BATTERY_SERVICE) as BatteryManager
+                                                val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                                                val batteryThreshold = getSharedPreferences("ps4", MODE_PRIVATE).getInt("battery_threshold", 15)
+                                                if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("battery_alert", true) && level in 1..batteryThreshold && !lowBatteryWarned) {
+                                                    lowBatteryWarned = true
+                                                    setStatus("تنبيه: بطارية الهاتف منخفضة (" + level + "%).")
+                                                }
+                                            }
+                                            if (now - lastSpeedSampleTime >= 600L) {
+                                                val intervalSeconds = (now - lastSpeedSampleTime) / 1000.0
+                                                val intervalBytes = sent - lastSpeedSampleBytes
+                                                val measured = intervalBytes / intervalSeconds
+                                                displayedSpeed = if (displayedSpeed == 0.0) measured else
+                                                    (displayedSpeed * 0.65) + (measured * 0.35)
+                                                lastSpeedSampleTime = now
+                                                lastSpeedSampleBytes = sent
+                                            }
+                                            val averageSpeed = sent / ((now - startTime).coerceAtLeast(1L) / 1000.0)
+                                            val percent = (sent * 100 / task.size).toInt().coerceIn(0, 100)
+                                            if (now - lastUiUpdate >= 400L || sent == task.size) {
+                                                lastUiUpdate = now
+                                                runOnUiThread {
+                                                    progress.progress = percent
+                                                    activeProgressBar?.progress = percent
+                                                    speedText.text = task.name + "\n" +
+                                                        fmt(sent) + " / " + fmt(task.size) + "  •  " + percent + "%\n" +
+                                                        String.format(Locale.US, "%.2f MB/s", displayedSpeed / 1048576.0) +
+                                                        "  •  " + (if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Avg. " else "متوسط ") + String.format(Locale.US, "%.2f MB/s", averageSpeed / 1048576.0) +
+                                                        "\n" + (if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Time left: " else "الوقت المتبقي: ") +
+                                                        (if (displayedSpeed > 1.0) formatEta(kotlin.math.ceil((task.size - sent).coerceAtLeast(0L) / displayedSpeed).toLong()) else if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Calculating..." else "جارٍ حساب الوقت...")
+                                                    val currentDetail = queueBox
+                                                    for (i in 0 until currentDetail.childCount) {
+                                                        val cardView = currentDetail.getChildAt(i) as? LinearLayout ?: continue
+                                                        val nameView = cardView.getChildAt(0) as? LinearLayout ?: continue
+                                                        val label = nameView.getChildAt(0) as? TextView
+                                                        if (label?.text?.toString() == task.name) {
+                                                            (cardView.getChildAt(1) as? TextView)?.text =
+                                                                fmt(sent) + " / " + fmt(task.size) + "  •  " + percent + "%"
+                                                            break
+                                                        }
+                                                    }
+                                                }
+                                                updateTransferNotification(task.name, percent, fmt(sent) + " / " + fmt(task.size) + " • " + String.format(Locale.US, "%.2f MB/s", displayedSpeed / 1048576.0))
+                                            }
+                                        }
+                                        out.flush()
+                                    } finally {
+                                        try { input.close() } catch (_: Exception) {}
+                                        try { out.close() } catch (_: Exception) {}
+                                    }
+                                } finally {
+                                    try { ds.close() } catch (_: Exception) {}
+                                    activeDataSocket = null
+                                }
+                                val done = f.readReply()
+                                if (!done.startsWith("2")) throw Exception("فشل إنهاء النقل: " + done)
+                                val localHash = digest.digest().joinToString("") { "%02x".format(it) }
+                                task.sha256 = localHash
+                                val sizeReply = f.send("SIZE " + dest)
+                                if (sizeReply.startsWith("213")) {
+                                    val remoteSize = sizeReply.substringAfter("213").trim().toLongOrNull()
+                                    if (remoteSize != null && remoteSize != task.size) {
+                                        throw Exception("حجم الملف على PS4 لا يطابق الحجم الأصلي.")
+                                    }
+                                }
+                            }
+                            success = true
+                        } catch (e: InterruptedException) {
+                            lastError = e.message ?: "ألغيت المهمة"
+                            break
+                        } catch (e: Exception) {
+                            lastError = explainFtpError(e.message ?: "خطأ غير معروف")
+                            if (cancelledTaskIds.contains(task.id)) break
+                            if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("auto_retry", true) && task.attempts < getSharedPreferences("ps4", MODE_PRIVATE).getInt("retry_limit", 3)) {
+                                setStatus("تعذرت المهمة، ستتم إعادة المحاولة: " + task.name)
+                                Thread.sleep(1200L)
+                                task.sent = 0L
+                                task.attempts++
+                                continue
+                            } else {
+                                break
+                            }
+                        }
+                    }
+                    synchronized(queueLock) {
+                        task.state = when {
+                            cancelledTaskIds.contains(task.id) || TransferRuntime.cancelRequested -> "cancelled"
+                            success -> "done"
+                            else -> "failed"
+                        }
+                        task.error = if (success) "" else lastError
+                        activeTaskId = null
+                        persistQueueLocked()
+                    }
+                    if (success) {
+                        recordTransfer("رفع", task.name)
+                        incrementTransferStats(task.size, true)
+                    } else if (task.state == "failed") incrementTransferStats(0L, false)
+                    if (success) {
+                        runOnUiThread { if (activeTaskId == null) { progress.progress = 100; speedText.text = task.name + " • اكتمل النقل" } }
+                    }
+                    renderQueue()
+                    if (!success && task.state == "failed") setStatus("فشل نقل " + task.name + ": " + lastError)
+                }
+                val failed = synchronized(queueLock) { transferQueue.count { it.state == "failed" } }
+                val cancelledSummary = lastCancelledSummary
+                setStatus(cancelledSummary ?: if (TransferRuntime.cancelRequested) "تم إلغاء النقل من الإشعار." else if (failed == 0) "اكتمل نقل الملفات الموجودة في القائمة." else "انتهى النقل مع " + failed + " ملفات فاشلة.")
+            } catch (e: Exception) {
+                setStatus("توقف مركز النقل: " + explainFtpError(e.message ?: "خطأ غير معروف"))
+            } finally {
+                synchronized(queueLock) {
+                    if (TransferRuntime.cancelRequested) transferQueue.clear()
+                    queueRunning = false
+                    queuePaused = false
+                    if (::pauseButton.isInitialized) runOnUiThread { pauseButton.text = tr("إيقاف مؤقت") }
+                    activeTaskId = null
+                    persistQueueLocked()
+                }
+                renderQueue()
+                stopTransferKeepAlive()
+            }
+        }.start()
+    }
+
+    private fun explainFtpError(message: String): String {
+        val lower = message.lowercase(Locale.US)
+        return when {
+            lower.contains("timed out") -> "انتهت مهلة الاتصال. تحقق من الشبكة وخادم FTP."
+            lower.contains("refused") -> "رفض PS4 الاتصال. تأكد من تشغيل خادم FTP والمنفذ."
+            lower.contains("no route") || lower.contains("unreachable") -> "الهاتف لا يستطيع الوصول إلى PS4 عبر الشبكة."
+            lower.contains("permission") -> "لا توجد صلاحية لقراءة الملف أو الكتابة في الوجهة."
+            lower.contains("stor") -> "رفض خادم PS4 حفظ الملف في المسار المحدد."
+            else -> message.take(180)
+        }
+    }
+
+    private fun incrementTransferStats(bytes: Long, success: Boolean) {
+        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        val total = prefs.getLong("stats_bytes", 0L) + if (success) bytes else 0L
+        val count = prefs.getInt(if (success) "stats_success" else "stats_failed", 0) + 1
+        prefs.edit().putLong("stats_bytes", total)
+            .putInt(if (success) "stats_success" else "stats_failed", count).apply()
+        runOnUiThread {
+            val english = prefs.getString("language", "ar") == "en"
+            if (::statsBytesText.isInitialized) statsBytesText.text =
+                (if (english) "Data transferred: " else "البيانات المنقولة: ") + fmt(total)
+            if (::statsCountText.isInitialized) {
+                statsCountText.text = (if (english) "Successful: " else "عمليات ناجحة: ") +
+                    prefs.getInt("stats_success", 0) + (if (english) " • Failed: " else " • فاشلة: ") +
+                    prefs.getInt("stats_failed", 0)
+            }
+        }
+    }
+
     private fun goUp() {
+        if (showingPhoneFiles) {
+            if (phoneFolderStack.isEmpty()) {
+                setStatus("أنت في المجلد الرئيسي للهاتف.")
+                return
+            }
+            val parent = phoneFolderStack.removeAt(phoneFolderStack.lastIndex)
+            phoneCurrentDocId = parent.first
+            showPhoneFiles()
+            return
+        }
         val p = currentPath.trimEnd('/')
         val idx = p.lastIndexOf('/')
         currentPath = if (idx <= 0) "/" else p.substring(0, idx)
-        destInput.setText(currentPath)
         pathText.text = "📂 " + currentPath
         showFiles()
     }
 
+
+    private fun showFileManagerTools() {
+        val choices = mutableListOf<Pair<String, String>>()
+        choices.add("المجلد الرئيسي" to "الانتقال إلى بداية مساحة التخزين الحالية.")
+        choices.add("تحديث الملفات" to "إعادة قراءة محتويات المجلد.")
+        choices.add("بحث" to "البحث داخل المجلد الحالي.")
+        choices.add("ترتيب" to "ترتيب الملفات بالاسم أو الحجم أو التاريخ.")
+        if (showingPhoneFiles) choices.add("اختيار مجلد الهاتف" to "تغيير مساحة الهاتف التي يعرضها مدير الملفات.")
+        if ((showingPhoneFiles && pendingPhoneCopyUri != null) || (!showingPhoneFiles && pendingRemoteCopyPath != null)) {
+            choices.add("لصق الملف المنسوخ" to "لصق الملف في المجلد الحالي.")
+        }
+        showModernChoiceDialog("أدوات مدير الملفات", "عمليات الملفات نفسها تظهر عند الضغط المطوّل على الملف.", choices) { which ->
+            when (choices[which].first) {
+                "المجلد الرئيسي" -> {
+                    if (showingPhoneFiles) {
+                        val tree = phoneTreeUri
+                        if (tree != null) {
+                            phoneCurrentDocId = DocumentsContract.getTreeDocumentId(tree)
+                            phoneFolderStack.clear()
+                            showPhoneFiles()
+                        } else showPhoneFiles()
+                    } else {
+                        currentPath = "/"
+                        pathText.text = "📂 " + currentPath
+                        showFiles()
+                    }
+                }
+                "تحديث الملفات" -> if (showingPhoneFiles) showPhoneFiles() else showFiles()
+                "بحث" -> showFileSearchDialog()
+                "ترتيب" -> chooseFileSort()
+                "اختيار مجلد الهاتف" -> pickPhoneFolder()
+                "لصق الملف المنسوخ" -> if (showingPhoneFiles) pastePhoneCopy() else pasteRemoteCopy()
+            }
+        }
+    }
+
+    private fun chooseFileSort() {
+        val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+        val labels = if (english) arrayOf("Name A-Z", "Name Z-A", "Largest to smallest", "Smallest to largest", "Newest to oldest", "Oldest to newest")
+            else arrayOf("الاسم من أ إلى ي", "الاسم من ي إلى أ", "الحجم من الأكبر إلى الأصغر", "الحجم من الأصغر إلى الأكبر", "الأحدث إلى الأقدم", "الأقدم إلى الأحدث")
+        val modes = arrayOf("name_asc", "name_desc", "size_desc", "size_asc", "date_desc", "date_asc")
+        AlertDialog.Builder(this).setTitle(if (english) "Sort files" else "ترتيب الملفات")
+            .setSingleChoiceItems(labels, modes.indexOf(sortMode).coerceAtLeast(0)) { dialog, which ->
+                sortMode = modes[which]
+                dialog.dismiss()
+                if (showingPhoneFiles) showPhoneFiles() else showFiles()
+            }.setNegativeButton(tr("إلغاء"), null).show()
+    }
+
     private fun showFiles() {
+        if (showingPhoneFiles) {
+            showPhoneFiles()
+            return
+        }
+        runOnUiThread {
+            phoneFolderSelectButton?.visibility = View.GONE
+            pasteButton?.visibility = if (pendingRemoteCopyPath != null) View.VISIBLE else View.GONE
+        }
         saveAll()
-        setStatus("جاري جلب قائمة الملفات...")
+        if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("remember_path", false))
+            getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("last_path", currentPath).apply()
+        setStatus("جارٍ جلب قائمة الملفات...")
         Thread {
             try {
                 ftp { f ->
-                    val text = f.data().use { ds ->
-                        val r = f.send("LIST " + currentPath)
-                        if (!r.startsWith("1")) throw Exception(r)
+                    val listing = f.data().use { ds ->
+                        val reply = f.send("LIST " + currentPath)
+                        if (!reply.startsWith("1")) throw Exception(reply)
                         ds.getInputStream().bufferedReader().readText()
                     }
                     f.readReply()
                     val entries = mutableListOf<Triple<String, Boolean, Long>>()
-                    for (line in text.lines()) {
+                    val modifiedByName = mutableMapOf<String, Long>()
+                    val showHidden = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("show_hidden_files", true)
+                    for (line in listing.lines()) {
                         if (line.isBlank()) continue
                         val parts = line.trim().split(Regex("\\s+"), 9)
                         if (parts.size < 9) continue
                         val name = parts[8]
-                        if (name == "." || name == "..") continue
-                        val isDir = line.startsWith("d")
-                        val size = parts[4].toLongOrNull() ?: 0L
-                        entries.add(Triple(name, isDir, size))
+                        if (name == "." || name == ".." || (!showHidden && name.startsWith("."))) continue
+                        entries.add(Triple(name, line.startsWith("d"), parts[4].toLongOrNull() ?: 0L))
+                        try {
+                            val token = parts[7]
+                            val hasTime = token.contains(":")
+                            val year = if (hasTime) java.util.Calendar.getInstance().get(java.util.Calendar.YEAR).toString() else token
+                            val dateText = parts[5] + " " + parts[6] + " " + year + (if (hasTime) " " + token else "")
+                            val formatter = java.text.SimpleDateFormat(if (hasTime) "MMM d yyyy HH:mm" else "MMM d yyyy", Locale.US)
+                            var stamp = formatter.parse(dateText)?.time ?: 0L
+                            if (hasTime && stamp > System.currentTimeMillis() + 86400000L) {
+                                val cal = java.util.Calendar.getInstance()
+                                cal.timeInMillis = stamp
+                                cal.add(java.util.Calendar.YEAR, -1)
+                                stamp = cal.timeInMillis
+                            }
+                            modifiedByName[name] = stamp
+                        } catch (_: Exception) { modifiedByName[name] = 0L }
                     }
-                    entries.sortWith(compareByDescending<Triple<String, Boolean, Long>> { it.second }
-                        .thenBy { it.first.lowercase() })
-                    runOnUiThread {
-                        filesBox.removeAllViews()
-                        if (entries.isEmpty()) {
-                            filesBox.addView(text("المجلد فارغ", 14f, gray, false))
+                    val filtered = entries.filter { it.first.contains(searchTerm, ignoreCase = true) }
+                    val sorted = filtered.sortedWith(Comparator { a, b ->
+                        if (a.second != b.second) return@Comparator if (a.second) -1 else 1
+                        when (sortMode) {
+                            "name_desc" -> b.first.compareTo(a.first, ignoreCase = true)
+                            "size_desc" -> b.third.compareTo(a.third)
+                            "size_asc" -> a.third.compareTo(b.third)
+                            "date_desc" -> (modifiedByName[b.first] ?: 0L).compareTo(modifiedByName[a.first] ?: 0L)
+                            "date_asc" -> (modifiedByName[a.first] ?: 0L).compareTo(modifiedByName[b.first] ?: 0L)
+                            else -> a.first.compareTo(b.first, ignoreCase = true)
                         }
-                        for (e in entries) {
+                    })
+                    runOnUiThread {
+                        if (showingPhoneFiles) return@runOnUiThread
+                        filesBox.removeAllViews()
+                        var gridRow: LinearLayout? = null
+                        var gridCount = 0
+                        if (sorted.isEmpty()) filesBox.addView(text(if (searchTerm.isBlank()) "المجلد فارغ" else "لا توجد نتائج للبحث", 14f, gray, false))
+                        for (entry in sorted) {
+                            val name = entry.first
+                            val isDir = entry.second
+                            val size = entry.third
                             val icon = when {
-                                e.second -> "📁"
-                                e.first.lowercase().endsWith(".pkg") -> "📦"
-                                e.first.lowercase().endsWith(".png") ||
-                                    e.first.lowercase().endsWith(".jpg") -> "🖼"
+                                isDir -> "📁"
+                                name.lowercase().endsWith(".pkg") -> "🎮"
+                                name.lowercase().endsWith(".png") || name.lowercase().endsWith(".jpg") || name.lowercase().endsWith(".jpeg") -> "🖼"
                                 else -> "📄"
                             }
-                            val sub = if (e.second) "مجلد، اضغط للدخول" else fmt(e.third)
-                            val c = fileCard(icon, e.first, sub)
-                            val entryName = e.first
-                            val entryDir = e.second
-                            val entrySize = e.third
-                            c.setOnClickListener {
-                                if (entryDir) {
-                                    currentPath = currentPath.trimEnd('/') + "/" + entryName
-                                    destInput.setText(currentPath)
+                            val stamp = modifiedByName[name] ?: 0L
+                            val dateLabel = if (stamp > 0L) java.text.SimpleDateFormat("yyyy/MM/dd", Locale.US).format(java.util.Date(stamp)) else "التاريخ غير متاح"
+                            val detail = if (isDir) "مجلد • اضغط لفتحه" else fmt(size) + " • " + dateLabel
+                            val file = fileCard(icon, name, detail, fileGridMode)
+                            file.setOnClickListener {
+                                if (isDir) {
+                                    currentPath = currentPath.trimEnd('/') + "/" + name
                                     pathText.text = "📂 " + currentPath
                                     showFiles()
                                 } else {
-                                    AlertDialog.Builder(this@MainActivity)
-                                        .setTitle(entryName)
-                                        .setMessage("الحجم: " + fmt(entrySize) + "\nالمسار: " + currentPath)
-                                        .setPositiveButton("إغلاق", null)
-                                        .setNegativeButton("حذف") { _, _ -> deleteRemote(entryName) }
-                                        .show()
+                                    showDarkDialog(AlertDialog.Builder(this@MainActivity)
+                                        .setTitle(name)
+                                        .setMessage(tr("الحجم: ") + fmt(size) + "\n" + tr("المسار: ") + currentPath)
+                                        .setPositiveButton("إغلاق", null))
                                 }
                             }
-                            c.setOnLongClickListener {
-                                AlertDialog.Builder(this@MainActivity)
-                                    .setTitle("حذف " + entryName + "؟")
-                                    .setPositiveButton("حذف") { _, _ -> deleteRemote(entryName) }
-                                    .setNegativeButton("إلغاء", null)
-                                    .show()
+                            file.setOnLongClickListener {
+                                if (isDir) {
+                                    showDarkDialog(AlertDialog.Builder(this@MainActivity).setTitle(name)
+                                        .setItems(arrayOf("فتح المجلد", "حذف المجلد")) { _, which ->
+                                            if (which == 0) {
+                                                currentPath = currentPath.trimEnd('/') + "/" + name
+                                                pathText.text = "📂 " + currentPath
+                                                showFiles()
+                                            } else requestDeleteRemote(name)
+                                        }.setNegativeButton("إلغاء", null))
+                                } else {
+                                    showRemoteFileActions(name, size)
+                                }
                                 true
                             }
-                            filesBox.addView(c)
+                            if (fileGridMode) {
+                                if (gridRow == null || gridCount >= 2) {
+                                    gridRow = row().apply {
+                                        gravity = Gravity.TOP
+                                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                                    }
+                                    filesBox.addView(gridRow)
+                                    gridCount = 0
+                                }
+                                val params = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                                params.setMargins(5, 5, 5, 5)
+                                file.layoutParams = params
+                                gridRow?.addView(file)
+                                gridCount++
+                            } else {
+                                filesBox.addView(file)
+                            }
                         }
                     }
-                    setStatus("تم جلب " + entries.size + " عنصر")
+                    setStatus("تم جلب " + sorted.size + " عنصر")
                 }
+            } catch (e: Exception) { setStatus("فشل جلب القائمة: " + e.message) }
+        }.start()
+    }
+
+    private fun pickPhoneFolder() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+        }
+        startActivityForResult(intent, 105)
+    }
+
+    private fun phoneParentUri(): Uri {
+        val tree = phoneTreeUri ?: throw Exception("اختر مجلداً من الهاتف أولاً.")
+        val id = phoneCurrentDocId ?: DocumentsContract.getTreeDocumentId(tree)
+        return DocumentsContract.buildDocumentUriUsingTree(tree, id)
+    }
+
+    private fun makePhoneFolder(name: String) {
+        Thread {
+            try {
+                DocumentsContract.createDocument(
+                    contentResolver, phoneParentUri(), DocumentsContract.Document.MIME_TYPE_DIR, name
+                ) ?: throw Exception("تعذر إنشاء المجلد في موقع التخزين المختار.")
+                setStatus("تم إنشاء المجلد: " + name)
+                showPhoneFiles()
             } catch (e: Exception) {
-                setStatus("فشل جلب القائمة: " + e.message)
+                setStatus("فشل إنشاء المجلد: " + (e.message ?: "تحقق من صلاحية المجلد."))
+            }
+        }.start()
+    }
+
+    private fun showPhoneFiles() {
+        showingPhoneFiles = true
+        val tree = phoneTreeUri
+        val currentId = if (tree == null) "" else {
+            phoneCurrentDocId ?: try { DocumentsContract.getTreeDocumentId(tree) } catch (_: Exception) { "" }
+        }
+        val pathSegments = phoneFolderStack.map { it.second }
+        val rootName = if (tree == null) "الهاتف" else {
+            try { DocumentsContract.getTreeDocumentId(tree).substringAfter(':').substringBefore('/').ifBlank { "الهاتف" } }
+            catch (_: Exception) { "الهاتف" }
+        }
+        runOnUiThread {
+            phoneFolderSelectButton?.visibility = View.VISIBLE
+            pasteButton?.visibility = if (pendingPhoneCopyUri != null) View.VISIBLE else View.GONE
+            pathText.text = "📱 " + rootName + (if (pathSegments.isEmpty()) "" else " / " + pathSegments.joinToString(" / "))
+        }
+        if (tree == null) {
+            runOnUiThread {
+                if (!showingPhoneFiles) return@runOnUiThread
+                filesBox.removeAllViews()
+                filesBox.addView(text("تصفح ملفات الهاتف من داخل PS4 Transfer Pro. يلزم اختيار مجلد مرة واحدة فقط للسماح لنظام Android بالوصول إليه.", 14f, gray, false).apply { setPadding(4, 12, 4, 12) })
+                val chooseFolder = TextView(this@MainActivity).apply {
+                    text = "📂  اختيار مجلد الهاتف"
+                    textSize = 14f
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    background = rounded(blue, 14f)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 52).apply { setMargins(0, 12, 0, 8) }
+                    setOnClickListener { pickPhoneFolder() }
+                }
+                filesBox.addView(chooseFolder)
+            }
+            setStatus("اختر مجلداً من الهاتف للبدء.")
+            return
+        }
+        if (currentId.isBlank()) {
+            setStatus("تعذر قراءة مسار مجلد الهاتف. اختر المجلد مرة أخرى.")
+            return
+        }
+        phoneCurrentDocId = currentId
+        setStatus("جارٍ قراءة ملفات الهاتف...")
+        Thread {
+            try {
+                val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, currentId)
+                val projection = arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_MIME_TYPE,
+                    DocumentsContract.Document.COLUMN_SIZE,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                )
+                val entries = mutableListOf<PhoneFileEntry>()
+                val showHidden = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("show_hidden_files", true)
+                val cursor = contentResolver.query(childrenUri, projection, null, null, null)
+                    ?: throw Exception("تعذر قراءة محتويات المجلد المحدد.")
+                cursor.use { c ->
+                    val idCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                    val nameCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    val mimeCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                    val sizeCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                    val dateCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                    if (idCol < 0 || nameCol < 0) throw Exception("مزود الملفات لا يعرض أسماء الملفات بشكل صحيح.")
+                    while (c.moveToNext()) {
+                        val id = c.getString(idCol) ?: continue
+                        val name = c.getString(nameCol) ?: continue
+                        if (!showHidden && name.startsWith(".")) continue
+                        val mime = if (mimeCol >= 0 && !c.isNull(mimeCol)) c.getString(mimeCol) ?: "application/octet-stream" else "application/octet-stream"
+                        val isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR
+                        val size = if (!isDir && sizeCol >= 0 && !c.isNull(sizeCol)) c.getLong(sizeCol).coerceAtLeast(0L) else 0L
+                        val modified = if (dateCol >= 0 && !c.isNull(dateCol)) c.getLong(dateCol) else 0L
+                        val uri = DocumentsContract.buildDocumentUriUsingTree(tree, id)
+                        entries.add(PhoneFileEntry(name, id, uri, isDir, size, modified, mime))
+                    }
+                }
+                val filtered = entries.filter { it.name.contains(searchTerm, ignoreCase = true) }
+                val sorted = filtered.sortedWith(Comparator { a, b ->
+                    if (a.isDirectory != b.isDirectory) return@Comparator if (a.isDirectory) -1 else 1
+                    when (sortMode) {
+                        "name_desc" -> b.name.compareTo(a.name, ignoreCase = true)
+                        "size_desc" -> b.size.compareTo(a.size)
+                        "size_asc" -> a.size.compareTo(b.size)
+                        "date_desc" -> b.modified.compareTo(a.modified)
+                        "date_asc" -> a.modified.compareTo(b.modified)
+                        else -> a.name.compareTo(b.name, ignoreCase = true)
+                    }
+                })
+                runOnUiThread {
+                    if (!showingPhoneFiles || phoneTreeUri != tree || phoneCurrentDocId != currentId) return@runOnUiThread
+                    filesBox.removeAllViews()
+                    var gridRow: LinearLayout? = null
+                    var gridCount = 0
+                    if (sorted.isEmpty()) filesBox.addView(text(if (searchTerm.isBlank()) "المجلد فارغ" else "لا توجد نتائج للبحث", 14f, gray, false))
+                    for (entry in sorted) {
+                        val icon = when {
+                            entry.isDirectory -> "📁"
+                            entry.name.lowercase().endsWith(".pkg") -> "🎮"
+                            entry.mimeType.startsWith("image/") -> "🖼"
+                            else -> "📄"
+                        }
+                        val dateLabel = if (entry.modified > 0L) java.text.SimpleDateFormat("yyyy/MM/dd", Locale.US).format(java.util.Date(entry.modified)) else "التاريخ غير متاح"
+                        val detail = if (entry.isDirectory) "مجلد • اضغط لفتحه" else fmt(entry.size) + " • " + dateLabel
+                        val file = fileCard(icon, entry.name, detail, fileGridMode, entry.uri)
+                        file.setOnClickListener {
+                            if (entry.isDirectory) {
+                                phoneFolderStack.add(currentId to entry.name)
+                                phoneCurrentDocId = entry.documentId
+                                showPhoneFiles()
+                            } else showPhoneFileInformation(entry)
+                        }
+                        file.setOnLongClickListener {
+                            showPhoneFileActions(entry)
+                            true
+                        }
+                        if (fileGridMode) {
+                            if (gridRow == null || gridCount >= 2) {
+                                gridRow = row().apply {
+                                    gravity = Gravity.TOP
+                                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                                }
+                                filesBox.addView(gridRow)
+                                gridCount = 0
+                            }
+                            val params = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                            params.setMargins(5, 5, 5, 5)
+                            file.layoutParams = params
+                            gridRow?.addView(file)
+                            gridCount++
+                        } else filesBox.addView(file)
+                    }
+                }
+                setStatus("تم جلب " + sorted.size + " عنصر من الهاتف.")
+            } catch (e: Exception) {
+                setStatus("فشل قراءة ملفات الهاتف: " + (e.message ?: "تحقق من صلاحية المجلد."))
+            }
+        }.start()
+    }
+
+    private fun showPhoneFileActions(entry: PhoneFileEntry) {
+        val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+        val date = if (entry.modified > 0L) java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(java.util.Date(entry.modified)) else ""
+        val subtitle = (if (english) "Size: " else "الحجم: ") + (if (entry.isDirectory) "—" else fmt(entry.size)) +
+            (if (date.isBlank()) "" else "\n" + (if (english) "Modified: " else "التاريخ: ") + date)
+        val choices = if (entry.isDirectory) {
+            listOf(
+                (if (english) "Open folder" else "فتح المجلد") to "الدخول إلى هذا المجلد.",
+                (if (english) "Rename" else "إعادة تسمية") to "تغيير اسم المجلد.",
+                (if (english) "Delete" else "حذف") to "حذف المجلد من الهاتف.",
+                (if (english) "Information" else "معلومات") to "عرض تفاصيل المجلد."
+            )
+        } else {
+            listOf(
+                (if (english) "Move to PS4" else "نقل إلى PS4") to "إضافة الملف إلى قائمة الرفع ثم نقله إلى جهاز PS4.",
+                (if (english) "Copy in phone" else "نسخ داخل الهاتف") to "نسخ الملف إلى مجلد آخر في الهاتف.",
+                (if (english) "Rename" else "إعادة تسمية") to "تغيير اسم الملف.",
+                (if (english) "Delete" else "حذف") to "حذف الملف من الهاتف.",
+                (if (english) "Information" else "معلومات") to "عرض تفاصيل الملف."
+            )
+        }
+        showModernChoiceDialog(entry.name, subtitle, choices) { which ->
+            if (entry.isDirectory) {
+                when (which) {
+                    0 -> {
+                        phoneFolderStack.add((phoneCurrentDocId ?: DocumentsContract.getTreeDocumentId(phoneTreeUri!!)) to entry.name)
+                        phoneCurrentDocId = entry.documentId
+                        showPhoneFiles()
+                    }
+                    1 -> askName("الاسم الجديد") { renamePhoneFile(entry, it) }
+                    2 -> requestDeletePhoneFile(entry)
+                    3 -> showPhoneFileInformation(entry)
+                }
+            } else {
+                when (which) {
+                    0 -> {
+                        try { contentResolver.takePersistableUriPermission(entry.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+                        enqueueFiles(listOf(entry.uri))
+                        showPage(0)
+                        upload()
+                    }
+                    1 -> {
+                        pendingPhoneCopyUri = entry.uri
+                        pendingPhoneCopyName = entry.name
+                        setStatus("تم نسخ الملف إلى الحافظة. افتح أدوات مدير الملفات ثم اختر لصق.")
+                    }
+                    2 -> askName("الاسم الجديد") { renamePhoneFile(entry, it) }
+                    3 -> requestDeletePhoneFile(entry)
+                    4 -> showPhoneFileInformation(entry)
+                }
+            }
+        }
+    }
+
+    private fun showPhoneFileInformation(entry: PhoneFileEntry) {
+        val date = if (entry.modified > 0L) java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US).format(java.util.Date(entry.modified)) else "غير متاح"
+        showDarkDialog(AlertDialog.Builder(this)
+            .setTitle("معلومات الملف")
+            .setMessage("الاسم: " + entry.name + "\\nالنوع: " + (if (entry.isDirectory) "مجلد" else entry.mimeType) +
+                "\\nالحجم: " + (if (entry.isDirectory) "—" else fmt(entry.size)) + "\\nآخر تعديل: " + date)
+            .setPositiveButton("إغلاق", null))
+    }
+
+    private fun pastePhoneCopy() {
+        val source = pendingPhoneCopyUri
+        val name = pendingPhoneCopyName
+        if (source == null || name.isNullOrBlank()) {
+            setStatus("لا يوجد ملف منسوخ داخل الهاتف.")
+            return
+        }
+        Thread {
+            var target: Uri? = null
+            try {
+                val mime = contentResolver.getType(source) ?: "application/octet-stream"
+                val targetName = (if (getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en") "Copy of " else "نسخة من ") + name
+                val created = DocumentsContract.createDocument(contentResolver, phoneParentUri(), mime, targetName)
+                    ?: throw Exception("تعذر إنشاء النسخة في المجلد الحالي.")
+                target = created
+                val input = contentResolver.openInputStream(source) ?: throw Exception("تعذر قراءة الملف الأصلي.")
+                val output = contentResolver.openOutputStream(created, "wt") ?: throw Exception("تعذر الكتابة إلى النسخة الجديدة.")
+                var copied = 0L
+                input.use { sourceStream ->
+                    output.use { targetStream ->
+                        val buffer = ByteArray(1024 * 1024)
+                        while (true) {
+                            val count = sourceStream.read(buffer)
+                            if (count < 0) break
+                            targetStream.write(buffer, 0, count)
+                            copied += count
+                        }
+                        targetStream.flush()
+                    }
+                }
+                pendingPhoneCopyUri = null
+                pendingPhoneCopyName = null
+                runOnUiThread { pasteButton?.visibility = View.GONE }
+                recordTransfer("نسخ داخل الهاتف", name)
+                setStatus("تم نسخ الملف داخل الهاتف • " + fmt(copied))
+                showPhoneFiles()
+            } catch (e: Exception) {
+                if (target != null) try { DocumentsContract.deleteDocument(contentResolver, target!!) } catch (_: Exception) {}
+                setStatus("فشل نسخ الملف داخل الهاتف: " + (e.message ?: "خطأ غير معروف"))
+            }
+        }.start()
+    }
+
+    private fun renamePhoneFile(entry: PhoneFileEntry, newName: String) {
+        if (newName.isBlank() || newName.contains("/") || newName.contains("\\")) {
+            setStatus("اسم الملف غير صالح.")
+            return
+        }
+        Thread {
+            try {
+                DocumentsContract.renameDocument(contentResolver, entry.uri, newName)
+                    ?: throw Exception("مزود الملفات لم يقبل إعادة التسمية.")
+                setStatus("تمت إعادة تسمية الملف.")
+                showPhoneFiles()
+            } catch (e: Exception) {
+                setStatus("فشلت إعادة التسمية: " + (e.message ?: "خطأ غير معروف"))
+            }
+        }.start()
+    }
+
+    private fun requestDeletePhoneFile(entry: PhoneFileEntry) {
+        if (!getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("confirm_delete", true)) {
+            deletePhoneFile(entry)
+            return
+        }
+        AlertDialog.Builder(this).setTitle("تأكيد الحذف")
+            .setMessage("هل تريد حذف «" + entry.name + "» من الهاتف؟")
+            .setPositiveButton("حذف") { _, _ -> deletePhoneFile(entry) }
+            .setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun deletePhoneFile(entry: PhoneFileEntry) {
+        Thread {
+            try {
+                if (!DocumentsContract.deleteDocument(contentResolver, entry.uri)) throw Exception("تعذر حذف العنصر.")
+                setStatus("تم حذف " + entry.name + " من الهاتف.")
+                showPhoneFiles()
+            } catch (e: Exception) {
+                setStatus("فشل حذف العنصر: " + (e.message ?: "تحقق من صلاحية المجلد."))
+            }
+        }.start()
+    }
+
+    private fun calculatePhoneMd5(entry: PhoneFileEntry) {
+        Thread {
+            try {
+                val digest = MessageDigest.getInstance("MD5")
+                val input = contentResolver.openInputStream(entry.uri) ?: throw Exception("تعذر قراءة الملف.")
+                input.use { stream ->
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                }
+                val md5 = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                setStatus("MD5 • " + entry.name + " • " + md5)
+            } catch (e: Exception) {
+                setStatus("تعذر حساب MD5: " + (e.message ?: "خطأ غير معروف"))
+            }
+        }.start()
+    }
+
+    private fun pasteRemoteCopy() {
+        val source = pendingRemoteCopyPath
+        val sourceName = pendingRemoteCopyName
+        if (source.isNullOrBlank() || sourceName.isNullOrBlank()) {
+            setStatus("لا يوجد ملف منسوخ. اختر ملفاً ثم اضغط نسخ داخل PS4.")
+            return
+        }
+        val nameInput = EditText(this).apply { setText(sourceName); setSelection(text.length) }
+        AlertDialog.Builder(this).setTitle("اسم النسخة في المجلد الحالي").setView(nameInput)
+            .setPositiveButton("لصق") { _, _ ->
+                val targetName = try { safeRemoteName(nameInput.text.toString()) } catch (e: Exception) {
+                    setStatus(e.message ?: "اسم غير صالح"); return@setPositiveButton
+                }
+                val target = currentPath.trimEnd('/') + "/" + targetName
+                if (target == source) { setStatus("اختر مجلداً آخر أو غيّر اسم النسخة."); return@setPositiveButton }
+                copyRemoteFile(source, target, targetName)
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun copyRemoteFile(sourcePath: String, targetPath: String, targetName: String) {
+        setStatus("جارٍ نسخ الملف داخل جهاز PS4...")
+        Thread {
+            val sourceFtp = Ftp(ps4Ip(), ftpPort())
+            val targetFtp = Ftp(ps4Ip(), ftpPort())
+            var sourceData: Socket? = null
+            var targetData: Socket? = null
+            try {
+                sourceFtp.connect()
+                targetFtp.connect()
+                val sourceSizeReply = sourceFtp.send("SIZE " + sourcePath)
+                val totalSize = if (sourceSizeReply.startsWith("213")) sourceSizeReply.substringAfter("213").trim().toLongOrNull() ?: -1L else -1L
+                val exists = targetFtp.send("SIZE " + targetPath)
+                if (exists.startsWith("213")) throw Exception("يوجد ملف بالاسم نفسه في المجلد الهدف. غيّر اسم النسخة.")
+                sourceData = sourceFtp.data()
+                targetData = targetFtp.data()
+                val readReply = sourceFtp.send("RETR " + sourcePath)
+                if (!readReply.startsWith("1")) throw Exception(readReply)
+                val writeReply = targetFtp.send("STOR " + targetPath)
+                if (!writeReply.startsWith("1")) throw Exception(writeReply)
+                val input = BufferedInputStream(sourceData.getInputStream(), 1024 * 1024)
+                val output = BufferedOutputStream(targetData.getOutputStream(), 1024 * 1024)
+                val buffer = ByteArray(1024 * 1024)
+                var copied = 0L
+                val started = System.currentTimeMillis()
+                var lastUpdate = started
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    output.write(buffer, 0, count)
+                    copied += count
+                    val now = System.currentTimeMillis()
+                    if (now - lastUpdate >= 600L) {
+                        val speed = if (now > started) copied / 1048576.0 / ((now - started) / 1000.0) else 0.0
+                        val eta = if (totalSize > copied && speed > 0.000001) formatEta(kotlin.math.ceil((totalSize - copied) / (speed * 1048576.0)).toLong()) else tr("جارٍ حساب الوقت...")
+                        runOnUiThread {
+                            progress.max = 1000
+                            progress.progress = if (totalSize > 0L) ((copied.toDouble() / totalSize) * 1000.0).toInt().coerceIn(0, 1000) else 0
+                            speedText.text = "نسخ داخل PS4: " + targetName + "\\n" + fmt(copied) +
+                                (if (totalSize > 0L) " / " + fmt(totalSize) else "") + " • " +
+                                String.format(Locale.US, "%.2f MB/s", speed) + "\\n" + tr("الوقت المتبقي: ") + eta
+                        }
+                        lastUpdate = now
+                    }
+                }
+                output.flush()
+                output.close()
+                input.close()
+                targetData.close(); targetData = null
+                sourceData.close(); sourceData = null
+                val sourceDone = sourceFtp.readReply()
+                val targetDone = targetFtp.readReply()
+                if (!sourceDone.startsWith("2")) throw Exception(sourceDone)
+                if (!targetDone.startsWith("2")) throw Exception(targetDone)
+                recordTransfer("نسخ داخل PS4", sourcePath + " → " + targetPath)
+                setStatus("تم نسخ الملف داخل PS4 بنجاح. لم يُحفظ على الهاتف.")
+                if (pendingRemoteCopyPath == sourcePath) {
+                    pendingRemoteCopyPath = null
+                    pendingRemoteCopyName = null
+                }
+                showFiles()
+            } catch (e: Exception) { setStatus("فشل نسخ الملف داخل PS4: " + (e.message ?: "خطأ غير معروف")) }
+            finally {
+                try { sourceData?.close() } catch (_: Exception) {}
+                try { targetData?.close() } catch (_: Exception) {}
+                sourceFtp.close()
+                targetFtp.close()
+            }
+        }.start()
+    }
+
+    private fun requestDeleteRemote(name: String) {
+        if (!getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("confirm_delete", true)) {
+            deleteRemote(name)
+            return
+        }
+        AlertDialog.Builder(this).setTitle("تأكيد الحذف")
+            .setMessage("هل تريد حذف «" + name + "» من جهاز PS4؟")
+            .setPositiveButton("حذف") { _, _ -> deleteRemote(name) }
+            .setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun startDownload(name: String) {
+        pendingDownloadName = try { safeRemoteName(name) } catch (e: Exception) {
+            setStatus(e.message ?: "اسم الملف غير صالح")
+            return
+        }
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+        intent.addCategory(Intent.CATEGORY_OPENABLE)
+        intent.type = "*/*"
+        intent.putExtra(Intent.EXTRA_TITLE, name)
+        startActivityForResult(intent, 101)
+    }
+
+    private fun renameRemote(oldName: String, newName: String) {
+        val safeName = try { safeRemoteName(newName) } catch (e: Exception) { setStatus(e.message ?: "اسم غير صالح"); return }
+        val safeOldName = try { safeRemoteName(oldName) } catch (e: Exception) { setStatus(e.message ?: "اسم غير صالح"); return }
+        Thread {
+            try {
+                ftp { f ->
+                    val oldPath = currentPath.trimEnd('/') + "/" + safeOldName
+                    val newPath = currentPath.trimEnd('/') + "/" + safeName
+                    val from = f.send("RNFR " + oldPath)
+                    if (!from.startsWith("3")) throw Exception("تعذر تحديد الملف: " + from)
+                    val to = f.send("RNTO " + newPath)
+                    if (!to.startsWith("2")) throw Exception("فشلت إعادة التسمية: " + to)
+                    recordTransfer("إعادة تسمية", oldName + " ← " + safeName)
+                    setStatus("تمت إعادة التسمية بنجاح")
+                }
+                showFiles()
+            } catch (e: Exception) { setStatus("فشلت إعادة التسمية: " + e.message) }
+        }.start()
+    }
+
+    private fun recordTransfer(action: String, name: String) {
+        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        if (!prefs.getBoolean("history_enabled", true)) return
+        val history = prefs.getStringSet("transfer_history", emptySet())?.toMutableSet() ?: mutableSetOf()
+        history.add(System.currentTimeMillis().toString() + " | " + action + " | " + name)
+        prefs.edit().putStringSet("transfer_history", history).apply()
+    }
+
+    private fun showHistory() {
+        val history = getSharedPreferences("ps4", MODE_PRIVATE).getStringSet("transfer_history", emptySet())?.toList()?.sortedDescending() ?: emptyList()
+        val english = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") == "en"
+        val labels = if (english) arrayOf("All", "Upload", "Download", "Rename") else arrayOf("الكل", "رفع", "تنزيل", "إعادة تسمية")
+        AlertDialog.Builder(this).setTitle("سجل عمليات النقل")
+            .setItems(labels) { _, which ->
+                val filtered = when (which) {
+                    1 -> history.filter { it.contains("| رفع |") }
+                    2 -> history.filter { it.contains("| تنزيل |") }
+                    3 -> history.filter { it.contains("| إعادة تسمية |") }
+                    else -> history
+                }
+                AlertDialog.Builder(this).setTitle(labels[which])
+                    .setMessage(if (filtered.isEmpty()) "لا توجد عمليات ضمن هذا التصنيف" else filtered.joinToString("\n"))
+                    .setPositiveButton("إغلاق", null)
+                    .setNeutralButton("مسح السجل") { _, _ ->
+                        AlertDialog.Builder(this).setMessage("هل تريد مسح سجل العمليات بالكامل؟")
+                            .setPositiveButton("مسح") { _, _ -> getSharedPreferences("ps4", MODE_PRIVATE).edit().remove("transfer_history").apply(); setStatus("تم مسح سجل النقل") }
+                            .setNegativeButton("إلغاء", null).show()
+                    }.show()
+            }.setNegativeButton("إغلاق", null).show()
+    }
+
+    private fun clearCompletedTasks() {
+        synchronized(queueLock) {
+            transferQueue.removeAll { it.state == "done" }
+            persistQueueLocked()
+        }
+        renderQueue()
+        setStatus("تم حذف المهام المكتملة من القائمة.")
+    }
+
+    private fun confirmClearQueue() {
+        if (!getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("confirm_clear_queue", true)) {
+            synchronized(queueLock) {
+                transferQueue.removeAll { it.state != "running" }
+                persistQueueLocked()
+            }
+            renderQueue()
+            setStatus("تم تنظيف قائمة النقل.")
+            return
+        }
+        AlertDialog.Builder(this).setTitle("مسح قائمة النقل")
+            .setMessage("سيتم حذف المهام غير النشطة من القائمة. المهمة الجاري نقلها لن تُحذف.")
+            .setPositiveButton("متابعة") { _, _ ->
+                synchronized(queueLock) {
+                    transferQueue.removeAll { it.state != "running" }
+                    persistQueueLocked()
+                }
+                renderQueue()
+                setStatus("تم تنظيف قائمة النقل.")
+            }.setNegativeButton("إلغاء", null).show()
+    }
+
+    private fun autoDetectFtpPort() {
+        val host = try { ps4Ip() } catch (e: Exception) { setConnectionStatus(e.message ?: "عنوان IP غير صالح", false); return }
+        saveAll()
+        setConnectionStatus("جارٍ فحص منافذ FTP الشائعة على " + host + "...")
+        Thread {
+            val candidates = listOf(2121, 21, 2122, 2123, 5000, 1337)
+            val found = candidates.firstOrNull { hasFtpService(host, it) }
+            if (found != null) {
+                runOnUiThread {
+                    portInput.setText(found.toString())
+                    saveAll()
+                    setConnectionStatus("تم العثور على خدمة FTP على المنفذ " + found, true)
+                }
+            } else {
+                setConnectionStatus("لم يُعثر على FTP في المنافذ الشائعة. أدخل المنفذ يدوياً وتأكد من تشغيل الخادم.", false)
+            }
+        }.start()
+    }
+
+    private fun measureFtpResponse() {
+        saveAll()
+        setConnectionStatus("جارٍ قياس زمن استجابة خادم FTP...")
+        Thread {
+            try {
+                val started = System.nanoTime()
+                ftp { f ->
+                    val reply = f.send("PWD")
+                    if (!reply.startsWith("2")) throw Exception(reply)
+                }
+                val elapsedMs = (System.nanoTime() - started) / 1_000_000.0
+                setConnectionStatus("الخادم يستجيب • زمن الاتصال وأمر PWD: " +
+                    String.format(Locale.US, "%.0f ms", elapsedMs), true)
+            } catch (e: Exception) {
+                setConnectionStatus("فشل قياس الاستجابة: " + (e.message ?: "خطأ اتصال"), false)
             }
         }.start()
     }
 
     private fun makeFolder(name: String) {
+        val safeName = try { safeRemoteName(name) } catch (e: Exception) { setStatus(e.message ?: "اسم غير صالح"); return }
         Thread {
             try {
                 ftp { f ->
-                    val dest = currentPath.trimEnd('/') + "/" + name
+                    val dest = currentPath.trimEnd('/') + "/" + safeName
                     val r = f.send("MKD " + dest)
                     setStatus(if (r.startsWith("2")) "تم إنشاء المجلد: " + name else "فشل: " + r)
                 }
@@ -675,10 +4513,11 @@ class MainActivity : Activity() {
     }
 
     private fun deleteRemote(name: String) {
+        val safeName = try { safeRemoteName(name) } catch (e: Exception) { setStatus(e.message ?: "اسم غير صالح"); return }
         Thread {
             try {
                 ftp { f ->
-                    val dest = currentPath.trimEnd('/') + "/" + name
+                    val dest = currentPath.trimEnd('/') + "/" + safeName
                     var r = f.send("DELE " + dest)
                     if (!r.startsWith("2")) r = f.send("RMD " + dest)
                     setStatus(if (r.startsWith("2")) "تم الحذف: " + name else "فشل الحذف: " + r)
@@ -689,4 +4528,9 @@ class MainActivity : Activity() {
             }
         }.start()
     }
+    override fun onDestroy() {
+        try { unregisterReceiver(transferCommandReceiver) } catch (_: Exception) {}
+        super.onDestroy()
+    }
+
 }
