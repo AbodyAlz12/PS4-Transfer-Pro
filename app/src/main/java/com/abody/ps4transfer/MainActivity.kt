@@ -2002,7 +2002,7 @@ class MainActivity : Activity() {
             "moonlightmp" to "https://store.brewology.com/v2/shots/ps4/5145/icon-919692e0ee60.png",
             "hearbridge" to "https://store.brewology.com/v2/shots/ps4/444/icon-72ca0f39735d.png",
             "sleepless" to "https://store.brewology.com/v2/shots/ps4/7869/icon-349127dac322.png",
-            "orbit" to "https://store.brewology.com/v2/shots/ps4/7739/icon-5e5bebf7f0e9.png",
+            "orbit" to "https://store.brewology.com/v2/shots/ps4/7739/icon-5e5bebf7f7f0.png",
             "tvhp" to "https://store.brewology.com/v2/shots/ps4/428/icon-b7a409c3575f.png",
             "orbisrpc" to "https://store.brewology.com/v2/shots/ps4/438/icon-9175c8bdf869.png",
             "emusuni" to "https://store.brewology.com/v2/shots/ps4/375/icon-60b085347b66.png",
