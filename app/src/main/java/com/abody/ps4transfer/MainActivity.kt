@@ -88,7 +88,7 @@ class MainActivity : Activity() {
     private var navContainer: FrameLayout? = null
     private var navIndicator: View? = null
     private var selectedPageIndex: Int = 0
-    private val navPageIndices = listOf(0, 1, 2, 4)
+    private val navPageIndices = listOf(3, 2, 4, 0)
     private var phoneCurrentPath: String = Environment.getExternalStorageDirectory().absolutePath
     private val gameCoverFtpLock = Any()
     private lateinit var ipInput: EditText
@@ -468,28 +468,60 @@ class MainActivity : Activity() {
             return col
         }
 
-        // ===== الرئيسية =====
+        // ===== شاشة النقل الرئيسية: إعادة تصميم بصرية فقط دون تغيير وظائف النقل =====
         val home = page()
-        home.addView(text("مركز النقل", 19f, Color.WHITE, true))
+        home.clipChildren = false
+        home.clipToPadding = false
+        home.addView(text("النقل", 23f, Color.WHITE, true))
+        home.addView(text("نقل ملفات PKG إلى جهاز PlayStation 4 عبر الشبكة المحلية", 12f, gray, false).apply {
+            setPadding(0, 2, 0, 14)
+        })
+
         val transferCard = card()
-        statusText = text("الحالة: جاهز", 15f, Color.WHITE, false)
+        transferCard.background = rounded(Color.parseColor("#101F39"), 22f)
+        val transferHeading = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        transferHeading.addView(text("حالة النقل", 17f, Color.WHITE, true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        transferHeading.addView(text("● مباشر", 11f, green, true).apply {
+            background = rounded(Color.parseColor("#153B3A"), 18f)
+            setPadding(12, 6, 12, 6)
+        })
+        transferCard.addView(transferHeading)
+        statusText = text("الحالة: جاهز لاختيار ملف", 15f, Color.WHITE, true).apply {
+            setPadding(0, 12, 0, 8)
+        }
         transferCard.addView(statusText)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
         progress.max = 100
+        progress.progress = 0
         transferCard.addView(progress)
-        speedText = text("", 14f, gray, false)
+        speedText = text("ستظهر سرعة النقل والتقدم هنا عند بدء العملية", 13f, gray, false).apply {
+            setPadding(0, 10, 0, 2)
+        }
         transferCard.addView(speedText)
         home.addView(transferCard)
 
-        val r1 = row()
-        r1.addView(actionTile("📁", "اختيار الملفات", blue) { pickFiles() })
+        val r1 = row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
+        r1.addView(actionTile("📁", "اختيار ملفات PKG", blue) { pickFiles() })
         r1.addView(actionTile("▶", "بدء النقل", green) { upload() })
         r1.addView(actionTile("📦", "تثبيت مباشر", amber) { pickPkgForInstall() })
         home.addView(r1)
 
         val queueCard = card()
-        queueCard.addView(text("قائمة النقل", 17f, Color.WHITE, true))
-        queueSummary = text("لا توجد ملفات في قائمة النقل", 13f, gray, false)
+        val queueHeading = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        queueHeading.addView(text("قائمة الانتظار", 17f, Color.WHITE, true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        queueHeading.addView(smallBtn("فتح القائمة") { showQueueTools() })
+        queueCard.addView(queueHeading)
+        queueSummary = text("لا توجد ملفات في قائمة النقل", 13f, gray, false).apply {
+            setPadding(0, 8, 0, 8)
+        }
         queueCard.addView(queueSummary)
         val queueActions = row()
         queueActions.addView(smallBtn("إيقاف مؤقت") { pauseQueue() }.also { pauseButton = it })
@@ -527,6 +559,40 @@ class MainActivity : Activity() {
         resultCard.addView(text("نتيجة الاتصال", 16f, Color.WHITE, true))
         connStatusText = text("لم يتم اختبار الاتصال بعد", 14f, gray, false)
         resultCard.addView(connStatusText)
+
+        val deviceSummaryCard = card().apply {
+            background = rounded(Color.parseColor("#101F39"), 22f)
+        }
+        val deviceHeader = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        deviceHeader.addView(text("جهاز PS4", 17f, Color.WHITE, true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        deviceHeader.addView(text("● إعداد محفوظ", 11f, green, true).apply {
+            background = rounded(Color.parseColor("#153B3A"), 18f)
+            setPadding(10, 6, 10, 6)
+        })
+        deviceSummaryCard.addView(deviceHeader)
+        val deviceAddressText = text(
+            "IP: " + ipInput.text.toString() + "   •   FTP: " + portInput.text.toString(),
+            14f, Color.WHITE, true
+        ).apply { setPadding(0, 12, 0, 8) }
+        deviceSummaryCard.addView(deviceAddressText)
+        deviceSummaryCard.addView(text("بيانات الاتصال المحفوظة لهذا الجهاز", 11f, gray, false))
+        deviceSummaryCard.addView(smallBtn("إعداد الاتصال") { showPage(1) })
+        home.addView(deviceSummaryCard, 0)
+        val updateDeviceAddress = {
+            deviceAddressText.text = "IP: " + ipInput.text.toString() + "   •   FTP: " + portInput.text.toString()
+        }
+        ipInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { updateDeviceAddress() }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        portInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { updateDeviceAddress() }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
         conn.addView(resultCard)
         val r3 = row()
         r3.addView(smallBtn("اختبار الاتصال") { testConnection() })
@@ -875,7 +941,7 @@ class MainActivity : Activity() {
             setPadding(4, 4, 4, 4)
         }
         navBtns = mutableListOf()
-        val labels = listOf("🏠\nالرئيسية", "🔌\nاتصال", "📁\nملفات", "🎮\nPS4")
+        val labels = listOf("⚙️\nالإعدادات", "📁\nالملفات", "▦\nالتطبيقات", "⇄\nالنقل")
         for (i in labels.indices) {
             val b = text(labels[i], 11.5f, gray, true)
             b.gravity = Gravity.CENTER
