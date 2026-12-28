@@ -4408,27 +4408,65 @@ runOnUiThread {
     }
 
     private fun enqueueFiles(uris: List<Uri>) {
-        synchronized(queueLock) {
+        if (uris.isEmpty()) return
+        // Document providers can be backed by network storage. Metadata queries and
+        // opening even one byte must never run on the UI thread.
+        setStatus("جارٍ فحص الملفات المختارة في الخلفية...")
+        Thread {
+            val accepted = mutableListOf<TransferTask>()
+            val rejected = mutableListOf<String>()
             for (uri in uris) {
-                val name = fileName(uri)
-                val size = fileSize(uri)
-                if (size <= 0L) {
-                    setStatus("تم تجاهل ملف فارغ أو تعذر معرفة حجمه: " + name)
-                    continue
+                try {
+                    val name = fileName(uri)
+                    val size = fileSize(uri)
+                    if (size <= 0L) {
+                        rejected.add("حجم غير متاح: " + name)
+                        continue
+                    }
+                    val readable = contentResolver.openInputStream(uri)?.use { input ->
+                        val header = ByteArray(4)
+                        var read = 0
+                        while (read < header.size) {
+                            val count = input.read(header, read, header.size - read)
+                            if (count < 0) break
+                            read += count
+                        }
+                        read == header.size && header[0] == 0x7f.toByte() &&
+                            header[1] == 0x43.toByte() && header[2] == 0x4e.toByte() &&
+                            header[3] == 0x54.toByte()
+                    } ?: false
+                    if (!readable) {
+                        rejected.add("ترويسة PKG غير صالحة أو تعذر قراءة المصدر: " + name)
+                        continue
+                    }
+                    accepted.add(TransferTask(UUID.randomUUID().toString(), uri, name, size))
+                } catch (e: Exception) {
+                    val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+                    rejected.add("تعذر فحص المصدر: " + reason)
                 }
-                val readable = try {
-                    contentResolver.openInputStream(uri)?.use { it.read() >= 0 } ?: false
-                } catch (_: Exception) { false }
-                if (!readable) {
-                    setStatus("تم تجاهل ملف لا يمكن قراءته حالياً: " + name)
-                    continue
-                }
-                if (transferQueue.any { it.uri.toString() == uri.toString() && it.state != "done" }) continue
-                transferQueue.add(TransferTask(UUID.randomUUID().toString(), uri, name, size))
             }
-            persistQueueLocked()
-        }
-        renderQueue()
+            synchronized(queueLock) {
+                for (task in accepted) {
+                    if (transferQueue.none { it.uri.toString() == task.uri.toString() && it.state != "done" })
+                        transferQueue.add(task)
+                }
+                persistQueueLocked()
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                renderQueue()
+                val summary = buildString {
+                    if (accepted.isNotEmpty()) append("تمت إضافة ").append(accepted.size).append(" ملف إلى قائمة النقل.")
+                    if (rejected.isNotEmpty()) {
+                        if (isNotEmpty()) append("\n")
+                        append(rejected.take(3).joinToString("\n"))
+                        if (rejected.size > 3) append("\nو ").append(rejected.size - 3).append(" ملفات أخرى.")
+                    }
+                    if (isEmpty()) append("الملفات موجودة مسبقاً في قائمة النقل.")
+                }
+                setStatus(summary)
+            }
+        }.start()
     }
 
     private fun persistQueueLocked() {
