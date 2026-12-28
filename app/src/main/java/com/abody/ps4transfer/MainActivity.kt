@@ -900,6 +900,9 @@ class MainActivity : Activity() {
         }
         root.requestApplyInsets()
         showPage(0)
+        // Refresh tracked upstream PS4 app releases on every app launch.
+        // This runs on a worker thread and keeps the cached catalogue available offline.
+        refreshPs4AppCatalog(force = true)
         val splashLayer = FrameLayout(this).apply { setBackgroundColor(bg); alpha = 1f }
         val splashLogo = createBoxLogoView().apply { alpha = 0.32f; scaleX = 0.82f; scaleY = 0.82f }
         splashLayer.addView(splashLogo, FrameLayout.LayoutParams(230, 230, Gravity.CENTER))
