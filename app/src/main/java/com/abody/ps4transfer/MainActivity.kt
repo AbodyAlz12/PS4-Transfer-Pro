@@ -226,10 +226,14 @@ class MainActivity : Activity() {
     // Cache a remote PKG once when its host ignores HTTP Range; otherwise every
     // PS4 range request would redownload and discard the entire preceding file.
     private val remotePkgCacheLock = java.lang.Object()
+    private val activeRemoteCacheConnections = java.util.concurrent.ConcurrentHashMap.newKeySet<HttpURLConnection>()
     private var remotePkgCacheUrl: String = ""
     private var remotePkgCacheFile: File? = null
 
     private fun clearRemotePkgCache() {
+        // Disconnect blocked HTTP reads before waiting for the cache lock.
+        activeRemoteCacheConnections.toList().forEach { try { it.disconnect() } catch (_: Exception) {} }
+        activeRemoteCacheConnections.clear()
         synchronized(remotePkgCacheLock) {
             try { remotePkgCacheFile?.delete() } catch (_: Exception) {}
             remotePkgCacheFile = null
@@ -2717,7 +2721,9 @@ class MainActivity : Activity() {
             if (code == HttpURLConnection.HTTP_OK && start > 0L) {
                 // Some download hosts silently ignore Range and return the whole PKG.
                 // Save that response once, then serve later offsets with local file seeks.
-                val cachedFile = synchronized(remotePkgCacheLock) {
+                activeRemoteCacheConnections.add(connection)
+                try {
+                    val cachedFile = synchronized(remotePkgCacheLock) {
                     val existing = remotePkgCacheFile
                     if (remotePkgCacheUrl == sourceUrl && existing != null &&
                         existing.isFile && existing.length() == expectedSize && existing.length() > end) {
@@ -2762,8 +2768,11 @@ class MainActivity : Activity() {
                             throw e
                         }
                     }
+                    }
+                    return openCachedRemoteRange(cachedFile, start, end)
+                } finally {
+                    activeRemoteCacheConnections.remove(connection)
                 }
-                return openCachedRemoteRange(cachedFile, start, end)
             }
             return object : java.io.FilterInputStream(input) {
                 override fun close() {
