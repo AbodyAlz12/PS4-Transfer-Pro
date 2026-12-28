@@ -4030,7 +4030,6 @@ runOnUiThread {
                             setStatus("أرسل PS4 جميع بيانات الملف. تحقق من شاشة التنزيلات على الجهاز لاكتمال التثبيت.")
                         }
                     },
-                    },
                     {
                         clearRemotePkgCache()
                         runOnUiThread {
