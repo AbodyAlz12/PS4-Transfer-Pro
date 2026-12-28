@@ -248,7 +248,7 @@ class LocalPkgHttpServer(
             }
             if (!completionReported && progressBytes >= fileSize) {
                 completionReported = true
-                completedAt = now
+                completedAt = System.currentTimeMillis()
                 completedNow = true
             }
         }
