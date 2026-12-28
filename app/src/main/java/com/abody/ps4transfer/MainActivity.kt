@@ -172,7 +172,12 @@ class MainActivity : Activity() {
     private val remoteCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val coverExtractionTargets = java.util.concurrent.ConcurrentHashMap<String, MutableSet<ImageView>>()
     private val remoteDirectoryCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
-    private val ps4AppCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    // Bound decoded image memory; remote catalogs and game covers can grow over time.
+    private fun bitmapCache(maxBytes: Int) = object : android.util.LruCache<String, Bitmap>(maxBytes) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount.coerceAtLeast(1)
+    }
+    private val ps4AppCoverCache = bitmapCache(8 * 1024 * 1024)
+    private val ps4AppCoverTargets = java.util.concurrent.ConcurrentHashMap<String, MutableSet<ImageView>>()
     private val ps4CoverExecutor = Executors.newFixedThreadPool(4)
     private val ps4AppCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val appSizeLookupAttempted = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -264,10 +269,10 @@ class MainActivity : Activity() {
             throw e
         }
     }
-    private val gameCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    private val gameCoverCache = bitmapCache(12 * 1024 * 1024)
     private val gameCoverMissCache = java.util.concurrent.ConcurrentHashMap<String, Long>()
-    private val localPackageCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
-    private val remotePackageCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    private val localPackageCoverCache = bitmapCache(8 * 1024 * 1024)
+    private val remotePackageCoverCache = bitmapCache(8 * 1024 * 1024)
     private val gameCoverExecutor = Executors.newFixedThreadPool(4)
     private val gameCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val gameCoverTargets = java.util.concurrent.ConcurrentHashMap<String, MutableSet<ImageView>>()
@@ -1962,8 +1967,9 @@ class MainActivity : Activity() {
     }
 
     private fun loadPs4AppCover(appId: String, target: ImageView) {
+        target.setImageResource(android.R.drawable.ic_menu_gallery)
         val urls = mapOf(
-            "apollo" to "https://raw.githubusercontent.com/bucanero/apollo-ps4/main/sce_sys/icon0.png",
+            "apollo" to "https://store.brewology.com/v2/shots/ps4/380/icon-ddbd9b0b9724.png",
             "sspi" to "https://raw.githubusercontent.com/Xyhlo/SSPI/main/docs/banner.png",
             "orbiskit" to "https://raw.githubusercontent.com/hiya1985/OrbisKit/main/sce_sys/icon0.png",
             "ps4hub" to "https://raw.githubusercontent.com/laroping/ps4hub/main/media/ps4hub.png",
@@ -1983,7 +1989,6 @@ class MainActivity : Activity() {
             "fournaise" to "https://store.brewology.com/v2/shots/ps4/8104/icon-7c5de098a5f8.png",
             "pkgmerger" to "https://store.brewology.com/v2/shots/ps4/7836/icon-67f548d69c5e.png",
             "p2ps" to "https://store.brewology.com/v2/shots/ps4/5137/icon-174eea0ff88b.png",
-            "apollo" to "https://store.brewology.com/v2/shots/ps4/380/icon-ddbd9b0b9724.png",
             "ps4mtp" to "https://store.brewology.com/v2/shots/ps4/421/icon-55a577d1e76f.png",
             "rpingen" to "https://store.brewology.com/v2/shots/ps4/373/icon-e0096d47731a.png",
             "savesigner" to "https://store.brewology.com/v2/shots/ps4/5161/icon-c447df9173d0.png",
@@ -2028,28 +2033,52 @@ class MainActivity : Activity() {
             "aether" to "https://store.brewology.com/v2/shots/ps4/402/icon-f5cada71b6b3.png",
             "pshare" to "https://store.brewology.com/v2/shots/ps4/393/icon-0deda185faac.png"
         )
-        val key = urls[appId] ?: return
-        ps4AppCoverCache[key]?.let { target.imageTintList = null; target.setImageBitmap(it); return }
+        val key = urls[appId]
+        if (key == null) return
+        target.tag = key
+        val cached = ps4AppCoverCache[key]
+        if (cached != null) {
+            target.imageTintList = null
+            target.setImageBitmap(cached)
+            return
+        }
+        val targets = ps4AppCoverTargets.computeIfAbsent(key) {
+            java.util.concurrent.ConcurrentHashMap.newKeySet<ImageView>()
+        }
+        targets.add(target)
         if (!ps4AppCoverLoading.add(key)) return
         ps4CoverExecutor.execute {
             var bitmap: Bitmap? = null
+            var connection: HttpURLConnection? = null
             try {
-                val connection = (URL(key).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5000
-                    readTimeout = 8000
+                connection = (URL(key).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 7000
+                    readTimeout = 10000
+                    instanceFollowRedirects = true
                     setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
                     useCaches = true
                 }
-                try {
-                    val options = BitmapFactory.Options().apply { inSampleSize = 2 }
-                    connection.inputStream.use { bitmap = BitmapFactory.decodeStream(it, null, options) }
-                }
-                finally { connection.disconnect() }
-                if (bitmap != null) ps4AppCoverCache[key] = bitmap!!
+                if (connection.responseCode !in 200..299) throw java.io.IOException("HTTP " + connection.responseCode)
+                val bytes = connection.inputStream.use { it.readBytes() }
+                bitmap = decodeCoverBitmap(bytes)
+                if (bitmap != null) ps4AppCoverCache.put(key, bitmap!!)
             } catch (_: Exception) {
-            } finally { ps4AppCoverLoading.remove(key) }
+                // Keep the explicit gallery placeholder when a remote image is unavailable.
+            } finally {
+                connection?.disconnect()
+                ps4AppCoverLoading.remove(key)
+            }
             val result = bitmap
-            if (result != null) runOnUiThread { if (target.tag == key) { target.imageTintList = null; target.setImageBitmap(result) } }
+            val waiting = ps4AppCoverTargets.remove(key)?.toList() ?: listOf(target)
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) waiting.forEach { view ->
+                    if (view.tag == key) {
+                        view.imageTintList = null
+                        if (result != null) view.setImageBitmap(result)
+                        else view.setImageResource(android.R.drawable.ic_menu_gallery)
+                    }
+                }
+            }
         }
     }
 
@@ -2707,6 +2736,7 @@ class MainActivity : Activity() {
         // Prefer a seekable file descriptor so every HTTP byte-range request starts
         // at its offset immediately instead of rereading and discarding earlier bytes.
         var descriptor: android.os.ParcelFileDescriptor? = null
+        var descriptorFailure: Exception? = null
         try {
             descriptor = contentResolver.openFileDescriptor(uri, "r")
             if (descriptor != null) {
@@ -2715,17 +2745,38 @@ class MainActivity : Activity() {
                 try {
                     seekable.channel.position(start)
                     return seekable
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    descriptorFailure = error
                     try { seekable.close() } catch (_: Exception) {}
                 }
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            descriptorFailure = error
             try { descriptor?.close() } catch (_: Exception) {}
         }
         // SAF/cloud providers may expose a pipe rather than a seekable file.
-        // Preserve compatibility with those providers using the safe stream fallback.
-        val input = openPkgInputStream(uri)
-        try { skipInputFully(input, start) } catch (e: Exception) { input.close(); throw e }
+        // Preserve the descriptor failure if the stream fallback also fails.
+        val input = try {
+            openPkgInputStream(uri)
+        } catch (streamFailure: Exception) {
+            val descriptorDetail = descriptorFailure?.let { transferFailureDetails(it) }
+            if (descriptorDetail != null) {
+                throw java.io.IOException(
+                    "تعذر فتح مصدر PKG عبر واصف الملف ($descriptorDetail)، كما فشل فتح التدفق البديل (${transferFailureDetails(streamFailure)}).",
+                    streamFailure
+                )
+            }
+            throw streamFailure
+        }
+        try {
+            skipInputFully(input, start)
+        } catch (error: Exception) {
+            try { input.close() } catch (_: Exception) {}
+            throw java.io.IOException(
+                "تعذر الوصول إلى موضع $start داخل مصدر PKG: ${transferFailureDetails(error)}",
+                error
+            )
+        }
         return input
     }
 
@@ -3532,18 +3583,28 @@ class MainActivity : Activity() {
         } else if (requestCode == 102 && resultCode == RESULT_OK && data?.data != null) {
             val uri = data.data!!
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
-            val name = fileName(uri)
-            val size = fileSize(uri)
-            if (!name.lowercase(Locale.ROOT).endsWith(".pkg")) {
-                setStatus("التثبيت المباشر يقبل ملفات PKG فقط.")
-            } else if (size <= 0L) {
-                setStatus("حجم ملف PKG غير صالح أو تعذر قراءته.")
-            } else {
-                pendingDirectInstallUri = uri
-                pendingDirectInstallName = name
-                pendingDirectInstallSize = size
-                setStatus("تم اختيار ملف PKG. اضغط «بدء النقل» لبدء التثبيت المباشر.")
-            }
+            setStatus("جارٍ فحص ملف PKG المختار في الخلفية...")
+            Thread {
+                try {
+                    val name = fileName(uri)
+                    val size = fileSize(uri)
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        if (!name.lowercase(Locale.ROOT).endsWith(".pkg")) {
+                            setStatus("التثبيت المباشر يقبل ملفات PKG فقط.")
+                        } else if (size <= 0L) {
+                            setStatus("حجم ملف PKG غير صالح أو تعذر قراءته.")
+                        } else {
+                            pendingDirectInstallUri = uri
+                            pendingDirectInstallName = name
+                            pendingDirectInstallSize = size
+                            setStatus("تم اختيار ملف PKG. اضغط «بدء النقل» لبدء التثبيت المباشر.")
+                        }
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread { setStatus("تعذر فحص ملف PKG: " + (e.message ?: e.javaClass.simpleName)) }
+                }
+            }.start()
         } else if (requestCode == 101 && resultCode == RESULT_OK && data?.data != null) {
             val targetUri = data.data!!
             val remoteName = pendingDownloadName
@@ -3917,11 +3978,32 @@ runOnUiThread {
         setStatus("جارٍ إلغاء التنزيل...")
     }
 
+    private fun transferFailureDetails(error: Throwable): String {
+        val details = mutableListOf<String>()
+        var current: Throwable? = error
+        repeat(5) {
+            val cause = current ?: return@repeat
+            val type = cause.javaClass.simpleName.ifBlank { cause.javaClass.name }
+            val message = cause.message?.trim()?.takeIf { it.isNotEmpty() }
+            val detail = if (message == null) type else "$type: $message"
+            if (details.lastOrNull() != detail) details.add(detail)
+            current = cause.cause
+        }
+        return details.joinToString(" ← ").ifBlank { error.javaClass.name }
+    }
+
+    private fun logPkgTransferFailure(name: String, stage: String, error: Throwable) {
+        val detail = transferFailureDetails(error)
+        android.util.Log.e("PS4TransferPro", "$stage • $name • $detail", error)
+        recordTransfer("فشل نقل PKG", "$name • $stage • $detail")
+        setStatus("فشل $stage لملف PKG «$name»: $detail")
+    }
+
     private fun openPkgInputStream(uri: Uri): InputStream {
         return when (uri.scheme?.lowercase(Locale.ROOT)) {
             "file" -> java.io.FileInputStream(java.io.File(uri.path ?: throw IllegalArgumentException("مسار PKG غير صالح")))
-            "content" -> contentResolver.openInputStream(uri) ?: throw IllegalStateException("تعذر فتح ملف PKG")
-            else -> throw IllegalArgumentException("مصدر ملف PKG غير مدعوم")
+            "content" -> contentResolver.openInputStream(uri) ?: throw IllegalStateException("مزود الملفات أعاد مصدراً فارغاً لملف PKG (openInputStream رجع null).")
+            else -> throw IllegalArgumentException("مصدر ملف PKG غير مدعوم: ${uri.scheme ?: "بدون مخطط URI"}")
         }
     }
 
@@ -3942,24 +4024,23 @@ runOnUiThread {
         if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
         val host = try { ps4Ip() } catch (e: Exception) { setStatus(e.message ?: "عنوان PS4 غير صالح"); stopTransferKeepAlive(); return }
         val localHost = try { localIpv4() } catch (e: Exception) { setStatus(e.message ?: "تعذر تحديد عنوان الهاتف على الشبكة"); stopTransferKeepAlive(); return }
-        try {
-            openRange(0L, 3L).use { input ->
-                val magic = ByteArray(4)
-                var read = 0
-                while (read < magic.size) {
-                    val count = input.read(magic, read, magic.size - read)
-                    if (count < 0) throw Exception("مصدر PKG انتهى قبل قراءة ترويسة الحزمة.")
-                    read += count
-                }
-                if (magic[0] != 0x7f.toByte() || magic[1] != 0x43.toByte() || magic[2] != 0x4e.toByte() || magic[3] != 0x54.toByte())
-                    throw Exception("الرابط أو الملف لا يحتوي على ترويسة PS4 PKG صحيحة.")
-            }
-        } catch (e: Exception) { setStatus("تعذر قراءة مصدر PKG: " + (e.message ?: "خطأ غير معروف")); stopTransferKeepAlive(); return }
-
         Thread {
             var server: LocalPkgHttpServer? = null
             var connection: HttpURLConnection? = null
             try {
+                // SAF/cloud providers and remote range sources may block. Validate the
+                // PKG header here, never on the UI thread.
+                openRange(0L, 3L).use { input ->
+                    val magic = ByteArray(4)
+                    var read = 0
+                    while (read < magic.size) {
+                        val count = input.read(magic, read, magic.size - read)
+                        if (count < 0) throw Exception("مصدر PKG انتهى قبل قراءة ترويسة الحزمة.")
+                        read += count
+                    }
+                    if (magic[0] != 0x7f.toByte() || magic[1] != 0x43.toByte() || magic[2] != 0x4e.toByte() || magic[3] != 0x54.toByte())
+                        throw Exception("الرابط أو الملف لا يحتوي على ترويسة PS4 PKG صحيحة.")
+                }
                 val previousServer = directInstallServer
                 directInstallServer = null
                 previousServer?.close()
@@ -3996,6 +4077,14 @@ runOnUiThread {
                                 if (::speedText.isInitialized && TransferRuntime.cancelRequested) speedText.text = ""
                                 if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
                             }
+                        }
+                    },
+                    { stage, error ->
+                        val detail = transferFailureDetails(error)
+                        android.util.Log.e("PS4TransferPro", "$stage • $name • $detail", error)
+                        runOnUiThread {
+                            recordTransfer("فشل نقل PKG", "$name • $stage • $detail")
+                            setStatus("فشل $stage لملف PKG «$name»: $detail")
                         }
                     }
                 )
@@ -4040,7 +4129,8 @@ runOnUiThread {
                 }
                 server?.close()
                 clearRemotePkgCache()
-                setStatus("فشل بدء التثبيت المباشر: " + (e.message ?: "خطأ غير معروف") + ". تأكد من تشغيل Remote Package Installer على PS4 والمنفذ 12800.")
+                logPkgTransferFailure(name, "بدء أو إرسال التثبيت المباشر", e)
+                setStatus("فشل بدء التثبيت المباشر: " + transferFailureDetails(e) + ". تأكد من تشغيل Remote Package Installer على PS4 والمنفذ 12800.")
             } finally {
                 connection?.disconnect()
             }
@@ -4352,27 +4442,65 @@ runOnUiThread {
     }
 
     private fun enqueueFiles(uris: List<Uri>) {
-        synchronized(queueLock) {
+        if (uris.isEmpty()) return
+        // Document providers can be backed by network storage. Metadata queries and
+        // opening even one byte must never run on the UI thread.
+        setStatus("جارٍ فحص الملفات المختارة في الخلفية...")
+        Thread {
+            val accepted = mutableListOf<TransferTask>()
+            val rejected = mutableListOf<String>()
             for (uri in uris) {
-                val name = fileName(uri)
-                val size = fileSize(uri)
-                if (size <= 0L) {
-                    setStatus("تم تجاهل ملف فارغ أو تعذر معرفة حجمه: " + name)
-                    continue
+                try {
+                    val name = fileName(uri)
+                    val size = fileSize(uri)
+                    if (size <= 0L) {
+                        rejected.add("حجم غير متاح: " + name)
+                        continue
+                    }
+                    val readable = contentResolver.openInputStream(uri)?.use { input ->
+                        val header = ByteArray(4)
+                        var read = 0
+                        while (read < header.size) {
+                            val count = input.read(header, read, header.size - read)
+                            if (count < 0) break
+                            read += count
+                        }
+                        read == header.size && header[0] == 0x7f.toByte() &&
+                            header[1] == 0x43.toByte() && header[2] == 0x4e.toByte() &&
+                            header[3] == 0x54.toByte()
+                    } ?: false
+                    if (!readable) {
+                        rejected.add("ترويسة PKG غير صالحة أو تعذر قراءة المصدر: " + name)
+                        continue
+                    }
+                    accepted.add(TransferTask(UUID.randomUUID().toString(), uri, name, size))
+                } catch (e: Exception) {
+                    val reason = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+                    rejected.add("تعذر فحص المصدر: " + reason)
                 }
-                val readable = try {
-                    contentResolver.openInputStream(uri)?.use { it.read() >= 0 } ?: false
-                } catch (_: Exception) { false }
-                if (!readable) {
-                    setStatus("تم تجاهل ملف لا يمكن قراءته حالياً: " + name)
-                    continue
-                }
-                if (transferQueue.any { it.uri.toString() == uri.toString() && it.state != "done" }) continue
-                transferQueue.add(TransferTask(UUID.randomUUID().toString(), uri, name, size))
             }
-            persistQueueLocked()
-        }
-        renderQueue()
+            synchronized(queueLock) {
+                for (task in accepted) {
+                    if (transferQueue.none { it.uri.toString() == task.uri.toString() && it.state != "done" })
+                        transferQueue.add(task)
+                }
+                persistQueueLocked()
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                renderQueue()
+                val summary = buildString {
+                    if (accepted.isNotEmpty()) append("تمت إضافة ").append(accepted.size).append(" ملف إلى قائمة النقل.")
+                    if (rejected.isNotEmpty()) {
+                        if (isNotEmpty()) append("\n")
+                        append(rejected.take(3).joinToString("\n"))
+                        if (rejected.size > 3) append("\nو ").append(rejected.size - 3).append(" ملفات أخرى.")
+                    }
+                    if (isEmpty()) append("الملفات موجودة مسبقاً في قائمة النقل.")
+                }
+                setStatus(summary)
+            }
+        }.start()
     }
 
     private fun persistQueueLocked() {
@@ -4404,8 +4532,9 @@ runOnUiThread {
                 try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
                 // Older saved queue entries may not contain a usable size. Refresh it
                 // from the selected document before the transfer UI performs percentage/ETA math.
-                val restoredSize = item.optLong("size", 0L).takeIf { it > 0L }
-                    ?: try { fileSize(uri) } catch (_: Exception) { 0L }
+                // Queue restoration runs during Activity creation. Do not query a
+                // potentially network-backed SAF provider on the main thread.
+                val restoredSize = item.optLong("size", 0L).takeIf { it > 0L } ?: 0L
                 if (restoredSize <= 0L) {
                     // restoreQueue() runs before the status view is created in onCreate.
                     // Skip inaccessible legacy entries here; never touch UI during restoration.
@@ -4560,7 +4689,7 @@ runOnUiThread {
             val result = bitmap
             val waitingViews = synchronized(gameCoverLoading) {
                 if (result != null) {
-                    gameCoverCache[titleId] = result
+                    gameCoverCache.put(titleId, result)
                     gameCoverMissCache.remove(titleId)
                 } else {
                     gameCoverMissCache[titleId] = System.currentTimeMillis()
@@ -4839,7 +4968,7 @@ runOnUiThread {
             }
             val embedded = pkgIcon
             if (embedded != null) {
-                localPackageCoverCache[key] = embedded
+                localPackageCoverCache.put(key, embedded)
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) waitingViews.forEach { it.setImageBitmap(embedded) }
                 }
@@ -4915,7 +5044,7 @@ runOnUiThread {
             }
             val embedded = pkgIcon
             if (embedded != null) {
-                remotePackageCoverCache[remotePath] = embedded
+                remotePackageCoverCache.put(remotePath, embedded)
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) waitingViews.forEach { it.setImageBitmap(embedded) }
                 }
@@ -5208,50 +5337,74 @@ runOnUiThread {
                                 val ds = f.data()
                                 activeDataSocket = ds
                                 try {
-                                    val response = f.send("STOR " + dest)
-                                    if (!response.startsWith("1")) {
-                                        throw Exception("رفض PS4 استقبال الملف: " + response)
-                                    }
+                                    // Open and validate the local PKG before asking the PS4 to create the destination with STOR.
                                     val input = BufferedInputStream(
                                         contentResolver.openInputStream(task.uri)
-                                            ?: throw Exception("تعذر قراءة الملف من الهاتف"),
+                                            ?: throw java.io.IOException("مزود الملفات أعاد مصدراً فارغاً لملف PKG."),
                                         4 * 1024 * 1024
                                     )
-                                    val out = BufferedOutputStream(ds.getOutputStream(), 128 * 1024)
-                                    val buffer = ByteArray(128 * 1024)
-                                    var sent = 0L
-                                    val startTime = android.os.SystemClock.elapsedRealtime()
-                                    var lastUiUpdate = 0L
-                                    var lastQueueCardUpdate = 0L
-                                    var lastSpeedSampleTime = startTime
-                                    var lastSpeedSampleBytes = 0L
-                                    var displayedSpeed = 0.0
-                                    liveTransferName = task.name
-                                    liveTransferSent = 0L
-                                    liveTransferTotal = task.size
-                                    liveTransferSpeed = 0.0
-                                    liveTransferLastDataAt = android.os.SystemClock.elapsedRealtime()
-                                    liveSpeedHandler.removeCallbacks(liveSpeedTicker)
-                                    liveSpeedHandler.postDelayed(liveSpeedTicker, 200L)
-                                    var lowBatteryWarned = false
-                                    var lastBatteryCheck = startTime
+                                    var out: java.io.OutputStream? = null
                                     try {
-                                        while (true) {
-                                            if (awaitQueueResume(task)) {
-                                                lastSpeedSampleTime = android.os.SystemClock.elapsedRealtime()
-                                                lastSpeedSampleBytes = sent
-                                                displayedSpeed = 0.0
-                                            }
-                                            val count = input.read(buffer)
+                                        input.mark(4)
+                                        val magic = ByteArray(4)
+                                        var headerRead = 0
+                                        while (headerRead < magic.size) {
+                                            val count = input.read(magic, headerRead, magic.size - headerRead)
                                             if (count < 0) break
-                                            if (count == 0) continue
-                                            out.write(buffer, 0, count)
-                                            digest?.update(buffer, 0, count)
-                                            sent += count
-                                            synchronized(queueLock) { task.sent = sent }
-                                            val now = android.os.SystemClock.elapsedRealtime()
-                                            liveTransferSent = sent
-                                            liveTransferLastDataAt = now
+                                            if (count > 0) headerRead += count
+                                        }
+                                        input.reset()
+                                        if (headerRead != 4) throw java.io.IOException("مصدر PKG أقصر من ترويسة الملف المطلوبة.")
+                                        if (magic[0] != 0x7f.toByte() || magic[1] != 0x43.toByte() || magic[2] != 0x4e.toByte() || magic[3] != 0x54.toByte()) {
+                                            throw java.io.IOException("الملف المحدد لا يحتوي على ترويسة PS4 PKG صحيحة.")
+                                        }
+                                        val response = f.send("STOR " + dest)
+                                        if (!response.startsWith("1")) {
+                                            throw Exception("رفض PS4 استقبال الملف: " + response)
+                                        }
+                                        // Count bytes only after the socket stream accepts each write.
+                                        val socketOutput = ds.getOutputStream()
+                                        out = socketOutput
+                                        val buffer = ByteArray(128 * 1024)
+                                        var sent = 0L
+                                        var startTime = 0L
+                                        var lastUiUpdate = 0L
+                                        var lastQueueCardUpdate = 0L
+                                        var lastSpeedSampleTime = 0L
+                                        var lastSpeedSampleBytes = 0L
+                                        var displayedSpeed = 0.0
+                                        var lowBatteryWarned = false
+                                        var lastBatteryCheck = 0L
+                                        try {
+                                            while (true) {
+                                                if (awaitQueueResume(task)) {
+                                                    lastSpeedSampleTime = android.os.SystemClock.elapsedRealtime()
+                                                    lastSpeedSampleBytes = sent
+                                                    displayedSpeed = 0.0
+                                                }
+                                                val count = input.read(buffer)
+                                                if (count < 0) break
+                                                if (count == 0) continue
+                                                socketOutput.write(buffer, 0, count)
+                                                val now = android.os.SystemClock.elapsedRealtime()
+                                                if (sent == 0L) {
+                                                    startTime = now
+                                                    lastSpeedSampleTime = now
+                                                    lastSpeedSampleBytes = 0L
+                                                    lastBatteryCheck = now
+                                                    liveTransferName = task.name
+                                                    liveTransferSent = 0L
+                                                    liveTransferTotal = task.size
+                                                    liveTransferSpeed = 0.0
+                                                    liveTransferLastDataAt = now
+                                                    liveSpeedHandler.removeCallbacks(liveSpeedTicker)
+                                                    liveSpeedHandler.postDelayed(liveSpeedTicker, 200L)
+                                                }
+                                                digest?.update(buffer, 0, count)
+                                                sent += count
+                                                synchronized(queueLock) { task.sent = sent }
+                                                liveTransferSent = sent
+                                                liveTransferLastDataAt = now
                                             if (now - lastBatteryCheck >= 5000L) {
                                                 lastBatteryCheck = now
                                                 val battery = getSystemService(BATTERY_SERVICE) as BatteryManager
@@ -5312,8 +5465,10 @@ runOnUiThread {
                                             throw Exception("حجم الملف المقروء لا يطابق حجمه المسجل؛ أُوقف النقل لتجنب إرسال ملف ناقص.")
                                         }
                                     } finally {
+                                        try { out?.close() } catch (_: Exception) {}
+                                    }
+                                    } finally {
                                         try { input.close() } catch (_: Exception) {}
-                                        try { out.close() } catch (_: Exception) {}
                                     }
                                 } finally {
                                     try { ds.close() } catch (_: Exception) {}
@@ -5993,8 +6148,21 @@ runOnUiThread {
             setStatus(e.message ?: "اسم الملف غير صالح."); return
         }
         val targetPath = currentPath.trimEnd('/') + "/" + targetName
-        val totalSize = fileSize(source)
-        if (totalSize <= 0L) { setStatus("تعذر قراءة حجم الملف المنسوخ من الهاتف."); return }
+        setStatus("جارٍ فحص حجم الملف في الخلفية...")
+        Thread {
+            try {
+                val totalSize = fileSize(source)
+                if (totalSize <= 0L) throw Exception("تعذر قراءة حجم الملف المنسوخ من الهاتف.")
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) startPhoneCopyToPs4(source, originalName, targetPath, totalSize)
+                }
+            } catch (e: Exception) {
+                runOnUiThread { setStatus(e.message ?: "تعذر قراءة حجم الملف المنسوخ من الهاتف.") }
+            }
+        }.start()
+    }
+
+    private fun startPhoneCopyToPs4(source: Uri, originalName: String, targetPath: String, totalSize: Long) {
         phoneCopyCancelRequested = false
         TransferRuntime.cancelRequested = false
         TransferRuntime.paused = false

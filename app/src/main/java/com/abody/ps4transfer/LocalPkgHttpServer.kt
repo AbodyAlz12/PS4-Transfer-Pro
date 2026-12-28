@@ -23,7 +23,8 @@ class LocalPkgHttpServer(
     private val openFile: (Long, Long) -> InputStream,
     private val onProgress: (Long, Long, Double) -> Unit,
     private val onComplete: () -> Unit,
-    private val onStopped: () -> Unit
+    private val onStopped: () -> Unit,
+    private val onTransferError: (String, Throwable) -> Unit
 ) : Closeable {
     private val server = ServerSocket()
     private val workers = Executors.newFixedThreadPool(4) { runnable ->
@@ -46,6 +47,7 @@ class LocalPkgHttpServer(
     @Volatile private var latestProgressBytes = 0L
     @Volatile private var latestSpeedBytesPerSecond = 0.0
     @Volatile private var lastUniqueProgressAt = android.os.SystemClock.elapsedRealtime()
+    private val progressTickerStarted = java.util.concurrent.atomic.AtomicBoolean(false)
     private val token = java.util.UUID.randomUUID().toString().replace("-", "")
     val requestPath: String = "/pkg/" + token + "/" +
         URLEncoder.encode(fileName, "UTF-8").replace("+", "%20")
@@ -56,13 +58,7 @@ class LocalPkgHttpServer(
         server.bind(InetSocketAddress("0.0.0.0", 0))
         server.soTimeout = 30000
         running = true
-        progressTicker.scheduleAtFixedRate({
-            if (!running) return@scheduleAtFixedRate
-            val now = android.os.SystemClock.elapsedRealtime()
-            val speed = if (now - lastUniqueProgressAt >= 650L || paused || TransferRuntime.paused) 0.0
-                else latestSpeedBytesPerSecond
-            try { onProgress(latestProgressBytes, fileSize, speed) } catch (_: Exception) {}
-        }, 0L, 200L, TimeUnit.MILLISECONDS)
+        // Do not start the visible transfer clock until the first PKG bytes are written to the socket.
         Thread({ acceptLoop() }, "pkg-http-server").apply { isDaemon = true }.start()
         return server.localPort
     }
@@ -156,7 +152,13 @@ class LocalPkgHttpServer(
                 output.flush()
                 if (method == "HEAD") return
 
-                openFile(start, end).use { input ->
+                val source = try {
+                    openFile(start, end)
+                } catch (error: Exception) {
+                    reportTransferError("قراءة مصدر PKG", error)
+                    throw error
+                }
+                source.use { input ->
                     val buffer = ByteArray(128 * 1024)
                     var remaining = length
                     var position = start
@@ -165,14 +167,35 @@ class LocalPkgHttpServer(
                             while ((paused || TransferRuntime.paused) && running && !TransferRuntime.cancelRequested) coverageLock.wait(500L)
                         }
                         if (!running || TransferRuntime.cancelRequested) break
-                        val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                        if (count < 0) throw IllegalStateException("Source PKG ended before expected size")
-                        output.write(buffer, 0, count)
+                        val count = try {
+                            input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                        } catch (error: Exception) {
+                            reportTransferError("قراءة بيانات PKG", error)
+                            throw error
+                        }
+                        if (count < 0) {
+                            val error = IllegalStateException("انتهى مصدر PKG قبل الحجم المتوقع ($remaining بايت متبقٍ).")
+                            reportTransferError("قراءة بيانات PKG", error)
+                            throw error
+                        }
+                        if (count == 0) continue
+                        try {
+                            output.write(buffer, 0, count)
+                        } catch (error: Exception) {
+                            reportTransferError("إرسال البيانات إلى PS4", error)
+                            throw error
+                        }
                         position += count
                         remaining -= count
                         reportCoverage(position - count, position - 1L)
+                        startProgressTickerAfterFirstWrite()
                     }
-                    output.flush()
+                    try {
+                        output.flush()
+                    } catch (error: Exception) {
+                        reportTransferError("إرسال البيانات إلى PS4", error)
+                        throw error
+                    }
                     if (remaining == 0L) lastActivity = System.currentTimeMillis()
                 }
             } catch (_: Exception) {
@@ -181,6 +204,21 @@ class LocalPkgHttpServer(
                 activeSockets.remove(client)
             }
         }
+    }
+
+    private fun startProgressTickerAfterFirstWrite() {
+        if (!progressTickerStarted.compareAndSet(false, true)) return
+        progressTicker.scheduleAtFixedRate({
+            if (!running) return@scheduleAtFixedRate
+            val now = android.os.SystemClock.elapsedRealtime()
+            val speed = if (now - lastUniqueProgressAt >= 650L || paused || TransferRuntime.paused) 0.0
+                else latestSpeedBytesPerSecond
+            try { onProgress(latestProgressBytes, fileSize, speed) } catch (_: Exception) {}
+        }, 0L, 200L, TimeUnit.MILLISECONDS)
+    }
+
+    private fun reportTransferError(stage: String, error: Throwable) {
+        try { onTransferError(stage, error) } catch (_: Exception) {}
     }
 
     private fun parseRange(header: String?): Triple<Long, Long, Boolean>? {
