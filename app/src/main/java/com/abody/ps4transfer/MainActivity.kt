@@ -4077,7 +4077,7 @@ runOnUiThread {
                             progress.progress = ((sent.toDouble() / total.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
                             val eta = if (speed > 1.0) formatEta(kotlin.math.ceil((total - sent).coerceAtLeast(0L) / speed).toLong()) else "جارٍ حساب الوقت..."
                             speedText.text = name + "\n" + fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed / 1_048_576.0) + "\n" + tr("الوقت المتبقي: ") + eta
-                            updateTransferNotification(name, ((sent * 100L) / total).toInt(), fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed))
+                            updateTransferNotification(name, ((sent * 100L) / total).toInt(), fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed / 1_048_576.0))
                         }
                     },
                     {
@@ -4102,6 +4102,10 @@ runOnUiThread {
                                 if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
                             }
                         }
+                    },
+                    { reason ->
+                        setStatus("فشل إرسال ملف PKG إلى PS4: " + reason +
+                            ". تحقق من صلاحية قراءة المصدر واتصال الشبكة، ثم أعد المحاولة.")
                     }
                 )
                 server = currentServer
