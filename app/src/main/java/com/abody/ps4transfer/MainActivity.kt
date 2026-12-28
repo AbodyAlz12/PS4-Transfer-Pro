@@ -4096,7 +4096,8 @@ runOnUiThread {
                 }
                 server?.close()
                 clearRemotePkgCache()
-                setStatus("فشل بدء التثبيت المباشر: " + (e.message ?: "خطأ غير معروف") + ". تأكد من تشغيل Remote Package Installer على PS4 والمنفذ 12800.")
+                logPkgTransferFailure(name, "بدء أو إرسال التثبيت المباشر", e)
+                setStatus("فشل بدء التثبيت المباشر: " + transferFailureDetails(e) + ". تأكد من تشغيل Remote Package Installer على PS4 والمنفذ 12800.")
             } finally {
                 connection?.disconnect()
             }
