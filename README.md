@@ -59,9 +59,13 @@ The application is intended to support workflows involving the **PlayStation 4 f
 | --- | --- |
 | PS4 | Intended target |
 | PS4 Slim | Intended target |
-| PS4 Pro | Intended target |
+| PS4 Pro | **Physically tested – successful** |
 
-**Compatibility note:** These are the intended console families, not a claim that every model, firmware version, network setup, or transfer operation has been physically tested. No universal firmware compatibility guarantee is made.
+**Confirmed real-world test:** PS4 Transfer Pro was tested on a **PS4 Pro running system software 13.52**. Both tested workflows completed successfully:
+- Direct file transfer.
+- Moving/transferring files within the PS4.
+
+PS4 and PS4 Slim remain intended targets; this test result does not establish that every model, firmware version, network setup, or transfer operation has been tested. No universal firmware compatibility guarantee is made.
 
 ## ⬇️ Download & Install
 
@@ -193,7 +197,11 @@ PlayStation and PS4 are trademarks of Sony Interactive Entertainment. **PS4 Tran
 - **الهواتف والأجهزة اللوحية:** Android 8.0 أو أحدث.
 - **أجهزة PS4 المستهدفة:** PS4 وPS4 Slim وPS4 Pro.
 
-مهم: أجهزة PS4 المذكورة هي الأجهزة المستهدفة للمشروع، وليست تأكيداً بأن كل إصدار نظام أو كل عملية نقل تم اختبارها عملياً على جميع الأجهزة.
+**نتيجة اختبار فعلي مؤكدة:** تم اختبار التطبيق على جهاز **PS4 Pro بإصدار نظام 13.52**، ونجحت العمليتان التاليتان:
+- النقل المباشر للملفات.
+- نقل الملفات داخل جهاز PS4.
+
+هذا الاختبار يؤكد نجاح هذه العمليات على الجهاز والإصدار المذكورين فقط، ولا يعني اختبار جميع أجهزة PS4 أو جميع إصدارات النظام.
 
 ### معلومات التطبيق
 
