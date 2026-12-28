@@ -824,9 +824,9 @@ class MainActivity : Activity() {
         }
         ps4AppsCategoryBar = row().apply {
             gravity = Gravity.CENTER_VERTICAL
-            layoutParams = HorizontalScrollView.LayoutParams(
-                HorizontalScrollView.LayoutParams.WRAP_CONTENT,
-                HorizontalScrollView.LayoutParams.MATCH_PARENT
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
             )
         }
         categoryScroll.addView(ps4AppsCategoryBar)
