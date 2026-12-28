@@ -2061,7 +2061,7 @@ class MainActivity : Activity() {
                 if (connection.responseCode !in 200..299) throw java.io.IOException("HTTP " + connection.responseCode)
                 val bytes = connection.inputStream.use { it.readBytes() }
                 bitmap = decodeCoverBitmap(bytes)
-                if (bitmap != null) ps4AppCoverCache[key] = bitmap!!
+                if (bitmap != null) ps4AppCoverCache.put(key, bitmap!!)
             } catch (_: Exception) {
                 // Keep the explicit gallery placeholder when a remote image is unavailable.
             } finally {
@@ -4689,7 +4689,7 @@ runOnUiThread {
             val result = bitmap
             val waitingViews = synchronized(gameCoverLoading) {
                 if (result != null) {
-                    gameCoverCache[titleId] = result
+                    gameCoverCache.put(titleId, result)
                     gameCoverMissCache.remove(titleId)
                 } else {
                     gameCoverMissCache[titleId] = System.currentTimeMillis()
@@ -4968,7 +4968,7 @@ runOnUiThread {
             }
             val embedded = pkgIcon
             if (embedded != null) {
-                localPackageCoverCache[key] = embedded
+                localPackageCoverCache.put(key, embedded)
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) waitingViews.forEach { it.setImageBitmap(embedded) }
                 }
@@ -5044,7 +5044,7 @@ runOnUiThread {
             }
             val embedded = pkgIcon
             if (embedded != null) {
-                remotePackageCoverCache[remotePath] = embedded
+                remotePackageCoverCache.put(remotePath, embedded)
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed) waitingViews.forEach { it.setImageBitmap(embedded) }
                 }
