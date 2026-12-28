@@ -10,9 +10,9 @@ android {
     defaultConfig {
         applicationId = "com.abody.ps4transfer"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        targetSdk = 34
+        versionCode = 3
+        versionName = "1.2-BETA"
     }
 
     buildTypes {
@@ -27,4 +27,8 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+dependencies {
+    implementation("androidx.core:core:1.15.0")
 }
