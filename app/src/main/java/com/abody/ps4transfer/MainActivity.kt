@@ -2697,6 +2697,8 @@ class MainActivity : Activity() {
     }
 
     private fun openRemotePkgRange(sourceUrl: String, expectedSize: Long, start: Long, end: Long): InputStream {
+        if (expectedSize <= 0L || start < 0L || end < start || end >= expectedSize)
+            throw Exception("نطاق بيانات PKG أو حجمه المتوقع غير صالح.")
         val connection = (URL(sourceUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"; connectTimeout = 20000; readTimeout = 60000
             instanceFollowRedirects = true
@@ -2712,10 +2714,15 @@ class MainActivity : Activity() {
                 val match = Regex("bytes\\s+(\\d+)-(\\d+)/(\\d+|\\*)", RegexOption.IGNORE_CASE).find(rangeHeader)
                 val returnedStart = match?.groupValues?.getOrNull(1)?.toLongOrNull()
                 val returnedEnd = match?.groupValues?.getOrNull(2)?.toLongOrNull()
+                val returnedTotal = match?.groupValues?.getOrNull(3)?.takeUnless { it == "*" }?.toLongOrNull()
                 // A server may legally return a larger range than requested;
-                // it must still begin at the requested byte and cover the full span.
-                if (returnedStart != start || returnedEnd == null || returnedEnd < end)
-                    throw Exception("مصدر PKG أعاد نطاقاً لا يغطي البيانات المطلوبة أثناء التثبيت المباشر.")
+                // it must still begin at the requested byte, cover the span and match the known PKG size.
+                if (returnedStart != start || returnedEnd == null || returnedEnd < end ||
+                    returnedEnd >= expectedSize || (returnedTotal != null && returnedTotal != expectedSize))
+                    throw Exception("مصدر PKG أعاد نطاقاً أو حجماً لا يطابق الملف المتوقع.")
+            } else if (start == 0L && connection.contentLengthLong > 0L &&
+                connection.contentLengthLong != expectedSize) {
+                throw Exception("حجم ملف PKG من الرابط لا يطابق الحجم المتوقع.")
             }
             val input = connection.inputStream
             if (code == HttpURLConnection.HTTP_OK && start > 0L) {
