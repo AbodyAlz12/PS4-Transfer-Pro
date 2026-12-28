@@ -176,6 +176,7 @@ class MainActivity : Activity() {
     private var ps4AppsRenderGeneration = 0
     private var remoteFilesRenderGeneration = 0
     private var pendingLibraryDownloadId: String? = null
+    private var recentTransfersBox: LinearLayout? = null
     private data class Ps4AppEntry(val id: String, val name: String, val description: String, val category: String, val version: String, val size: Long, val uri: String, val url: String, val updatedAt: Long = 0L)
     private val remoteCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val coverExtractionTargets = java.util.concurrent.ConcurrentHashMap<String, MutableSet<ImageView>>()
@@ -590,6 +591,18 @@ class MainActivity : Activity() {
         queueCard.addView(queueBox)
         home.addView(queueCard)
         renderQueue()
+
+        val recentCard = card()
+        val recentHeader = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        recentHeader.addView(text("آخر عمليات النقل", 17f, Color.WHITE, true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        recentHeader.addView(smallBtn("عرض الكل") { showHistory() })
+        recentCard.addView(recentHeader)
+        recentTransfersBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        recentCard.addView(recentTransfersBox)
+        home.addView(recentCard)
+        renderRecentTransfers()
 
         // ===== الاتصال =====
         val conn = page()
@@ -6687,6 +6700,51 @@ runOnUiThread {
         val history = prefs.getStringSet("transfer_history", emptySet())?.toMutableSet() ?: mutableSetOf()
         history.add(System.currentTimeMillis().toString() + " | " + action + " | " + name)
         prefs.edit().putStringSet("transfer_history", history).apply()
+        runOnUiThread { renderRecentTransfers() }
+    }
+
+    private fun renderRecentTransfers() {
+        val box = recentTransfersBox ?: return
+        box.removeAllViews()
+        val history = getSharedPreferences("ps4", MODE_PRIVATE)
+            .getStringSet("transfer_history", emptySet())?.toList()
+            ?.sortedByDescending { it.substringBefore(" | ").toLongOrNull() ?: 0L }
+            ?.take(3) ?: emptyList()
+        if (history.isEmpty()) {
+            box.addView(text("ستظهر هنا أحدث عمليات النقل والملفات بعد تنفيذها.", 12f, gray, false)
+                .apply { setPadding(0, 10, 0, 4) })
+            return
+        }
+        history.forEach { entry ->
+            val parts = entry.split(" | ", limit = 3)
+            val timestamp = parts.getOrNull(0)?.toLongOrNull() ?: 0L
+            val action = parts.getOrNull(1).orEmpty()
+            val name = parts.getOrNull(2).orEmpty()
+            val item = row().apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(8, 10, 8, 10)
+                background = rounded(surfaceAlt, 14f)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { setMargins(0, 5, 0, 5) }
+            }
+            item.addView(text("📦", 22f, Color.WHITE, false).apply {
+                setPadding(0, 0, 12, 0)
+            })
+            val details = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            details.addView(text(name.ifBlank { "ملف غير مسمى" }, 13f, Color.WHITE, true).apply { maxLines = 2 })
+            details.addView(text(action, 11f, gray, false))
+            item.addView(details)
+            item.addView(text(
+                if (timestamp > 0L) android.text.format.DateFormat.format("HH:mm", timestamp).toString() else "",
+                11f, gray, false
+            ))
+            box.addView(item)
+        }
     }
 
     private fun showHistory() {
