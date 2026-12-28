@@ -5922,7 +5922,7 @@ runOnUiThread {
                             ?: throw Exception("تعذر قراءة الملف من الهاتف."), 4 * 1024 * 1024)
                         val output = BufferedOutputStream(dataSocket.getOutputStream(), 128 * 1024)
                         val buffer = ByteArray(128 * 1024)
-                        val started = System.currentTimeMillis()
+                        val started = android.os.SystemClock.elapsedRealtime()
                         var lastUi = started
                         var lastSample = started
                         var lastSampleBytes = 0L
@@ -5938,7 +5938,7 @@ runOnUiThread {
                                         synchronized(phoneCopyPauseLock) { phoneCopyPauseLock.wait(300L) }
                                     }
                                     if (wasPaused) {
-                                        lastSample = System.currentTimeMillis()
+                                        lastSample = android.os.SystemClock.elapsedRealtime()
                                         lastSampleBytes = copied
                                         speedBytes = 0.0
                                         wasPaused = false
@@ -5948,7 +5948,7 @@ runOnUiThread {
                                     if (count == 0) continue
                                     dst.write(buffer, 0, count)
                                     copied += count
-                                    val now = System.currentTimeMillis()
+                                    val now = android.os.SystemClock.elapsedRealtime()
                                     if (now - lastSample >= 300L) {
                                         val measured = (copied - lastSampleBytes) / ((now - lastSample) / 1000.0)
                                         speedBytes = if (speedBytes <= 0.0) measured else speedBytes * 0.55 + measured * 0.45
@@ -6108,14 +6108,14 @@ runOnUiThread {
                 val output = BufferedOutputStream(targetData.getOutputStream(), 128 * 1024)
                 val buffer = ByteArray(128 * 1024)
                 var copied = 0L
-                val started = System.currentTimeMillis()
+                val started = android.os.SystemClock.elapsedRealtime()
                 var lastUpdate = started
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
                     output.write(buffer, 0, count)
                     copied += count
-                    val now = System.currentTimeMillis()
+                    val now = android.os.SystemClock.elapsedRealtime()
                     if (now - lastUpdate >= 250L) {
                         val speed = if (now > started) copied / 1048576.0 / ((now - started) / 1000.0) else 0.0
                         val eta = if (totalSize > copied && speed > 0.000001) formatEta(kotlin.math.ceil((totalSize - copied) / (speed * 1048576.0)).toLong()) else tr("جارٍ حساب الوقت...")
