@@ -22,6 +22,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
 import androidx.core.content.FileProvider
+import androidx.core.content.ContextCompat
 import android.os.Bundle
 import android.os.BatteryManager
 import android.os.Build
@@ -872,8 +873,9 @@ class MainActivity : Activity() {
                 window.decorView.postDelayed({ showInitialPhoneAccessPrompt() }, 700L)
             }
             val filter = IntentFilter(TransferKeepAliveService.ACTION_COMMAND)
-            if (Build.VERSION.SDK_INT >= 33) registerReceiver(transferCommandReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            else registerReceiver(transferCommandReceiver, filter)
+            ContextCompat.registerReceiver(
+                this, transferCommandReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
+            )
         } catch (_: Exception) {}
         root.setOnApplyWindowInsetsListener { view, insets ->
             view.setPadding(0, insets.systemWindowInsetTop, 0, 0)
