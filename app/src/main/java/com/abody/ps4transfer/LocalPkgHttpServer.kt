@@ -60,8 +60,10 @@ class LocalPkgHttpServer(
                 try {
                     val socket = server.accept()
                     socket.tcpNoDelay = true
-                    try { socket.sendBufferSize = 8 * 1024 * 1024 } catch (_: Exception) {}
-                    try { socket.receiveBufferSize = 8 * 1024 * 1024 } catch (_: Exception) {}
+                    // A 1 MiB send window is ample for a low-latency LAN stream;
+                    // avoid reserving multi-megabyte receive windows for tiny HTTP requests.
+                    try { socket.sendBufferSize = 1024 * 1024 } catch (_: Exception) {}
+                    try { socket.receiveBufferSize = 64 * 1024 } catch (_: Exception) {}
                     lastActivity = System.currentTimeMillis()
                     activeSockets.add(socket)
                     try {
@@ -142,7 +144,7 @@ class LocalPkgHttpServer(
                 if (method == "HEAD") return
 
                 openFile(start, end).use { input ->
-                    val buffer = ByteArray(128 * 1024)
+                    val buffer = ByteArray(512 * 1024)
                     var remaining = length
                     var position = start
                     while (remaining > 0L && running) {
