@@ -142,7 +142,7 @@ class LocalPkgHttpServer(
                 if (method == "HEAD") return
 
                 openFile(start, end).use { input ->
-                    val buffer = ByteArray(512 * 1024)
+                    val buffer = ByteArray(128 * 1024)
                     var remaining = length
                     var position = start
                     while (remaining > 0L && running) {
