@@ -173,6 +173,7 @@ class MainActivity : Activity() {
     private val coverExtractionTargets = java.util.concurrent.ConcurrentHashMap<String, MutableSet<ImageView>>()
     private val remoteDirectoryCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
     private val ps4AppCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    private val ps4AppCoverTargets = java.util.concurrent.ConcurrentHashMap<String, MutableSet<ImageView>>()
     private val ps4CoverExecutor = Executors.newFixedThreadPool(4)
     private val ps4AppCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val appSizeLookupAttempted = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -1962,8 +1963,9 @@ class MainActivity : Activity() {
     }
 
     private fun loadPs4AppCover(appId: String, target: ImageView) {
+        target.setImageResource(android.R.drawable.ic_menu_gallery)
         val urls = mapOf(
-            "apollo" to "https://raw.githubusercontent.com/bucanero/apollo-ps4/main/sce_sys/icon0.png",
+            "apollo" to "https://store.brewology.com/v2/shots/ps4/380/icon-ddbd9b0b9724.png",
             "sspi" to "https://raw.githubusercontent.com/Xyhlo/SSPI/main/docs/banner.png",
             "orbiskit" to "https://raw.githubusercontent.com/hiya1985/OrbisKit/main/sce_sys/icon0.png",
             "ps4hub" to "https://raw.githubusercontent.com/laroping/ps4hub/main/media/ps4hub.png",
@@ -1983,7 +1985,6 @@ class MainActivity : Activity() {
             "fournaise" to "https://store.brewology.com/v2/shots/ps4/8104/icon-7c5de098a5f8.png",
             "pkgmerger" to "https://store.brewology.com/v2/shots/ps4/7836/icon-67f548d69c5e.png",
             "p2ps" to "https://store.brewology.com/v2/shots/ps4/5137/icon-174eea0ff88b.png",
-            "apollo" to "https://store.brewology.com/v2/shots/ps4/380/icon-ddbd9b0b9724.png",
             "ps4mtp" to "https://store.brewology.com/v2/shots/ps4/421/icon-55a577d1e76f.png",
             "rpingen" to "https://store.brewology.com/v2/shots/ps4/373/icon-e0096d47731a.png",
             "savesigner" to "https://store.brewology.com/v2/shots/ps4/5161/icon-c447df9173d0.png",
@@ -2001,7 +2002,7 @@ class MainActivity : Activity() {
             "moonlightmp" to "https://store.brewology.com/v2/shots/ps4/5145/icon-919692e0ee60.png",
             "hearbridge" to "https://store.brewology.com/v2/shots/ps4/444/icon-72ca0f39735d.png",
             "sleepless" to "https://store.brewology.com/v2/shots/ps4/7869/icon-349127dac322.png",
-            "orbit" to "https://store.brewology.com/v2/shots/ps4/7739/icon-5e5bebf7f7f0.png",
+            "orbit" to "https://store.brewology.com/v2/shots/ps4/7739/icon-5e5bebf7f0e9.png",
             "tvhp" to "https://store.brewology.com/v2/shots/ps4/428/icon-b7a409c3575f.png",
             "orbisrpc" to "https://store.brewology.com/v2/shots/ps4/438/icon-9175c8bdf869.png",
             "emusuni" to "https://store.brewology.com/v2/shots/ps4/375/icon-60b085347b66.png",
@@ -2028,28 +2029,52 @@ class MainActivity : Activity() {
             "aether" to "https://store.brewology.com/v2/shots/ps4/402/icon-f5cada71b6b3.png",
             "pshare" to "https://store.brewology.com/v2/shots/ps4/393/icon-0deda185faac.png"
         )
-        val key = urls[appId] ?: return
-        ps4AppCoverCache[key]?.let { target.imageTintList = null; target.setImageBitmap(it); return }
+        val key = urls[appId]
+        if (key == null) return
+        target.tag = key
+        val cached = ps4AppCoverCache[key]
+        if (cached != null) {
+            target.imageTintList = null
+            target.setImageBitmap(cached)
+            return
+        }
+        val targets = ps4AppCoverTargets.computeIfAbsent(key) {
+            java.util.concurrent.ConcurrentHashMap.newKeySet<ImageView>()
+        }
+        targets.add(target)
         if (!ps4AppCoverLoading.add(key)) return
         ps4CoverExecutor.execute {
             var bitmap: Bitmap? = null
+            var connection: HttpURLConnection? = null
             try {
-                val connection = (URL(key).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5000
-                    readTimeout = 8000
+                connection = (URL(key).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 7000
+                    readTimeout = 10000
+                    instanceFollowRedirects = true
                     setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
                     useCaches = true
                 }
-                try {
-                    val options = BitmapFactory.Options().apply { inSampleSize = 2 }
-                    connection.inputStream.use { bitmap = BitmapFactory.decodeStream(it, null, options) }
-                }
-                finally { connection.disconnect() }
+                if (connection.responseCode !in 200..299) throw java.io.IOException("HTTP " + connection.responseCode)
+                val bytes = connection.inputStream.use { it.readBytes() }
+                bitmap = decodeCoverBitmap(bytes)
                 if (bitmap != null) ps4AppCoverCache[key] = bitmap!!
             } catch (_: Exception) {
-            } finally { ps4AppCoverLoading.remove(key) }
+                // Keep the explicit gallery placeholder when a remote image is unavailable.
+            } finally {
+                connection?.disconnect()
+                ps4AppCoverLoading.remove(key)
+            }
             val result = bitmap
-            if (result != null) runOnUiThread { if (target.tag == key) { target.imageTintList = null; target.setImageBitmap(result) } }
+            val waiting = ps4AppCoverTargets.remove(key)?.toList() ?: listOf(target)
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) waiting.forEach { view ->
+                    if (view.tag == key) {
+                        view.imageTintList = null
+                        if (result != null) view.setImageBitmap(result)
+                        else view.setImageResource(android.R.drawable.ic_menu_gallery)
+                    }
+                }
+            }
         }
     }
 
