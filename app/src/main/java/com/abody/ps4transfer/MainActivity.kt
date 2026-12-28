@@ -3579,18 +3579,28 @@ class MainActivity : Activity() {
         } else if (requestCode == 102 && resultCode == RESULT_OK && data?.data != null) {
             val uri = data.data!!
             try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
-            val name = fileName(uri)
-            val size = fileSize(uri)
-            if (!name.lowercase(Locale.ROOT).endsWith(".pkg")) {
-                setStatus("التثبيت المباشر يقبل ملفات PKG فقط.")
-            } else if (size <= 0L) {
-                setStatus("حجم ملف PKG غير صالح أو تعذر قراءته.")
-            } else {
-                pendingDirectInstallUri = uri
-                pendingDirectInstallName = name
-                pendingDirectInstallSize = size
-                setStatus("تم اختيار ملف PKG. اضغط «بدء النقل» لبدء التثبيت المباشر.")
-            }
+            setStatus("جارٍ فحص ملف PKG المختار في الخلفية...")
+            Thread {
+                try {
+                    val name = fileName(uri)
+                    val size = fileSize(uri)
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        if (!name.lowercase(Locale.ROOT).endsWith(".pkg")) {
+                            setStatus("التثبيت المباشر يقبل ملفات PKG فقط.")
+                        } else if (size <= 0L) {
+                            setStatus("حجم ملف PKG غير صالح أو تعذر قراءته.")
+                        } else {
+                            pendingDirectInstallUri = uri
+                            pendingDirectInstallName = name
+                            pendingDirectInstallSize = size
+                            setStatus("تم اختيار ملف PKG. اضغط «بدء النقل» لبدء التثبيت المباشر.")
+                        }
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread { setStatus("تعذر فحص ملف PKG: " + (e.message ?: e.javaClass.simpleName)) }
+                }
+            }.start()
         } else if (requestCode == 101 && resultCode == RESULT_OK && data?.data != null) {
             val targetUri = data.data!!
             val remoteName = pendingDownloadName
@@ -4010,28 +4020,23 @@ runOnUiThread {
         if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
         val host = try { ps4Ip() } catch (e: Exception) { setStatus(e.message ?: "عنوان PS4 غير صالح"); stopTransferKeepAlive(); return }
         val localHost = try { localIpv4() } catch (e: Exception) { setStatus(e.message ?: "تعذر تحديد عنوان الهاتف على الشبكة"); stopTransferKeepAlive(); return }
-        try {
-            openRange(0L, 3L).use { input ->
-                val magic = ByteArray(4)
-                var read = 0
-                while (read < magic.size) {
-                    val count = input.read(magic, read, magic.size - read)
-                    if (count < 0) throw Exception("مصدر PKG انتهى قبل قراءة ترويسة الحزمة.")
-                    read += count
-                }
-                if (magic[0] != 0x7f.toByte() || magic[1] != 0x43.toByte() || magic[2] != 0x4e.toByte() || magic[3] != 0x54.toByte())
-                    throw Exception("الرابط أو الملف لا يحتوي على ترويسة PS4 PKG صحيحة.")
-            }
-        } catch (e: Exception) {
-            logPkgTransferFailure(name, "قراءة مصدر PKG", e)
-            stopTransferKeepAlive()
-            return
-        }
-
         Thread {
             var server: LocalPkgHttpServer? = null
             var connection: HttpURLConnection? = null
             try {
+                // SAF/cloud providers and remote range sources may block. Validate the
+                // PKG header here, never on the UI thread.
+                openRange(0L, 3L).use { input ->
+                    val magic = ByteArray(4)
+                    var read = 0
+                    while (read < magic.size) {
+                        val count = input.read(magic, read, magic.size - read)
+                        if (count < 0) throw Exception("مصدر PKG انتهى قبل قراءة ترويسة الحزمة.")
+                        read += count
+                    }
+                    if (magic[0] != 0x7f.toByte() || magic[1] != 0x43.toByte() || magic[2] != 0x4e.toByte() || magic[3] != 0x54.toByte())
+                        throw Exception("الرابط أو الملف لا يحتوي على ترويسة PS4 PKG صحيحة.")
+                }
                 val previousServer = directInstallServer
                 directInstallServer = null
                 previousServer?.close()
@@ -4523,8 +4528,9 @@ runOnUiThread {
                 try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
                 // Older saved queue entries may not contain a usable size. Refresh it
                 // from the selected document before the transfer UI performs percentage/ETA math.
-                val restoredSize = item.optLong("size", 0L).takeIf { it > 0L }
-                    ?: try { fileSize(uri) } catch (_: Exception) { 0L }
+                // Queue restoration runs during Activity creation. Do not query a
+                // potentially network-backed SAF provider on the main thread.
+                val restoredSize = item.optLong("size", 0L).takeIf { it > 0L } ?: 0L
                 if (restoredSize <= 0L) {
                     // restoreQueue() runs before the status view is created in onCreate.
                     // Skip inaccessible legacy entries here; never touch UI during restoration.
@@ -6138,8 +6144,21 @@ runOnUiThread {
             setStatus(e.message ?: "اسم الملف غير صالح."); return
         }
         val targetPath = currentPath.trimEnd('/') + "/" + targetName
-        val totalSize = fileSize(source)
-        if (totalSize <= 0L) { setStatus("تعذر قراءة حجم الملف المنسوخ من الهاتف."); return }
+        setStatus("جارٍ فحص حجم الملف في الخلفية...")
+        Thread {
+            try {
+                val totalSize = fileSize(source)
+                if (totalSize <= 0L) throw Exception("تعذر قراءة حجم الملف المنسوخ من الهاتف.")
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) startPhoneCopyToPs4(source, originalName, targetPath, totalSize)
+                }
+            } catch (e: Exception) {
+                runOnUiThread { setStatus(e.message ?: "تعذر قراءة حجم الملف المنسوخ من الهاتف.") }
+            }
+        }.start()
+    }
+
+    private fun startPhoneCopyToPs4(source: Uri, originalName: String, targetPath: String, totalSize: Long) {
         phoneCopyCancelRequested = false
         TransferRuntime.cancelRequested = false
         TransferRuntime.paused = false
