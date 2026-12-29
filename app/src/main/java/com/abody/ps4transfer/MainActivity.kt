@@ -130,6 +130,11 @@ class MainActivity : Activity() {
     private var pendingRemoteCopyPath: String? = null
     private var pendingRemoteCopyName: String? = null
     private var fileGridMode = true
+    private var phoneFilesFilter = "all"
+    private var selectedPhoneEntry: PhoneFileEntry? = null
+    private var phoneStorageSummary: TextView? = null
+    private var phoneStorageRing: View? = null
+    private var phoneFilterTabs: LinearLayout? = null
     private var pasteButton: Button? = null
     private var filesFloatingPasteButton: Button? = null
     private var filesVisited = false
@@ -675,7 +680,34 @@ class MainActivity : Activity() {
         sourceTabs.background = rounded(surfaceAlt, 14f)
         sourceTabs.setPadding(5, 3, 5, 3)
         files.addView(sourceTabs)
-        // PS4_TRANSFER_PRO_FILE_TOOLBAR: file-specific actions are available by long-press.
+        val phoneStorageCard = card().apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(12, 9, 12, 9) }
+        val storageInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        storageInfo.addView(text("المسار الحالي", 11f, gray, false))
+        storageInfo.addView(text("مساحة الهاتف الداخلية", 14f, Color.WHITE, true))
+        phoneStorageSummary = text("جارٍ حساب المساحة...", 11f, gray, false)
+        storageInfo.addView(phoneStorageSummary)
+        phoneStorageCard.addView(storageInfo)
+        phoneStorageRing = object : View(this) {
+            private val ringPaint = android.graphics.Paint(3).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = dp(5).toFloat(); strokeCap = android.graphics.Paint.Cap.ROUND }
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                super.onDraw(canvas)
+                val cx = width / 2f; val cy = height / 2f; val radius = minOf(cx, cy) - dp(7)
+                ringPaint.color = Color.parseColor("#263A5B")
+                canvas.drawCircle(cx, cy, radius, ringPaint)
+                val stat = try { android.os.StatFs(Environment.getDataDirectory().absolutePath) } catch (_: Exception) { null }
+                val total = stat?.totalBytes ?: 0L; val free = stat?.availableBytes ?: 0L
+                val percent = if (total > 0L) (total - free).coerceAtLeast(0L) * 100f / total else 0f
+                ringPaint.color = Color.parseColor("#2788FF")
+                canvas.drawArc(cx-radius, cy-radius, cx+radius, cy+radius, -90f, percent * 3.6f, false, ringPaint)
+                ringPaint.style = android.graphics.Paint.Style.FILL; ringPaint.color = Color.WHITE
+                ringPaint.textAlign = android.graphics.Paint.Align.CENTER; ringPaint.textSize = dp(12).toFloat()
+                canvas.drawText(if (total > 0L) "${percent.toInt()}%" else "—", cx, cy + dp(4), ringPaint)
+                ringPaint.style = android.graphics.Paint.Style.STROKE
+            }
+        }.apply { layoutParams = LinearLayout.LayoutParams(dp(66), dp(66)) }
+        phoneStorageCard.addView(phoneStorageRing)
+        files.addView(phoneStorageCard)
+        // PS4_TRANSFER_PRO_FILE_TOOLBAR: local file actions and filters.
         val pathCard = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -5964,6 +5996,13 @@ runOnUiThread {
 
     private fun showPhoneFiles() {
         val root = Environment.getExternalStorageDirectory().canonicalFile
+        fileGridMode = false
+        try {
+            val stat = android.os.StatFs(Environment.getDataDirectory().absolutePath)
+            val total = stat.totalBytes.coerceAtLeast(0L); val free = stat.availableBytes.coerceAtLeast(0L)
+            phoneStorageSummary?.text = "المستخدم " + fmt((total - free).coerceAtLeast(0L)) + "  •  المتاح " + fmt(free)
+            phoneStorageRing?.invalidate()
+        } catch (_: Exception) { phoneStorageSummary?.text = "مساحة الهاتف غير متاحة" }
         if (!hasPhoneStorageAccess()) {
             runOnUiThread {
                 filesBox.removeAllViews()
@@ -5980,7 +6019,7 @@ runOnUiThread {
         runOnUiThread {
             phoneFolderSelectButton?.visibility = View.GONE
             pasteButton?.visibility = if (pendingPhoneCopyUri != null || pendingRemoteCopyPath != null) View.VISIBLE else View.GONE
-            pathText.text = "📱 الهاتف / " + current.relativeToOrSelf(root).path.let { if (it == ".") "الرئيسية" else it }
+            pathText.text = current.relativeToOrSelf(root).path.let { if (it == ".") "الهاتف / الرئيسية" else "الهاتف / " + it }
             filesBox.removeAllViews()
             filesBox.addView(text("جارٍ قراءة محتويات المجلد...", 14f, gray, false).apply { setPadding(8, 18, 8, 18) })
         }
@@ -5992,7 +6031,13 @@ runOnUiThread {
                     val mime = if (file.isDirectory) DocumentsContract.Document.MIME_TYPE_DIR else android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT)) ?: "application/octet-stream"
                     PhoneFileEntry(file.name, file.absolutePath, Uri.fromFile(file), file.isDirectory, if (file.isFile) file.length() else 0L, file.lastModified(), mime)
                 } ?: throw Exception("تعذر قراءة المجلد. تحقق من صلاحية التخزين.")
-                val filtered = entries.filter { it.name.contains(searchTerm, ignoreCase = true) }
+                val filtered = entries.filter { entry ->
+                    entry.name.contains(searchTerm, ignoreCase = true) && when (phoneFilesFilter) {
+                        "folders" -> entry.isDirectory
+                        "pkg" -> !entry.isDirectory && entry.name.endsWith(".pkg", true)
+                        else -> true
+                    }
+                }
                 val sorted = filtered.sortedWith(Comparator { x, y ->
                     if (x.isDirectory != y.isDirectory) return@Comparator if (x.isDirectory) -1 else 1
                     when (sortMode) {
@@ -6007,42 +6052,47 @@ runOnUiThread {
                 runOnUiThread {
                     if (!showingPhoneFiles || phoneCurrentPath != current.absolutePath) return@runOnUiThread
                     filesBox.removeAllViews()
-                    var gridRow: LinearLayout? = null
-                    var gridCount = 0
                     var displayed = 0
                     lateinit var renderNextBatch: () -> Unit
                     renderNextBatch = {
-                        val end = minOf(displayed + 80, sorted.size)
-                        for (entry in sorted.subList(displayed, end)) {
-                            val icon = when { entry.isDirectory -> "📁"; entry.name.endsWith(".pkg", true) -> "🎮"; entry.mimeType.startsWith("image/") -> "🖼"; else -> "📄" }
-                            val dateLabel = if (entry.modified > 0L) java.text.SimpleDateFormat("yyyy/MM/dd", Locale.US).format(java.util.Date(entry.modified)) else "التاريخ غير متاح"
-                            val file = fileCard(icon, entry.name, if (entry.isDirectory) "مجلد • اضغط لفتحه" else fmt(entry.size) + " • اضغط لفتح الملف", fileGridMode, entry.uri)
-                            file.isClickable = true
-                            file.isFocusable = true
-                            file.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                            file.setOnClickListener {
-                                if (entry.isDirectory) {
-                                    phoneCurrentPath = entry.documentId
-                                    showPhoneFiles()
-                                } else openPhoneFile(entry)
+                        val batchEnd = minOf(displayed + 80, sorted.size)
+                        for (entry in sorted.subList(displayed, batchEnd)) {
+                            val item = LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                                background = rounded(if (selectedPhoneEntry?.documentId == entry.documentId) Color.parseColor("#173B70") else cardColor, 13f)
+                                setPadding(dp(9), dp(7), dp(7), dp(7))
+                                layoutParams = LinearLayout.LayoutParams(-1, dp(66)).apply { setMargins(0, dp(3), 0, dp(3)) }
                             }
-                            file.setOnLongClickListener { showPhoneFileActions(entry); true }
-                            if (fileGridMode) {
-                                if (gridRow == null || gridCount >= 2) { gridRow = row().apply { gravity = Gravity.TOP; layoutParams = LinearLayout.LayoutParams(-1, -2) }; filesBox.addView(gridRow); gridCount = 0 }
-                                file.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(5, 5, 5, 5) }
-                                gridRow?.addView(file)
-                                gridCount++
-                            } else filesBox.addView(file)
+                            val icon = ImageView(this).apply {
+                                setImageDrawable(materialIconDrawable(if (entry.isDirectory) "folder" else if (entry.name.endsWith(".pkg", true)) "archive" else "insert_drive_file", if (entry.isDirectory) Color.parseColor("#4B9BFF") else Color.parseColor("#8EA9D2"), 25))
+                                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { setMargins(0, 0, dp(10), 0) }
+                            }
+                            item.addView(icon)
+                            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+                            details.addView(text(entry.name, 13f, Color.WHITE, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                            val dateLabel = if (entry.modified > 0L) java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.US).format(java.util.Date(entry.modified)) else "التاريخ غير متاح"
+                            details.addView(text((if (entry.isDirectory) "مجلد" else fmt(entry.size)) + "  •  " + dateLabel, 10f, gray, false).apply { maxLines = 1 })
+                            item.addView(details)
+                            val more = ImageButton(this).apply {
+                                setImageDrawable(materialIconDrawable("more-vert", gray, 20)); background = rounded(Color.TRANSPARENT, 8f)
+                                contentDescription = "خيارات " + entry.name; layoutParams = LinearLayout.LayoutParams(dp(34), dp(42))
+                                setOnClickListener { selectedPhoneEntry = entry; showPhoneFileActions(entry) }
+                            }
+                            item.addView(more)
+                            item.setOnClickListener {
+                                selectedPhoneEntry = entry
+                                if (entry.isDirectory) { phoneCurrentPath = entry.documentId; showPhoneFiles() } else showPhoneFileActions(entry)
+                            }
+                            item.setOnLongClickListener { selectedPhoneEntry = entry; showPhoneFileActions(entry); true }
+                            filesBox.addView(item)
                         }
-                        displayed = end
-                        if (sorted.isEmpty()) filesBox.addView(text(if (searchTerm.isBlank()) "المجلد فارغ" else "لا توجد نتائج للبحث", 14f, gray, false))
+                        displayed = batchEnd
+                        if (sorted.isEmpty()) filesBox.addView(text(if (searchTerm.isBlank()) "لا توجد عناصر في هذا التصنيف" else "لا توجد نتائج للبحث", 13f, gray, false).apply { setPadding(dp(8), dp(18), dp(8), dp(18)) })
                         if (displayed < sorted.size) {
                             lateinit var moreButtonRef: Button
-                            moreButtonRef = smallBtn("عرض المزيد (" + (sorted.size - displayed) + ")") {
-                                filesBox.removeView(moreButtonRef)
-                                renderNextBatch()
-                            }
-                            moreButtonRef.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 48).apply { setMargins(0, 8, 0, 12) }
+                            moreButtonRef = smallBtn("عرض المزيد (" + (sorted.size - displayed) + ")") { filesBox.removeView(moreButtonRef); renderNextBatch() }
+                            moreButtonRef.layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { setMargins(0, dp(6), 0, dp(8)) }
                             filesBox.addView(moreButtonRef)
                         }
                     }
@@ -6051,6 +6101,16 @@ runOnUiThread {
                 setStatus("تم جلب " + sorted.size + " عنصر من الهاتف.")
             } catch (e: Exception) { setStatus("فشل قراءة ملفات الهاتف: " + (e.message ?: "تعذر الوصول إلى المجلد.")) }
         }.start()
+    }
+
+    private fun updatePhoneFilterTabs() {
+        val tabs = phoneFilterTabs ?: return
+        for (i in 0 until tabs.childCount) {
+            val view = tabs.getChildAt(i) as? TextView ?: continue
+            val key = when (view.text.toString()) { "مجلدات" -> "folders"; "ملفات PKG" -> "pkg"; else -> "all" }
+            view.setTextColor(if (phoneFilesFilter == key) Color.WHITE else gray)
+            view.background = if (phoneFilesFilter == key) rounded(Color.parseColor("#1558D8"), 9f) else null
+        }
     }
 
     private fun openPhoneFile(entry: PhoneFileEntry) {
