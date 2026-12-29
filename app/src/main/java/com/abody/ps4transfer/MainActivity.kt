@@ -405,8 +405,8 @@ class MainActivity : Activity() {
         v.textSize = size
         v.setTextColor(color)
         v.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-        if (bold) v.typeface = Typeface.DEFAULT_BOLD
-        // Keep Arabic/emoji glyph descenders inside their measured line bounds.
+        v.typeface = Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
+        // Use one clean Android sans-serif family consistently, with Arabic glyph fallback.
         v.includeFontPadding = true
         v.setLineSpacing(2f, 1.04f)
         return v
@@ -520,7 +520,9 @@ class MainActivity : Activity() {
             val col = LinearLayout(this)
             col.orientation = LinearLayout.VERTICAL
             col.layoutDirection = View.LAYOUT_DIRECTION_RTL
-            col.setPadding(dp(12), dp(4), dp(12), dp(18))
+            col.setPadding(dp(12), dp(4), dp(12), dp(34))
+            scroll.clipToPadding = false
+            scroll.isFillViewport = false
             scroll.addView(col)
             frame.addView(scroll)
             pages.add(col)
@@ -2459,9 +2461,14 @@ class MainActivity : Activity() {
                     val active = ps4AppsCategory == category
                     val tab = text(category, 12f, if (active) Color.WHITE else gray, active).apply {
                         gravity = Gravity.CENTER
-                        setPadding(dp(13), dp(10), dp(13), dp(10))
-                        background = rounded(if (active) blue else surfaceAlt, 12f)
-                        layoutParams = LinearLayout.LayoutParams(-2, dp(42)).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) }
+                        setPadding(dp(16), dp(8), dp(16), dp(8))
+                        background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                            if (active) intArrayOf(Color.parseColor("#1677F8"), Color.parseColor("#0750C8"))
+                            else intArrayOf(Color.parseColor("#132844"), Color.parseColor("#0B1B32"))).apply {
+                                cornerRadius = dp(14).toFloat()
+                                setStroke(dp(1), if (active) Color.parseColor("#3E9BFF") else Color.parseColor("#29476B"))
+                            }
+                        layoutParams = LinearLayout.LayoutParams(-2, dp(44)).apply { setMargins(dp(4), dp(2), dp(4), dp(2)) }
                         setOnClickListener { ps4AppsCategory = category; renderLocalPkgApps() }
                     }
                     ps4AppsCategoryBar.addView(tab)
@@ -2488,7 +2495,7 @@ class MainActivity : Activity() {
                         val coverFrame = FrameLayout(this@MainActivity).apply {
                             background = rounded(Color.parseColor("#132A4A"), 10f)
                             clipToOutline = true
-                            layoutParams = LinearLayout.LayoutParams(-1, dp(68))
+                            layoutParams = LinearLayout.LayoutParams(-1, dp(104))
                         }
                         val initials = item.title.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
                             .take(2).map { it.take(1) }.joinToString("").ifBlank { item.file.name.take(2) }.uppercase(Locale.ROOT)
@@ -2536,7 +2543,11 @@ class MainActivity : Activity() {
                             typeface = Typeface.DEFAULT_BOLD
                             setTextColor(Color.WHITE)
                             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#2F80ED"), Color.parseColor("#1558D8"))).apply { cornerRadius = dp(10).toFloat() }
-                            layoutParams = LinearLayout.LayoutParams(-1, dp(40))
+                            minimumHeight = 0
+                            minHeight = 0
+                            includeFontPadding = false
+                            gravity = Gravity.CENTER
+                            layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(2) }
                             setOnClickListener { enqueueFiles(listOf(Uri.fromFile(item.file)), startImmediately = true) }
                         })
                         setOnClickListener {
@@ -2570,7 +2581,7 @@ class MainActivity : Activity() {
                             dialog.show()
                         }
                     }
-                    if (gridRow == null || gridCount >= 3) {
+                    if (gridRow == null || gridCount >= 2) {
                         gridRow = row().apply { gravity = Gravity.TOP; layoutParams = LinearLayout.LayoutParams(-1, -2) }
                         ps4AppsBox.addView(gridRow)
                         gridCount = 0
@@ -2631,254 +2642,6 @@ class MainActivity : Activity() {
 
     private fun renderPs4Apps() {
         renderLocalPkgApps()
-        return
-        if (!::ps4AppsBox.isInitialized || !::ps4AppsCategoryBar.isInitialized) return
-        val renderGeneration = ++ps4AppsRenderGeneration
-        runOnUiThread {
-            if (renderGeneration != ps4AppsRenderGeneration) return@runOnUiThread
-            val all = loadPs4Apps()
-            ps4AppsCategoryBar.removeAllViews()
-            (listOf("الكل") + all.map { it.category }.filter { it.isNotBlank() }.distinct().sorted()).forEach { category ->
-                val active = ps4AppsCategory == category
-                val tab = text(category, 12.5f, if (active) Color.WHITE else gray, active)
-                tab.gravity = Gravity.CENTER
-                tab.includeFontPadding = true
-                tab.setLineSpacing(2f, 1.04f)
-                tab.minHeight = 58
-                tab.setPadding(12, 10, 12, 10)
-                tab.minimumWidth = 76
-                tab.background = rounded(if (active) blue else surfaceAlt, 12f)
-                tab.layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, 58
-                ).apply { setMargins(3, 2, 3, 2) }
-                if (active) tab.paintFlags = tab.paintFlags or Paint.UNDERLINE_TEXT_FLAG
-                tab.setOnClickListener { ps4AppsCategory = category; renderPs4Apps() }
-                ps4AppsCategoryBar.addView(tab)
-            }
-            ps4AppsBox.removeAllViews()
-            if (ps4AppsSortMode == "size_desc" || ps4AppsSortMode == "size_asc" ||
-                ps4AppsFilterMode == "large" || ps4AppsFilterMode == "small") {
-                resolveUnknownAppSizes(all)
-            }
-            val filtered = all.filter { entry ->
-                (ps4AppsCategory == "الكل" || entry.category == ps4AppsCategory) &&
-                (ps4AppsSearchTerm.isBlank() || entry.name.contains(ps4AppsSearchTerm, true)) &&
-                when (ps4AppsFilterMode) {
-                    "pkg" -> !isPs4AppSourceOnly(entry)
-                    "source" -> isPs4AppSourceOnly(entry)
-                    "large" -> entry.size >= 100L * 1024L * 1024L
-                    "small" -> entry.size in 1L..(50L * 1024L * 1024L)
-                    else -> true
-                }
-            }
-            val visible = when (ps4AppsSortMode) {
-                "name_desc" -> filtered.sortedByDescending { it.name.lowercase(Locale.ROOT) }
-                "size_desc" -> filtered.sortedByDescending { it.size }
-                "size_asc" -> filtered.sortedBy { if (it.size <= 0L) Long.MAX_VALUE else it.size }
-                "date_desc" -> filtered.sortedWith(compareByDescending<Ps4AppEntry> { it.updatedAt > 0L }.thenByDescending { it.updatedAt })
-                "date_asc" -> filtered.sortedWith(compareBy<Ps4AppEntry> { it.updatedAt <= 0L }.thenBy { it.updatedAt })
-                else -> filtered.sortedBy { it.name.lowercase(Locale.ROOT) }
-            }
-            if (visible.isEmpty()) {
-                ps4AppsBox.addView(text(if (all.isEmpty()) "لا توجد تطبيقات" else "لا توجد نتائج مطابقة",
-                    14f, gray, false).apply {
-                    gravity = Gravity.CENTER
-                    textAlignment = View.TEXT_ALIGNMENT_CENTER
-                    includeFontPadding = true
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 72)
-                    setPadding(8, 12, 8, 4)
-                })
-                ps4AppsBox.addView(createBoxLogoView(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 220))
-                return@runOnUiThread
-            }
-            var renderIndex = 0
-            var appGridRow: LinearLayout? = null
-            var appGridCount = 0
-            lateinit var renderBatch: Runnable
-            renderBatch = Runnable {
-                if (renderGeneration != ps4AppsRenderGeneration) return@Runnable
-                val batchEnd = minOf(renderIndex + 10, visible.size)
-                visible.subList(renderIndex, batchEnd).forEach { entry ->
-                val itemCard = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    background = rounded(cardColor, if (ps4AppsGridMode) 13f else 18f)
-                    clipChildren = false
-                    clipToPadding = false
-                    setPadding(if (ps4AppsGridMode) 7 else 14, if (ps4AppsGridMode) 7 else 12, if (ps4AppsGridMode) 7 else 14, if (ps4AppsGridMode) 7 else 12)
-                    if (ps4AppsGridMode) minimumHeight = 220
-                    val line = row().apply {
-                        clipChildren = false
-                        clipToPadding = false
-                        gravity = Gravity.CENTER
-                        orientation = if (ps4AppsGridMode) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-                    }
-                    val coverColors = when (entry.id) {
-                        "apollo" -> intArrayOf(Color.parseColor("#315B91"), Color.parseColor("#14243F"))
-                        "sspi" -> intArrayOf(Color.parseColor("#287C79"), Color.parseColor("#15333D"))
-                        "orbiskit" -> intArrayOf(Color.parseColor("#7251A1"), Color.parseColor("#29203F"))
-                        "ps4hub" -> intArrayOf(Color.parseColor("#2864B5"), Color.parseColor("#111F43"))
-                        "orbisfox" -> intArrayOf(Color.parseColor("#B66B32"), Color.parseColor("#3D2334"))
-                        "ezremote" -> intArrayOf(Color.parseColor("#327D9B"), Color.parseColor("#17364B"))
-                        "onefamily" -> intArrayOf(Color.parseColor("#315B91"), Color.parseColor("#14243F"))
-                        "fpkgi" -> intArrayOf(Color.parseColor("#245DA8"), Color.parseColor("#132A52"))
-                        "ytadblock" -> intArrayOf(Color.parseColor("#B02B34"), Color.parseColor("#45171D"))
-                        "ps4plugins" -> intArrayOf(Color.parseColor("#123B73"), Color.parseColor("#071A36"))
-                        "homeeditor" -> intArrayOf(Color.parseColor("#2765AE"), Color.parseColor("#173B70"))
-                        "internalpkg" -> intArrayOf(Color.parseColor("#103D92"), Color.parseColor("#071A42"))
-                        "storm" -> intArrayOf(Color.parseColor("#245DA8"), Color.parseColor("#132A52"))
-                        "playtube" -> intArrayOf(Color.parseColor("#D92C45"), Color.parseColor("#541A28"))
-                        "btaudio4" -> intArrayOf(Color.parseColor("#303030"), Color.parseColor("#080808"))
-                        "fournaise" -> intArrayOf(Color.parseColor("#A84D20"), Color.parseColor("#421C12"))
-                        "pkgmerger" -> intArrayOf(Color.parseColor("#3277B6"), Color.parseColor("#15375A"))
-                        "p2ps" -> intArrayOf(Color.parseColor("#287B55"), Color.parseColor("#133B2B"))
-                        "goldhencheats" -> intArrayOf(Color.parseColor("#B28A22"), Color.parseColor("#3B2B0C"))
-                        "itemzflow" -> intArrayOf(Color.parseColor("#286B9C"), Color.parseColor("#102B48"))
-                        "ps4xplorer" -> intArrayOf(Color.parseColor("#287A69"), Color.parseColor("#123B34"))
-                        "orbisrpc" -> intArrayOf(Color.parseColor("#D7B928"), Color.parseColor("#51410B"))
-                        "emusuni" -> intArrayOf(Color.parseColor("#273C9A"), Color.parseColor("#111C49"))
-                        "ps4sx2" -> intArrayOf(Color.parseColor("#512C93"), Color.parseColor("#160B31"))
-                        "rpcs3ps4" -> intArrayOf(Color.parseColor("#303030"), Color.parseColor("#090909"))
-                        "mundocraft" -> intArrayOf(Color.parseColor("#287A55"), Color.parseColor("#102D25"))
-                        "vcfg" -> intArrayOf(Color.parseColor("#8A5D25"), Color.parseColor("#2F1F0D"))
-                        else -> intArrayOf(blue, cardColor)
-                    }
-                    val cover = ImageView(this@MainActivity).apply {
-                        scaleType = ImageView.ScaleType.CENTER_CROP
-                        background = GradientDrawable(GradientDrawable.Orientation.TL_BR, coverColors).apply { cornerRadius = 12f }
-                        setImageResource(android.R.drawable.ic_menu_gallery)
-                        imageTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
-                        clipToOutline = true
-                        tag = ""
-                        layoutParams = LinearLayout.LayoutParams(if (ps4AppsGridMode) 44 else 58, if (ps4AppsGridMode) 52 else 68)
-                    }
-                    line.addView(cover)
-                    val coverUrl = when (entry.id) {
-                        "apollo" -> "https://raw.githubusercontent.com/bucanero/apollo-ps4/main/sce_sys/icon0.png"
-                        "sspi" -> "https://raw.githubusercontent.com/Xyhlo/SSPI/main/docs/banner.png"
-                        "orbiskit" -> "https://raw.githubusercontent.com/hiya1985/OrbisKit/main/sce_sys/icon0.png"
-                        "ps4hub" -> "https://raw.githubusercontent.com/laroping/ps4hub/main/media/ps4hub.png"
-                        "orbisfox" -> "https://raw.githubusercontent.com/Wkrotik/OrbisFox/main/assets/icon.jpg"
-                        "ps4store" -> "https://raw.githubusercontent.com/LightningMods/PS4-Store/master/App%20Media-Assets/sce_sys/icon0.png"
-                        "ps4cheats" -> "https://raw.githubusercontent.com/bucanero/PS4CheatsManager/main/assets/images/cheat.png"
-                        "ezremote" -> "https://store.brewology.com/v2/shots/ps4/383/icon-df543f0f349a.png"
-                        "onefamily" -> "https://store.brewology.com/v2/shots/ps4/447/icon-e2ef3f05d4b8.png"
-                        "fpkgi" -> "https://store.brewology.com/v2/shots/ps4/5566/icon-9a4a5e996b32.png"
-                        "ytadblock" -> "https://store.brewology.com/v2/shots/ps4/5118/icon-27a5fcbb3a22.png"
-                        "ps4plugins" -> "https://store.brewology.com/v2/shots/ps4/5131/icon-2b88c7e2e072.png"
-                        "homeeditor" -> "https://store.brewology.com/v2/shots/ps4/5166/icon-a0c5690d7250.png"
-                        "internalpkg" -> "https://store.brewology.com/v2/shots/ps4/5115/icon-dc735fe302ab.png"
-                        "storm" -> "https://store.brewology.com/v2/shots/ps4/432/icon-1bee2ff005f9.png"
-                        "playtube" -> "https://store.brewology.com/v2/shots/ps4/5039/icon-504b095b0e7b.png"
-                        "btaudio4" -> "https://store.brewology.com/v2/shots/ps4/5116/icon-dd4db9dcada5.png"
-                        "fournaise" -> "https://store.brewology.com/v2/shots/ps4/8104/icon-7c5de098a5f8.png"
-                        "pkgmerger" -> "https://store.brewology.com/v2/shots/ps4/7836/icon-67f548d69c5e.png"
-                        "p2ps" -> "https://store.brewology.com/v2/shots/ps4/5137/icon-174eea0ff88b.png"
-                        "goldhencheats" -> "https://raw.githubusercontent.com/GoldHEN/GoldHEN_Cheat_Manager/main/sce_sys/icon0.png"
-                        "itemzflow" -> "https://raw.githubusercontent.com/LightningMods/Itemzflow/main/App-Media-Assets/sce_sys/icon0.png"
-                        "ps4xplorer" -> "https://raw.githubusercontent.com/Lapy055/PS4-Xplorer/master/Assets/Imagenes/Icono.png"
-                        "ps4iptv" -> "https://store.brewology.com/v2/shots/ps4/431/icon-ab1684de74fa.png"
-                        "playfin" -> "https://store.brewology.com/v2/shots/ps4/412/icon-5ef5cef80c61.png"
-                        "librarian" -> "https://store.brewology.com/v2/shots/ps4/5036/icon-8bf6e2091a12.png"
-                        "savevault" -> "https://store.brewology.com/v2/shots/ps4/5594/icon-2b619e4119f7.png"
-                        "ps4ambilight" -> "https://store.brewology.com/v2/shots/ps4/451/icon-f343bc0a20d3.png"
-                        "jellyfinps4" -> "https://store.brewology.com/v2/shots/ps4/410/icon-da766eb66e56.png"
-                        "switchfin" -> "https://store.brewology.com/v2/shots/ps4/389/icon-476f9d5094eb.png"
-                        "jtplay" -> "https://store.brewology.com/v2/shots/ps4/427/icon-723d3b54e0e0.png"
-                        "moonlightmp" -> "https://store.brewology.com/v2/shots/ps4/5145/icon-919692e0ee60.png"
-                        "hearbridge" -> "https://store.brewology.com/v2/shots/ps4/444/icon-72ca0f39735d.png"
-                        "sleepless" -> "https://store.brewology.com/v2/shots/ps4/7869/icon-349127dac322.png"
-                        "orbit" -> "https://store.brewology.com/v2/shots/ps4/7739/icon-5e5bebf7f7f0.png"
-                        "tvhp" -> "https://store.brewology.com/v2/shots/ps4/428/icon-b7a409c3575f.png"
-                        "orbisrpc" -> "https://store.brewology.com/v2/shots/ps4/438/icon-9175c8bdf869.png"
-                        "emusuni" -> "https://store.brewology.com/v2/shots/ps4/375/icon-60b085347b66.png"
-                        "ps4sx2" -> "https://store.brewology.com/v2/shots/ps4/5129/icon-3f31610e7a5e.png"
-                        "rpcs3ps4" -> "https://store.brewology.com/v2/shots/ps4/5172/icon-e06573ed6b54.png"
-                        "mundocraft" -> "https://store.brewology.com/v2/shots/ps4/395/icon-4f84ca212958.png"
-                        "vcfg" -> ""
-                        else -> ""
-                    }
-                    cover.tag = coverUrl
-                    loadPs4AppCover(entry.id, cover)
-                    val info = LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        layoutParams = if (ps4AppsGridMode) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                        setPadding(if (ps4AppsGridMode) 0 else 10, if (ps4AppsGridMode) 5 else 0, if (ps4AppsGridMode) 0 else 8, 0)
-                        addView(text(entry.name, if (ps4AppsGridMode) 12f else 14f, Color.WHITE, true).apply {
-                            includeFontPadding = true
-                            setLineSpacing(3f, 1.05f)
-                            setPadding(2, 3, 2, 3)
-                            if (ps4AppsGridMode) { gravity = Gravity.CENTER; maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END }
-                        })
-                        addView(text(entry.category + " • " + entry.version + " • " +
-                            appSizeLabel(entry), if (ps4AppsGridMode) 9f else 10f, gray, false).apply {
-                            includeFontPadding = true
-                            setLineSpacing(3f, 1.05f)
-                            setPadding(2, 3, 2, 3)
-                            if (ps4AppsGridMode) { gravity = Gravity.CENTER; maxLines = 2 }
-                        })
-                    }
-                    line.addView(info)
-                    val sourceOnly = isPs4AppSourceOnly(entry)
-                    line.addView(Button(this@MainActivity).apply {
-                        text = if (sourceOnly) "فتح المصدر" else "تثبيت"
-                        textSize = 14f
-                        typeface = Typeface.DEFAULT_BOLD
-                        isAllCaps = false
-                        setTextColor(Color.WHITE)
-                        gravity = Gravity.CENTER
-                        includeFontPadding = true
-                        background = rounded(if (sourceOnly) blue else green, 11f)
-                        setPadding(if (ps4AppsGridMode) 8 else 15, 4, if (ps4AppsGridMode) 8 else 15, 4)
-                        minWidth = if (ps4AppsGridMode) 0 else 84
-                        minimumWidth = if (ps4AppsGridMode) 0 else 84
-                        minHeight = if (ps4AppsGridMode) 64 else 76
-                        minimumHeight = if (ps4AppsGridMode) 64 else 76
-                        includeFontPadding = true
-                        layoutParams = LinearLayout.LayoutParams(
-                            if (ps4AppsGridMode) LinearLayout.LayoutParams.MATCH_PARENT else LinearLayout.LayoutParams.WRAP_CONTENT,
-                            if (ps4AppsGridMode) 66 else 76
-                        )
-                        setOnClickListener {
-                            if (sourceOnly) openPs4AppSource(entry) else showPs4AppInstallTarget(entry)
-                        }
-                    })
-                    addView(line)
-                    if (entry.description.isNotBlank() && !ps4AppsGridMode) addView(text(entry.description, 12f, gray, false).apply {
-                        includeFontPadding = true
-                        setLineSpacing(4f, 1.06f)
-                        setPadding(56, 8, 2, 8)
-                        maxLines = 2
-                        ellipsize = android.text.TextUtils.TruncateAt.END
-                    })
-                    setOnClickListener { showPs4AppDetails(entry) }
-                    setOnLongClickListener { showPs4AppActions(entry); true }
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                        setMargins(0, 0, 0, 10)
-                    }
-                }
-                if (ps4AppsGridMode) {
-                    if (appGridRow == null || appGridCount >= 2) {
-                        appGridRow = row().apply { gravity = Gravity.TOP; layoutParams = LinearLayout.LayoutParams(-1, -2) }
-                        ps4AppsBox.addView(appGridRow)
-                        appGridCount = 0
-                    }
-                    itemCard.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(4, 4, 4, 4) }
-                    appGridRow?.addView(itemCard)
-                    appGridCount++
-                } else ps4AppsBox.addView(itemCard)
-                }
-                renderIndex = batchEnd
-                if (renderIndex < visible.size) {
-                    ps4AppsBox.postDelayed(renderBatch, 16L)
-                } else if (ps4AppsGridMode && appGridCount == 1) {
-                    // Keep the final incomplete row aligned to the same two-column grid.
-                    appGridRow?.addView(View(this@MainActivity).apply {
-                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
-                    })
-                }
-            }
-            renderBatch.run()
-        }
     }
 
     private fun showPs4AppsOptions() {
