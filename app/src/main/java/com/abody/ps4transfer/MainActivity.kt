@@ -2388,11 +2388,21 @@ class MainActivity : Activity() {
         val title: String get() = metadata?.title?.takeIf { it.isNotBlank() } ?: file.nameWithoutExtension
         val version: String get() = metadata?.appVersion.orEmpty()
         val category: String get() = when (metadata?.category?.lowercase(Locale.ROOT)) {
-            "gd", "gde", "gda" -> "الألعاب"
-            "gp", "gdp", "gdl", "ac" -> if (metadata?.category?.lowercase(Locale.ROOT) == "ac") "التطبيقات" else "التحديثات"
-            else -> "الكل"
+            "gd", "gde" -> "الألعاب"
+            "ac" -> "التطبيقات"
+            "gp" -> "التحديثات"
+            else -> "غير مصنف"
         }
     }
+    private val localPkgMetadataCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, LocalPkgCard>>()
+    private val popularPs4Games = listOf(
+        "Elden Ring", "The Last of Us Part II", "God of War Ragnarök",
+        "Marvel's Spider-Man: Miles Morales", "Red Dead Redemption 2", "Ghost of Tsushima",
+        "Horizon Forbidden West", "Gran Turismo 7", "Uncharted 4", "Resident Evil 4"
+    )
+
+    private fun versionParts(value: String): List<Int> =
+        Regex("\\d+").findAll(value).mapNotNull { it.value.toIntOrNull() }.toList()
 
     private fun renderLocalPkgApps() {
         if (!::ps4AppsBox.isInitialized || !::ps4AppsCategoryBar.isInitialized) return
@@ -2420,9 +2430,18 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            val entries = found.sortedBy { it.name.lowercase(Locale.ROOT) }.map { file ->
-                LocalPkgCard(file, Ps4ParamSfo.readFromPkg(file))
-            }
+            val entries = found.map { file ->
+                val key = try { file.canonicalPath } catch (_: Exception) { file.absolutePath }
+                val stamp = file.lastModified() xor file.length()
+                localPkgMetadataCache[key]?.takeIf { it.first == stamp }?.second ?: run {
+                    LocalPkgCard(file, Ps4ParamSfo.readFromPkg(file)).also { localPkgMetadataCache[key] = stamp to it }
+                }
+            }.filter { it.category != "غير مصنف" }
+                .groupBy { it.metadata?.title?.trim()?.lowercase(Locale.ROOT)?.takeIf(String::isNotBlank) ?: it.file.nameWithoutExtension.lowercase(Locale.ROOT) }
+                .values.mapNotNull { versions ->
+                    versions.maxWithOrNull(compareBy<LocalPkgCard> { versionParts(it.version) }
+                        .thenBy { it.file.lastModified() })
+                }.sortedBy { it.title.lowercase(Locale.ROOT) }
             runOnUiThread {
                 if (generation != ps4AppsRenderGeneration || isFinishing || isDestroyed) return@runOnUiThread
                 ps4AppsCategoryBar.removeAllViews()
@@ -2509,7 +2528,7 @@ class MainActivity : Activity() {
                             setTextColor(Color.WHITE)
                             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#2F80ED"), Color.parseColor("#1558D8"))).apply { cornerRadius = dp(10).toFloat() }
                             layoutParams = LinearLayout.LayoutParams(-1, dp(40))
-                            setOnClickListener { enqueueFiles(listOf(Uri.fromFile(item.file))) }
+                            setOnClickListener { enqueueFiles(listOf(Uri.fromFile(item.file)), startImmediately = true) }
                         })
                         setOnClickListener {
                             val versionText = item.version.ifBlank { "غير متاح" }
@@ -2532,7 +2551,7 @@ class MainActivity : Activity() {
                             })
                             details.addView(text("الإصدار: $versionText\nالتصنيف: $categoryText\nالحجم: ${fmt(item.file.length())}", 14f, Color.WHITE, false))
                             val dialog = AlertDialog.Builder(this@MainActivity).setTitle(item.title).setView(details)
-                                .setPositiveButton("نقل") { _, _ -> enqueueFiles(listOf(Uri.fromFile(item.file))) }
+                                .setPositiveButton("نقل وبدء") { _, _ -> enqueueFiles(listOf(Uri.fromFile(item.file)), startImmediately = true) }
                                 .setNegativeButton("إغلاق", null).create()
                             dialog.setOnShowListener {
                                 dialog.window?.setBackgroundDrawable(rounded(cardColor, 22f).apply {
@@ -2552,7 +2571,51 @@ class MainActivity : Activity() {
                     gridCount++
                 }
                 if (gridCount == 1) gridRow?.addView(View(this@MainActivity).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
-                setStatus("تم العثور على ${entries.size} ملف PKG على الهاتف.")
+                val popularTitle = text("ألعاب مشهورة", 17f, Color.WHITE, true).apply {
+                    gravity = Gravity.END
+                    setPadding(dp(4), dp(18), dp(4), dp(8))
+                }
+                ps4AppsBox.addView(popularTitle)
+                popularPs4Games.forEach { game ->
+                    val gameCard = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = rounded(cardColor, 14f)
+                        setPadding(dp(8), dp(8), dp(8), dp(8))
+                        val cover = FrameLayout(this@MainActivity).apply {
+                            background = rounded(Color.parseColor("#132A4A"), 10f)
+                            layoutParams = LinearLayout.LayoutParams(-1, dp(76))
+                        }
+                        cover.addView(text(game.split(Regex("\\s+")).take(2).joinToString("") { it.take(1) }.uppercase(Locale.ROOT), 22f, Color.WHITE, true).apply {
+                            gravity = Gravity.CENTER
+                            layoutParams = FrameLayout.LayoutParams(-1, -1)
+                        })
+                        addView(cover)
+                        addView(text(game, 11f, Color.WHITE, true).apply {
+                            gravity = Gravity.CENTER
+                            maxLines = 2
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                            setPadding(0, dp(6), 0, dp(4))
+                        })
+                        addView(text("غير موجود على الجهاز", 10f, gray, false).apply { gravity = Gravity.CENTER })
+                        addView(Button(this@MainActivity).apply {
+                            text = "غير متاح"
+                            isAllCaps = false
+                            isEnabled = false
+                            alpha = 0.55f
+                            textSize = 11f
+                            setTextColor(Color.WHITE)
+                            background = rounded(surfaceAlt, 10f)
+                            layoutParams = LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(5) }
+                        })
+                    }
+                    var targetRow = ps4AppsBox.getChildAt(ps4AppsBox.childCount - 1) as? LinearLayout
+                    if (targetRow == null || targetRow.tag != "popular_row" || targetRow.childCount >= 2) {
+                        targetRow = row().apply { tag = "popular_row"; gravity = Gravity.TOP }
+                        ps4AppsBox.addView(targetRow)
+                    }
+                    targetRow.addView(gameCard, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+                }
+                setStatus("تم العثور على ${entries.size} ملف PKG صالح على الهاتف.")
             }
         }.start()
     }
@@ -3908,52 +3971,81 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun pickPkgForInstall() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
-        intent.addCategory(Intent.CATEGORY_OPENABLE)
-        intent.type = "*/*"
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        startActivityForResult(intent, 102)
+    private fun launchDocumentPicker(requestCode: Int, multiple: Boolean) {
+        try {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = if (requestCode == 102) "application/vnd.playstation.package" else "*/*"
+                if (multiple) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            }
+            startActivityForResult(intent, requestCode)
+        } catch (e: android.content.ActivityNotFoundException) {
+            setStatus("لا يوجد مدير ملفات يدعم اختيار المستندات على هذا الهاتف.")
+        } catch (e: SecurityException) {
+            setStatus("رفض Android فتح منتقي الملفات. تحقق من صلاحيات التطبيق.")
+        } catch (e: Exception) {
+            setStatus("تعذر فتح منتقي الملفات: " + (e.message ?: "خطأ غير معروف"))
+        }
     }
 
-    private fun pickFiles() {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
-        intent.type = "*/*"
-        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        startActivityForResult(intent, 100)
-    }
+    private fun pickPkgForInstall() = launchDocumentPicker(102, false)
+    private fun pickFiles() = launchDocumentPicker(100, true)
 
     @SuppressLint("WrongConstant") // Intent flags are filtered to the two SAF persistable-grant bits below.
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 100 && resultCode == RESULT_OK && data != null) {
-            val list = mutableListOf<Uri>()
-            val clip = data.clipData
-            if (clip != null) {
-                for (i in 0 until clip.itemCount) list.add(clip.getItemAt(i).uri)
-            } else {
-                data.data?.let { list.add(it) }
+        if ((requestCode == 100 || requestCode == 102) && resultCode == RESULT_OK) {
+            val selected = mutableListOf<Uri>()
+            try {
+                data?.clipData?.let { clip ->
+                    for (i in 0 until clip.itemCount) clip.getItemAt(i)?.uri?.let(selected::add)
+                }
+                if (selected.isEmpty()) data?.data?.let(selected::add)
+            } catch (e: Exception) {
+                setStatus("تعذر قراءة نتيجة اختيار الملف: " + (e.message ?: "بيانات غير صالحة"))
+                return
             }
-            for (uri in list) {
-                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+            if (selected.isEmpty()) {
+                setStatus("لم يتم اختيار ملف.")
+                return
             }
-            enqueueFiles(list)
-            setStatus("تمت إضافة " + list.size + " ملف إلى قائمة الانتظار.")
-        } else if (requestCode == 102 && resultCode == RESULT_OK && data?.data != null) {
-            val uri = data.data!!
-            try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
-            val name = fileName(uri)
-            val size = fileSize(uri)
-            if (!name.lowercase(Locale.ROOT).endsWith(".pkg")) {
-                setStatus("التثبيت المباشر يقبل ملفات PKG فقط.")
-            } else if (size <= 0L) {
-                setStatus("حجم ملف PKG غير صالح أو تعذر قراءته.")
+            selected.forEach { uri ->
+                try {
+                    val flags = data?.flags ?: 0
+                    val granted = flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
+                } catch (_: Exception) { /* temporary URI grant remains usable for this session */ }
+            }
+            if (requestCode == 100) {
+                enqueueFiles(selected)
+                setStatus("جارٍ فحص الملفات المختارة وإضافتها إلى قائمة الانتظار...")
             } else {
-                pendingDirectInstallUri = uri
-                pendingDirectInstallName = name
-                pendingDirectInstallSize = size
-                setStatus("تم اختيار ملف PKG. اضغط «بدء النقل» لبدء التثبيت المباشر.")
+                val uri = selected.first()
+                Thread {
+                    try {
+                        val name = fileName(uri)
+                        if (!name.lowercase(Locale.ROOT).endsWith(".pkg")) throw Exception("الملف المحدد ليس ملف PKG.")
+                        val size = fileSize(uri)
+                        if (size <= 0L) throw Exception("تعذر معرفة حجم الملف أو أن الملف فارغ.")
+                        contentResolver.openInputStream(uri)?.use { input ->
+                            if (input.read() < 0) throw Exception("ملف PKG فارغ أو غير قابل للقراءة.")
+                        } ?: throw Exception("تعذر فتح ملف PKG للقراءة.")
+                        runOnUiThread {
+                            pendingDirectInstallUri = uri
+                            pendingDirectInstallName = name
+                            pendingDirectInstallSize = size
+                            setStatus("تم اختيار ملف PKG بنجاح: " + name + " • " + fmt(size) + ". اضغط بدء النقل.")
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread {
+                            pendingDirectInstallUri = null
+                            pendingDirectInstallName = ""
+                            pendingDirectInstallSize = 0L
+                            setStatus("تعذر تجهيز ملف PKG: " + (e.message ?: "خطأ في مزود الملفات."))
+                        }
+                    }
+                }.start()
             }
         } else if (requestCode == 101 && resultCode == RESULT_OK && data?.data != null) {
             val targetUri = data.data!!
@@ -4585,26 +4677,30 @@ runOnUiThread {
 
     private fun fileName(uri: Uri): String {
         if (uri.scheme == "file") return File(uri.path ?: "").name.ifBlank { "file.bin" }
-        var name = "file.bin"
-        val cursor = contentResolver.query(uri, null, null, null, null)
-        cursor?.use {
-            if (it.moveToFirst()) {
-                val idx = it.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (idx >= 0) name = it.getString(idx) ?: name
+        return try {
+            var name = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.contains('.') } ?: "file.bin"
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (cursor.moveToFirst() && idx >= 0) name = cursor.getString(idx)?.takeIf { it.isNotBlank() } ?: name
             }
-        }
-        return name
+            name
+        } catch (_: SecurityException) { uri.lastPathSegment?.substringAfterLast('/') ?: "file.bin" }
+          catch (_: Exception) { uri.lastPathSegment?.substringAfterLast('/') ?: "file.bin" }
     }
 
     private fun fileSize(uri: Uri): Long {
-        if (uri.scheme == "file") return File(uri.path ?: "").length()
+        if (uri.scheme == "file") return try { File(uri.path ?: "").length().coerceAtLeast(0L) } catch (_: Exception) { 0L }
         if (uri.scheme == "content") {
             try { contentResolver.openFileDescriptor(uri, "r")?.use { descriptor -> if (descriptor.statSize > 0L) return descriptor.statSize } } catch (_: Exception) {}
         }
-        var size = 0L
-        val cursor = contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
-        cursor?.use { if (it.moveToFirst()) { val idx = it.getColumnIndex(OpenableColumns.SIZE); if (idx >= 0 && !it.isNull(idx)) size = it.getLong(idx).coerceAtLeast(0L) } }
-        return size
+        return try {
+            var size = 0L
+            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (cursor.moveToFirst() && idx >= 0 && !cursor.isNull(idx)) size = cursor.getLong(idx).coerceAtLeast(0L)
+            }
+            size
+        } catch (_: Exception) { 0L }
     }
 
     private fun fmt(bytes: Long): String {
@@ -4763,28 +4859,42 @@ runOnUiThread {
         throw lastConnectError ?: Exception("تعذر الاتصال بخادم FTP.")
     }
 
-    private fun enqueueFiles(uris: List<Uri>) {
-        synchronized(queueLock) {
+    private fun enqueueFiles(uris: List<Uri>, startImmediately: Boolean = false) {
+        if (uris.isEmpty()) { setStatus("لم يتم اختيار ملفات لإضافتها."); return }
+        setStatus("جارٍ فحص " + uris.size + " ملف في الخلفية...")
+        Thread {
+            val accepted = mutableListOf<TransferTask>()
+            val rejected = mutableListOf<String>()
             for (uri in uris) {
-                val name = fileName(uri)
-                val size = fileSize(uri)
-                if (size <= 0L) {
-                    setStatus("تم تجاهل ملف فارغ أو تعذر معرفة حجمه: " + name)
-                    continue
+                try {
+                    val name = fileName(uri)
+                    val size = fileSize(uri)
+                    if (size <= 0L) throw Exception("الحجم غير معروف أو الملف فارغ")
+                    val readable = contentResolver.openInputStream(uri)?.use { it.read() >= 0 } ?: false
+                    if (!readable) throw Exception("تعذرت قراءة الملف")
+                    accepted.add(TransferTask(UUID.randomUUID().toString(), uri, name, size))
+                } catch (e: Exception) {
+                    rejected.add((try { fileName(uri) } catch (_: Exception) { uri.lastPathSegment ?: "ملف" }) + ": " + (e.message ?: "تعذر الوصول"))
                 }
-                val readable = try {
-                    contentResolver.openInputStream(uri)?.use { it.read() >= 0 } ?: false
-                } catch (_: Exception) { false }
-                if (!readable) {
-                    setStatus("تم تجاهل ملف لا يمكن قراءته حالياً: " + name)
-                    continue
-                }
-                if (transferQueue.any { it.uri.toString() == uri.toString() && it.state != "done" }) continue
-                transferQueue.add(TransferTask(UUID.randomUUID().toString(), uri, name, size))
             }
-            persistQueueLocked()
-        }
-        renderQueue()
+            var added = 0
+            synchronized(queueLock) {
+                for (task in accepted) {
+                    if (transferQueue.any { it.uri.toString() == task.uri.toString() && it.state != "done" }) continue
+                    transferQueue.add(task); added++
+                }
+                persistQueueLocked()
+            }
+            runOnUiThread {
+                renderQueue()
+                setStatus("أُضيف " + added + " ملف إلى قائمة الانتظار." +
+                    if (rejected.isEmpty()) "" else " تعذر إضافة " + rejected.size + " ملف: " + rejected.take(2).joinToString("؛ "))
+                if (startImmediately && added > 0) {
+                    showPage(0)
+                    upload()
+                }
+            }
+        }.start()
     }
 
     private fun persistQueueLocked() {
