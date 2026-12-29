@@ -776,6 +776,40 @@ class MainActivity : Activity() {
         }
         // Clipboard action is shown in the path bar only when a copied file is ready.
         files.addView(fileToolbar)
+        val phoneActions = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(3), 0, dp(3)) }
+        phoneActions.addView(smallBtn("حذف") { selectedPhoneEntry?.let { requestDeletePhoneFile(it) } ?: setStatus("حدد عنصراً أولاً.") })
+        phoneActions.addView(smallBtn("إعادة تسمية") { selectedPhoneEntry?.let { entry -> askName("الاسم الجديد") { renamePhoneFile(entry, it) } } ?: setStatus("حدد عنصراً أولاً.") })
+        phoneActions.addView(smallBtn("رفع") { pickFiles() })
+        files.addView(phoneActions)
+        val searchField = EditText(this).apply {
+            hint = "ابحث عن ملف أو مجلد..."
+            textSize = 13f
+            singleLine = true
+            setTextColor(Color.WHITE)
+            setHintTextColor(gray)
+            background = rounded(surfaceAlt, 12f)
+            setPadding(dp(12), 0, dp(12), 0)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    searchTerm = s?.toString().orEmpty()
+                    if (showingPhoneFiles) showPhoneFiles()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
+        }
+        files.addView(searchField, LinearLayout.LayoutParams(-1, dp(42)).apply { setMargins(0, dp(4), 0, dp(4)) })
+        phoneFilterTabs = row().apply { gravity = Gravity.CENTER; background = rounded(surfaceAlt, 12f); setPadding(dp(4), dp(3), dp(4), dp(3)) }
+        listOf("الكل" to "all", "مجلدات" to "folders", "ملفات PKG" to "pkg").forEach { (label, key) ->
+            val tab = text(label, 12f, if (phoneFilesFilter == key) Color.WHITE else gray, true).apply {
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f)
+                background = if (phoneFilesFilter == key) rounded(Color.parseColor("#1558D8"), 9f) else null
+                setOnClickListener { phoneFilesFilter = key; updatePhoneFilterTabs(); if (showingPhoneFiles) showPhoneFiles() }
+            }
+            phoneFilterTabs?.addView(tab)
+        }
+        files.addView(phoneFilterTabs)
 
         filesFloatingBackButton = Button(this).apply {
             text = "↑"; textSize = 23f; isAllCaps = false; setTextColor(Color.WHITE)
