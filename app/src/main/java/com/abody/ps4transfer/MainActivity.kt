@@ -784,7 +784,8 @@ class MainActivity : Activity() {
         val searchField = EditText(this).apply {
             hint = "ابحث عن ملف أو مجلد..."
             textSize = 13f
-            singleLine = true
+            maxLines = 1
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
             setTextColor(Color.WHITE)
             setHintTextColor(gray)
             background = rounded(surfaceAlt, 12f)
@@ -6108,7 +6109,7 @@ runOnUiThread {
                             val dateLabel = if (entry.modified > 0L) java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.US).format(java.util.Date(entry.modified)) else "التاريخ غير متاح"
                             details.addView(text((if (entry.isDirectory) "مجلد" else fmt(entry.size)) + "  •  " + dateLabel, 10f, gray, false).apply { maxLines = 1 })
                             item.addView(details)
-                            val more = ImageButton(this).apply {
+                            val more = android.widget.ImageButton(this).apply {
                                 setImageDrawable(materialIconDrawable("more-vert", gray, 20)); background = rounded(Color.TRANSPARENT, 8f)
                                 contentDescription = "خيارات " + entry.name; layoutParams = LinearLayout.LayoutParams(dp(34), dp(42))
                                 setOnClickListener { selectedPhoneEntry = entry; showPhoneFileActions(entry) }
