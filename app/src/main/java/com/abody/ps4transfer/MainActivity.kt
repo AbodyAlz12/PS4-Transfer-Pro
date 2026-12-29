@@ -866,100 +866,149 @@ class MainActivity : Activity() {
             (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, 0, 0, 10)
         }
 
-        // ===== الإعدادات: أقسام منفصلة وخيارات مرتبطة بوظائف فعلية =====
+        // ===== Settings screen matching IMG-20261229-WA0003 =====
         val settings = page()
-        settings.addView(text("الإعدادات والميزات", 19f, Color.WHITE, true))
-        val supportCard = settingCard()
-        supportCard.addView(text("💙 ادعمنا", 16f, Color.WHITE, true))
-        supportCard.addView(text("ساهم في استمرار تطوير التطبيق وتحسينه.", 13f, gray, false))
-        val supportButton = Button(this).apply {
-            text = "💙 ادعمنا الآن — فتح المحفظة"
-            textSize = 15f
-            isAllCaps = false
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            background = rounded(green, 16f)
-            gravity = Gravity.CENTER
-            includeFontPadding = true
-            minimumWidth = 0
-            minimumHeight = 0
-            minHeight = 0
-            setPadding(12, 10, 12, 10)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 76
-            ).apply { setMargins(0, 12, 0, 4) }
-            setOnClickListener { openSupportWallet() }
+        settings.addView(text("الإعدادات", 22f, Color.WHITE, true).apply { gravity = Gravity.END; setPadding(0, dp(4), 0, dp(8)) })
+        fun settingCardNew(icon: String, title: String): LinearLayout {
+            val c = settingCard().apply { setPadding(dp(12), dp(10), dp(12), dp(10)) }
+            val h = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            h.addView(ImageView(this).apply { setImageDrawable(materialIconDrawable(icon, Color.parseColor("#58A8FF"), 22)); layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(8) } })
+            h.addView(text(title, 15f, Color.WHITE, true).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f); gravity = Gravity.END })
+            c.addView(h); return c
         }
-        supportCard.addView(supportButton)
-        settings.addView(supportCard)
-        val transferSettings = settingCard()
-        transferSettings.addView(text("🚀 النقل والأداء", 16f, Color.WHITE, true))
-        transferSettings.addView(switchRow("إعادة محاولة الملفات المتعثرة تلقائياً", "auto_retry"))
-        transferSettings.addView(text("عدد محاولات إعادة النقل", 13f, gray, false))
-        settingAction(transferSettings, "تحديد عدد المحاولات") { chooseRetryLimit() }
-        transferSettings.addView(switchRow("إبقاء الشاشة مضاءة أثناء استخدام التطبيق", "awake"))
-        transferSettings.addView(switchRow("وضع السرعة القصوى للنقل", "max_speed"))
-        transferSettings.addView(switchRow("وضع الاستقرار للاتصالات البطيئة", "stable"))
-        settings.addView(transferSettings)
+        fun settingCaptionNew(value: String) = text(value, 12f, Color.parseColor("#AFC4E4"), false).apply { gravity = Gravity.END; setPadding(0, dp(5), 0, dp(3)); maxLines = 2 }
+        fun settingButtonNew(label: String, action: () -> Unit) = Button(this).apply {
+            text = label; textSize = 13f; isAllCaps = false; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE); background = rounded(blue, 12f); minimumWidth = 0; minimumHeight = 0; minHeight = 0
+            setPadding(dp(8), dp(3), dp(8), dp(3)); layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(3), dp(5), dp(3), dp(2)) }
+            setOnClickListener { action() }
+        }
+        val updateCard = settingCardNew("download", "تحديث التطبيق")
+        updateCard.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#102F70"), Color.parseColor("#071A39"))).apply { cornerRadius = dp(18).toFloat(); setStroke(dp(1), Color.parseColor("#347FEA")) }
+        updateCard.addView(text("PS4 Transfer Pro", 17f, Color.WHITE, true).apply { gravity = Gravity.END; setPadding(0, dp(7), 0, 0) })
+        updateCard.addView(settingCaptionNew("تحقق من وجود إصدار أحدث واحصل على سجل التغييرات."))
+        val updateRow = row()
+        updateRow.addView(settingButtonNew("تحديث الآن") {
+            AppUpdateManager.checkForUpdate(this) { version, notes, apkUrl ->
+                runOnUiThread {
+                    AlertDialog.Builder(this).setTitle("يتوفر تحديث جديد: " + version)
+                        .setMessage(if (notes.isBlank()) "تحسينات وإصلاحات." else notes)
+                        .setPositiveButton("تنزيل وتثبيت") { _, _ -> AppUpdateManager.downloadAndInstall(this, apkUrl) }
+                        .setNegativeButton("لاحقاً", null).show()
+                }
+            }
+        })
+        updateRow.addView(settingButtonNew("ما الجديد") {
+            AlertDialog.Builder(this).setTitle("PS4 Transfer Pro").setMessage("يتم فحص التحديثات من مصدر التطبيق عند الضغط على «تحديث الآن».")
+                .setPositiveButton("إغلاق", null).show()
+        })
+        updateCard.addView(updateRow); settings.addView(updateCard)
 
-        val connectionSettings = settingCard()
-        connectionSettings.addView(text("🔌 الاتصال بجهاز PS4", 16f, Color.WHITE, true))
-        connectionSettings.addView(switchRow("الاتصال تلقائياً بجهاز PS4 عند فتح التطبيق", "auto_connect"))
-        connectionSettings.addView(switchRow("البحث التلقائي عن PS4 عند فتح التطبيق", "auto_discover_ps4"))
+        val connectionSettings = settingCardNew("lan", "اتصال PlayStation")
+        connectionSettings.addView(settingCaptionNew("عنوان IP"))
+        ipInput.hint = "192.168.1.15"
+        ipInput.inputType = android.text.InputType.TYPE_CLASS_TEXT
+        ipInput.textDirection = View.TEXT_DIRECTION_LTR
+        ipInput.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        ipInput.setPadding(dp(12), dp(7), dp(12), dp(7))
+        ipInput.layoutParams = LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(3) }
+        (ipInput.parent as? ViewGroup)?.removeView(ipInput); connectionSettings.addView(ipInput)
+        connectionSettings.addView(settingCaptionNew("منفذ FTP"))
+        portInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        portInput.textDirection = View.TEXT_DIRECTION_LTR
+        portInput.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        portInput.setPadding(dp(12), dp(7), dp(12), dp(7))
+        portInput.layoutParams = LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(3) }
+        (portInput.parent as? ViewGroup)?.removeView(portInput); connectionSettings.addView(portInput)
+        val connectionRow = row()
+        connectionRow.addView(settingButtonNew("حفظ") {
+            try { ps4Ip(); ftpPort(); saveAll(); setConnectionStatus("تم حفظ عنوان IP والمنفذ.", true) }
+            catch (e: Exception) { setConnectionStatus(e.message ?: "بيانات الاتصال غير صالحة.", false) }
+        })
+        connectionRow.addView(settingButtonNew("اختبار الاتصال") { saveAll(); testConnection() })
+        connectionSettings.addView(connectionRow)
+        connectionSettings.addView(Switch(this).apply {
+            text = "الاتصال تلقائياً عند فتح التطبيق"; textSize = 13f; setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean("auto_connect", true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("auto_connect", checked).apply()
+                if (checked && prefs.getString("ip", "").orEmpty().isNotBlank()) { saveAll(); window.decorView.post { if (!isFinishing) testConnection() } }
+            }
+        })
         settings.addView(connectionSettings)
 
-        val fileSettings = settingCard()
-        fileSettings.addView(text("📁 مدير الملفات", 16f, Color.WHITE, true))
-        fileSettings.addView(switchRow("تذكر آخر مجلد في مدير الملفات", "remember_path"))
-        fileSettings.addView(switchRow("إظهار الملفات المخفية", "show_hidden_files"))
-        settingAction(fileSettings, "🔐 صلاحية ملفات الهاتف") { requestPhoneStorageAccess() }
-        settings.addView(fileSettings)
+        val speedCard = settingCardNew("speed", "سرعة النقل")
+        val speedValue = prefs.getInt("transfer_limit_mbps", 0).coerceIn(0, 50)
+        val speedCaption = text(if (speedValue == 0) "الحد الأقصى: بدون حد" else "الحد الأقصى: ${speedValue} MB/s", 13f, Color.WHITE, true).apply { gravity = Gravity.END }
+        speedCard.addView(speedCaption)
+        speedCard.addView(SeekBar(this).apply {
+            max = 50; progress = speedValue
+            progressTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#1685FF"))
+            thumbTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#67C8FF"))
+            setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) { speedCaption.text = if (value == 0) "الحد الأقصى: بدون حد" else "الحد الأقصى: ${value} MB/s" }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    val value = seekBar?.progress ?: 0
+                    prefs.edit().putInt("transfer_limit_mbps", value).apply()
+                    setStatus(if (value == 0) "تم حفظ سرعة النقل: بدون حد." else "تم حفظ الحد الأقصى: ${value} MB/s")
+                }
+            })
+        })
+        speedCard.addView(settingCaptionNew("0 = بدون حد، ومن 1 إلى 50 MB/s."))
+        settings.addView(speedCard)
 
-        val safetySettings = settingCard()
-        safetySettings.addView(text("🛡️ التنبيهات والحماية", 16f, Color.WHITE, true))
-        safetySettings.addView(switchRow("تأكيد قبل حذف الملفات من PS4", "confirm_delete"))
-        safetySettings.addView(switchRow("تأكيد قبل مسح المهام غير النشطة", "confirm_clear_queue"))
-        safetySettings.addView(switchRow("تنبيه عند انخفاض البطارية", "battery_alert"))
-        safetySettings.addView(text("حد تنبيه البطارية", 13f, gray, false))
-        settingAction(safetySettings, "تغيير حد البطارية") { chooseBatteryThreshold() }
-        settings.addView(safetySettings)
+        val appearance = settingCardNew("palette", "المظهر")
+        val themeRow = row()
+        listOf("داكن" to "night", "فاتح" to "light", "تلقائي" to "auto").forEach { (label, value) ->
+            val b = settingButtonNew(label) { prefs.edit().putString("theme", value).apply(); recreate() }
+            if ((prefs.getString("theme", "night") ?: "night") == value) b.background = rounded(Color.parseColor("#075BD5"), 12f)
+            themeRow.addView(b)
+        }
+        appearance.addView(themeRow); settings.addView(appearance)
 
-        val notificationSettings = settingCard()
-        notificationSettings.addView(text("🔔 الإشعارات", 16f, Color.WHITE, true))
-        notificationSettings.addView(switchRow("أزرار التحكم في إشعار النقل", "notification_controls"))
-        notificationSettings.addView(text("عند إيقافها تختفي أزرار الإيقاف والاستئناف والإلغاء من إشعار خدمة النقل.", 12f, gray, false))
-        settings.addView(notificationSettings)
+        val notificationCard = settingCardNew("bell", "الإشعارات")
+        notificationCard.addView(Switch(this).apply {
+            text = "إشعارات النقل والتنبيهات"; textSize = 13f; setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean("notification_controls", true)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("notification_controls", checked).apply()
+                setStatus(if (checked) "تم تفعيل أزرار التحكم في إشعار النقل." else "تم إيقاف أزرار التحكم في إشعار النقل.")
+            }
+        })
+        settings.addView(notificationCard)
 
-        val appearance = settingCard()
-        appearance.addView(text("🎨 المظهر واللغة", 16f, Color.WHITE, true))
-        val appearanceActions = row()
-        appearanceActions.addView(smallBtn("🎨 تغيير السمة") { chooseTheme() })
-        appearanceActions.addView(smallBtn("🌐 اللغة") { chooseLanguage() })
-        appearance.addView(appearanceActions)
-        settings.addView(appearance)
+        val cacheCard = settingCardNew("folder", "التخزين المؤقت")
+        fun cacheBytesNew(file: java.io.File?): Long {
+            if (file == null || !file.exists()) return 0L
+            return if (file.isFile) file.length() else (file.listFiles()?.sumOf { cacheBytesNew(it) } ?: 0L)
+        }
+        val cacheSize = text("المستخدم: " + fmt(cacheBytesNew(cacheDir) + cacheBytesNew(externalCacheDir)), 12f, gray, false).apply { gravity = Gravity.END }
+        cacheCard.addView(cacheSize)
+        val clearCacheRow = row()
+        clearCacheRow.addView(settingButtonNew("مسح الذاكرة المؤقتة") {
+            try {
+                val before = cacheBytesNew(cacheDir) + cacheBytesNew(externalCacheDir)
+                cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+                externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }
+                cacheSize.text = "المستخدم: " + fmt(cacheBytesNew(cacheDir) + cacheBytesNew(externalCacheDir))
+                setStatus("تم مسح الذاكرة المؤقتة (" + fmt(before) + ").")
+            } catch (_: Exception) { setStatus("تعذر مسح بعض ملفات الذاكرة المؤقتة.") }
+        })
+        cacheCard.addView(clearCacheRow); settings.addView(cacheCard)
 
-        val history = settingCard()
-        history.addView(text("📊 السجل والإحصائيات", 16f, Color.WHITE, true))
-        history.addView(switchRow("حفظ سجل عمليات النقل", "history_enabled"))
-        settingAction(history, "📜 سجل النقل") { showHistory() }
-        val statsPrefs = getSharedPreferences("ps4", MODE_PRIVATE)
-        val statsEnglish = appLanguage() == "en"
-        statsBytesText = text((if (statsEnglish) "Data transferred: " else "البيانات المنقولة: ") + fmt(statsPrefs.getLong("stats_bytes", 0L)), 13f, gray, false)
-        statsCountText = text((if (statsEnglish) "Successful: " else "عمليات ناجحة: ") + statsPrefs.getInt("stats_success", 0) +
-            (if (statsEnglish) " • Failed: " else " • فاشلة: ") + statsPrefs.getInt("stats_failed", 0), 13f, gray, false)
-        history.addView(statsBytesText)
-        history.addView(statsCountText)
-        settings.addView(history)
-
-        val info = settingCard()
-        info.addView(text("ℹ عن التطبيق", 16f, Color.WHITE, true))
-        val aboutText = if (appLanguage() == "en") "PS4 Transfer Pro\nTransfer PKG files from your phone to PS4 over FTP\nDefault port: 2121" else "PS4 Transfer Pro\nنقل ملفات PKG من الهاتف إلى PS4 عبر FTP\nالمنفذ الافتراضي 2121"
-        info.addView(text(aboutText, 13f, gray, false))
-        settings.addView(info)
-        val usageAction = row()
-        usageAction.addView(smallBtn("📘 طريقة الاستخدام") { showUsageGuide() })
-        settings.addView(usageAction)
-
+        val about = settingCardNew("info", "حول التطبيق")
+        val appVersion = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "غير معروف" } catch (_: Exception) { "غير معروف" }
+        about.addView(text("PS4 Transfer Pro", 15f, Color.WHITE, true).apply { gravity = Gravity.END })
+        about.addView(settingCaptionNew("الإصدار $appVersion • نقل وإدارة الملفات عبر FTP."))
+        val aboutRow = row()
+        aboutRow.addView(settingButtonNew("معلومات التطبيق") {
+            AlertDialog.Builder(this).setTitle("حول PS4 Transfer Pro")
+                .setMessage("PS4 Transfer Pro\nالإصدار: $appVersion\nنقل الملفات وإدارة محتوى PS4 عبر FTP.")
+                .setPositiveButton("إغلاق", null).show()
+        })
+        aboutRow.addView(settingButtonNew("المساعدة") { showUsageGuide() })
+        about.addView(aboutRow); settings.addView(about)
         // ===== مكتبة تطبيقات PS4 =====
         val apps = page()
         val appsSearch = input("").apply {
@@ -1100,52 +1149,46 @@ class MainActivity : Activity() {
     }
 
     private fun applyTheme(theme: String) {
-        when (theme) {
-            "black" -> {
-                bg = Color.parseColor("#080808")
-                cardColor = Color.parseColor("#191919")
-                blue = Color.parseColor("#2F80ED")
-                green = Color.parseColor("#159D82")
-                amber = Color.parseColor("#C58B2A")
-                danger = Color.parseColor("#C6535B")
-                surfaceAlt = Color.parseColor("#242424")
-                gray = Color.parseColor("#D0D0D0")
+        val resolved = if (theme == "auto") {
+            val nightMode = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+            if (nightMode == android.content.res.Configuration.UI_MODE_NIGHT_YES) "night" else "light"
+        } else theme
+        when (resolved) {
+            "light" -> {
+                bg = Color.parseColor("#F1F5FB")
+                cardColor = Color.WHITE
+                blue = Color.parseColor("#1769D2")
+                green = Color.parseColor("#13856D")
+                amber = Color.parseColor("#A66A08")
+                danger = Color.parseColor("#B52E3A")
+                surfaceAlt = Color.parseColor("#E4EBF5")
+                gray = Color.parseColor("#52647D")
             }
-            "purple" -> {
-                bg = Color.parseColor("#140D22")
-                cardColor = Color.parseColor("#26183A")
-                blue = Color.parseColor("#A56BDE")
-                green = Color.parseColor("#2CA58D")
-                amber = Color.parseColor("#D49B43")
-                danger = Color.parseColor("#C65B78")
-                surfaceAlt = Color.parseColor("#342448")
-                gray = Color.parseColor("#C6B5D8")
+            "black" -> {
+                bg = Color.parseColor("#080808"); cardColor = Color.parseColor("#191919")
+                blue = Color.parseColor("#2F80ED"); green = Color.parseColor("#159D82")
+                amber = Color.parseColor("#C58B2A"); danger = Color.parseColor("#C6535B")
+                surfaceAlt = Color.parseColor("#242424"); gray = Color.parseColor("#D0D0D0")
             }
             else -> {
-                bg = Color.parseColor("#0B1220")
-                cardColor = Color.parseColor("#16213A")
-                blue = Color.parseColor("#2F80ED")
-                green = Color.parseColor("#16A085")
-                amber = Color.parseColor("#D99A32")
-                danger = Color.parseColor("#C6535B")
-                surfaceAlt = Color.parseColor("#202D43")
-                gray = Color.parseColor("#A8B6C8")
+                bg = Color.parseColor("#050D20"); cardColor = Color.parseColor("#0A1931")
+                blue = Color.parseColor("#2F80ED"); green = Color.parseColor("#16A085")
+                amber = Color.parseColor("#D99A32"); danger = Color.parseColor("#C6535B")
+                surfaceAlt = Color.parseColor("#142642"); gray = Color.parseColor("#C0D0E8")
             }
         }
     }
 
     private fun chooseTheme() {
-        val english = appLanguage() == "en"
-        val labels = if (english) arrayOf("Night blue", "Black", "Purple") else arrayOf("أزرق ليلي", "أسود", "بنفسجي")
-        val values = arrayOf("night", "black", "purple")
+        val labels = arrayOf("داكن", "فاتح", "تلقائي")
+        val values = arrayOf("night", "light", "auto")
         val current = getSharedPreferences("ps4", MODE_PRIVATE).getString("theme", "night")
         val selected = values.indexOf(current).coerceAtLeast(0)
-        AlertDialog.Builder(this).setTitle(tr("سمة التطبيق"))
+        AlertDialog.Builder(this).setTitle("المظهر")
             .setSingleChoiceItems(labels, selected) { dialog, which ->
                 getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("theme", values[which]).apply()
-                dialog.dismiss()
-                recreate()
-            }.setNegativeButton(tr("إلغاء"), null).show()
+                dialog.dismiss(); recreate()
+            }.setNegativeButton("إلغاء", null).show()
     }
 
     private fun chooseRetryLimit() {
@@ -5608,6 +5651,13 @@ runOnUiThread {
                                             val count = input.read(buffer)
                                             if (count < 0) break
                                             if (count == 0) continue
+                                            val capMbps = getSharedPreferences("ps4", MODE_PRIVATE).getInt("transfer_limit_mbps", 0)
+                                            if (capMbps > 0) {
+                                                val expectedMs = (((sent + count).toDouble() / (capMbps * 1024.0 * 1024.0)) * 1000.0).toLong()
+                                                val elapsedMs = android.os.SystemClock.elapsedRealtime() - startTime
+                                                val waitMs = expectedMs - elapsedMs
+                                                if (waitMs > 0L) try { Thread.sleep(waitMs.coerceAtMost(2000L)) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); throw InterruptedException("تم إيقاف النقل.") }
+                                            }
                                             out.write(buffer, 0, count)
                                             digest?.update(buffer, 0, count)
                                             sent += count
