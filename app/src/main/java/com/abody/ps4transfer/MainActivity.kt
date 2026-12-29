@@ -2547,7 +2547,7 @@ class MainActivity : Activity() {
                         setOnClickListener {
                             val versionText = item.version.ifBlank { "غير متاح" }
                             val categoryText = when (item.metadata?.category?.lowercase(Locale.ROOT)) {
-                                "gd", "gde", "gda" -> "لعبة"
+                                "gd", "gde" -> "لعبة"
                                 "ac" -> "تطبيق"
                                 "gp", "gdp", "gdl" -> "تحديث"
                                 else -> "غير متاح"
