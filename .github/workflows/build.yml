@@ -40,33 +40,6 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
 
-      - name: Capture transfer screen on Android emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: |
-            set -e
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell pm grant com.abody.ps4transfer android.permission.POST_NOTIFICATIONS || true
-            adb shell am start -n com.abody.ps4transfer/.MainActivity
-            sleep 8
-            adb shell input keyevent 4 || true
-            sleep 2
-            mkdir -p artifacts
-            adb exec-out screencap -p > artifacts/screen-1-transfer-emulator.png
-            test -s artifacts/screen-1-transfer-emulator.png
-
-      - name: Upload real emulator screenshot
-        uses: actions/upload-artifact@v4
-        with:
-          name: screen-1-transfer-emulator-screenshot
-          path: artifacts/screen-1-transfer-emulator.png
-
       - name: Run Android unit tests and lint
         run: gradle testDebugUnitTest lintDebug --stacktrace
 
@@ -92,3 +65,33 @@ jobs:
         with:
           name: PS4-Transfer-Pro-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Capture transfer screen on Android emulator
+        timeout-minutes: 8
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 300
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            set -e
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell pm grant com.abody.ps4transfer android.permission.POST_NOTIFICATIONS || true
+            adb shell am start -n com.abody.ps4transfer/.MainActivity
+            sleep 8
+            adb shell input keyevent 4 || true
+            sleep 2
+            mkdir -p artifacts
+            adb exec-out screencap -p > artifacts/screen-1-transfer-emulator.png
+            test -s artifacts/screen-1-transfer-emulator.png
+
+      - name: Upload real emulator screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: screen-1-transfer-emulator-screenshot
+          path: artifacts/screen-1-transfer-emulator.png
+
