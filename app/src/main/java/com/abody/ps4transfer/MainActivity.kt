@@ -397,6 +397,24 @@ class MainActivity : Activity() {
             override fun getIntrinsicHeight():Int=dp(sizeDp)
         }
 
+    private fun normalizeTextControls(parent: ViewGroup) {
+        for (index in 0 until parent.childCount) {
+            val child = parent.getChildAt(index)
+            if (child is TextView) {
+                child.includeFontPadding = false
+                child.setLineSpacing(0f, 1f)
+                child.gravity = child.gravity or Gravity.CENTER_VERTICAL
+                if (child is Button) {
+                    child.gravity = Gravity.CENTER
+                    child.setPadding(child.paddingLeft, dp(7), child.paddingRight, dp(7))
+                    child.minHeight = dp(44)
+                    child.minimumHeight = dp(44)
+                }
+            }
+            if (child is ViewGroup) normalizeTextControls(child)
+        }
+    }
+
     private fun rounded(color: Int, radius: Float): GradientDrawable {
         val d = GradientDrawable()
         d.setColor(color)
@@ -484,6 +502,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashReporter.install(applicationContext)
         val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
         fileGridMode = prefs.getBoolean("file_grid_mode", true)
         ps4AppsGridMode = prefs.getBoolean("ps4_apps_grid_mode", false)
@@ -1102,6 +1121,8 @@ class MainActivity : Activity() {
         window.statusBarColor = Color.parseColor("#050D20")
         window.navigationBarColor = Color.parseColor("#071329")
         setContentView(root)
+        normalizeTextControls(root)
+        CrashReporter.showPending(this)
         showPage(0)
         try {
             if (Build.VERSION.SDK_INT >= 33 &&
