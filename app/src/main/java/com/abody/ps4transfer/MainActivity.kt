@@ -83,6 +83,10 @@ class MainActivity : Activity() {
     private var amber = Color.parseColor("#D99A32")
     private var danger = Color.parseColor("#C6535B")
     private var surfaceAlt = Color.parseColor("#202D43")
+    private val appTypeface: Typeface by lazy {
+        try { Typeface.createFromAsset(assets, "fonts/cairo.ttf") }
+        catch (_: Exception) { Typeface.create("sans-serif", Typeface.NORMAL) }
+    }
 
     private lateinit var pages: MutableList<LinearLayout>
     private lateinit var navBtns: MutableList<TextView>
@@ -406,7 +410,7 @@ class MainActivity : Activity() {
         v.textSize = size
         v.setTextColor(color)
         v.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-        v.typeface = Typeface.create(if (bold) "sans-serif-medium" else "sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL)
+        v.typeface = Typeface.create(appTypeface, if (bold) Typeface.BOLD else Typeface.NORMAL)
         // Use one clean Android sans-serif family consistently, with Arabic glyph fallback.
         v.includeFontPadding = true
         v.setLineSpacing(2f, 1.04f)
