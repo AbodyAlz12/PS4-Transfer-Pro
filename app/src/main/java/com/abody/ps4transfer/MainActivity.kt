@@ -6174,7 +6174,8 @@ runOnUiThread {
         } else {
             listOf(
                 (if (english) "Move to PS4" else "نقل إلى PS4") to "إضافة الملف إلى قائمة الرفع ثم نقله إلى جهاز PS4.",
-                (if (english) "Copy to clipboard" else "نسخ إلى الحافظة") to "انسخ الملف ثم الصقه في تبويب الهاتف أو PS4.",
+                (if (english) "Copy to clipboard" else "نسخ") to "انسخ الملف ثم الصقه في تبويب الهاتف أو PS4.",
+                (if (english) "Download" else "تنزيل") to "حفظ نسخة في مجلد التنزيلات.",
                 (if (english) "Rename" else "إعادة تسمية") to "تغيير اسم الملف.",
                 (if (english) "Delete" else "حذف") to "حذف الملف من الهاتف.",
                 (if (english) "Information" else "معلومات") to "عرض تفاصيل الملف."
@@ -6205,12 +6206,31 @@ runOnUiThread {
                         runOnUiThread { pasteButton?.visibility = View.VISIBLE; updateFloatingPasteButton() }
                         setStatus("تم نسخ الملف من الهاتف. افتح تبويب PS4 واضغط زر اللصق الأسود العائم لنقله.")
                     }
-                    2 -> askName("الاسم الجديد") { renamePhoneFile(entry, it) }
-                    3 -> requestDeletePhoneFile(entry)
-                    4 -> showPhoneFileInformation(entry)
+                    2 -> downloadPhoneFile(entry)
+                    3 -> askName("الاسم الجديد") { renamePhoneFile(entry, it) }
+                    4 -> requestDeletePhoneFile(entry)
+                    5 -> showPhoneFileInformation(entry)
                 }
             }
         }
+    }
+
+    private fun downloadPhoneFile(entry: PhoneFileEntry) {
+        if (entry.uri.scheme != "file") { setStatus("مصدر الملف لا يدعم النسخ المباشر إلى التنزيلات."); return }
+        Thread {
+            try {
+                val source = File(entry.documentId)
+                val folder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (!folder.exists() && !folder.mkdirs()) throw Exception("تعذر إنشاء مجلد التنزيلات.")
+                var target = File(folder, source.name)
+                var index = 1
+                while (target.exists()) {
+                    target = File(folder, source.nameWithoutExtension + " (" + index++ + ")." + source.extension)
+                }
+                source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output, 256 * 1024) } }
+                setStatus("تم حفظ نسخة في التنزيلات: " + target.name)
+            } catch (e: Exception) { setStatus("تعذر تنزيل الملف: " + (e.message ?: "خطأ غير معروف")) }
+        }.start()
     }
 
     private fun showPhoneFileInformation(entry: PhoneFileEntry) {
