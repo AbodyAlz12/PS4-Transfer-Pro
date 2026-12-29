@@ -46,7 +46,8 @@ internal object Ps4ParamSfo {
         }
     } catch (_: Exception) { null }
 
-    internal fun parse(bytes: ByteArray): Metadata? = try {
+    internal fun parse(bytes: ByteArray): Metadata? {
+        return try {
         if (bytes.size < 20) return null
         val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         if (b.getInt(0) != 0x46535000) return null // "\u0000PSF"
@@ -80,5 +81,6 @@ internal object Ps4ParamSfo {
         Metadata(values["TITLE"]?.takeIf { it.isNotBlank() },
             values["APP_VER"]?.takeIf { it.isNotBlank() },
             values["CATEGORY"]?.takeIf { it.isNotBlank() })
-    } catch (_: Exception) { null }
+        } catch (_: Exception) { null }
+    }
 }
