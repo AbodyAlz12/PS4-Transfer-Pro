@@ -212,6 +212,7 @@ class MainActivity : Activity() {
     @Volatile private var liveTransferTotal = 0L
     @Volatile private var liveTransferSpeed = 0.0
     @Volatile private var liveTransferLastDataAt = 0L
+    @Volatile private var liveTransferStartedAt = 0L
     private val liveSpeedHandler = Handler(Looper.getMainLooper())
     private val liveSpeedTicker = object : Runnable {
         override fun run() {
@@ -969,9 +970,10 @@ class MainActivity : Activity() {
         }
         root.addView(navContainer)
 
-        window.statusBarColor = bg
-        window.navigationBarColor = Color.parseColor("#0F1A2E")
+        window.statusBarColor = Color.parseColor("#050D20")
+        window.navigationBarColor = Color.parseColor("#071329")
         setContentView(root)
+        showPage(0)
         try {
             if (Build.VERSION.SDK_INT >= 33 &&
                 checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
