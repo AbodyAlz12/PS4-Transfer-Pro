@@ -762,6 +762,13 @@ class MainActivity : Activity() {
         fileToolbar.addView(fileIcon("+", "مجلد جديد") {
             askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) }
         })
+        fileToolbar.addView(fileIcon("⬆", "اختيار ملفات للنقل إلى PS4") {
+            pickFiles()
+        })
+        fileToolbar.addView(fileIcon("🎮", "عرض ملفات PKG") {
+            searchTerm = ".pkg"
+            if (showingPhoneFiles) showPhoneFiles() else showFiles()
+        })
         fileViewModeButton = Button(this).apply {
             text = if (fileGridMode) "▦" else "☰"; textSize = 25f; isAllCaps = false
             setTextColor(Color.WHITE); background = rounded(surfaceAlt, 12f)
@@ -5771,6 +5778,50 @@ runOnUiThread {
     }
 
 
+    private fun addFileManagerOverview(folderCount: Int, pkgCount: Int, pkgBytes: Long, phone: Boolean) {
+        val panel = card().apply {
+            background = rounded(Color.parseColor("#14243B"), 18f)
+            setPadding(14, 12, 14, 12)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, 12) }
+        }
+        panel.addView(text(if (phone) "مساحة تخزين الهاتف" else "معلومات ملفات PS4", 14f, Color.WHITE, true))
+        if (phone) {
+            try {
+                val stats = android.os.StatFs(Environment.getExternalStorageDirectory().absolutePath)
+                val total = stats.totalBytes.coerceAtLeast(0L)
+                val free = stats.availableBytes.coerceAtLeast(0L)
+                val used = (total - free).coerceAtLeast(0L)
+                val percent = if (total > 0L) ((used * 100.0) / total).toInt().coerceIn(0, 100) else 0
+                panel.addView(text("المستخدم: " + fmt(used) + " من " + fmt(total) + "  •  المتاح: " + fmt(free), 12f, gray, false).apply {
+                    setPadding(0, 7, 0, 6)
+                })
+                val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    max = 100
+                    progress = percent
+                    progressTintList = android.content.res.ColorStateList.valueOf(blue)
+                    progressBackgroundTintList = android.content.res.ColorStateList.valueOf(surfaceAlt)
+                    layoutParams = LinearLayout.LayoutParams(-1, 8).apply { setMargins(0, 2, 0, 8) }
+                }
+                panel.addView(bar)
+            } catch (_: Exception) {
+                panel.addView(text("تعذر قراءة إحصائيات مساحة الهاتف.", 12f, gray, false))
+            }
+        } else {
+            panel.addView(text("سعة قرص PS4 لا يوفّرها اتصال FTP الحالي، لذلك لن نعرض رقماً تخمينياً.", 11f, gray, false).apply {
+                setPadding(0, 6, 0, 6)
+            })
+        }
+        val statsRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        statsRow.addView(text("📁 المجلدات: " + folderCount, 12f, Color.WHITE, true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        })
+        statsRow.addView(text("🎮 ملفات PKG: " + pkgCount + " • " + fmt(pkgBytes), 12f, Color.WHITE, true).apply {
+            gravity = Gravity.END
+        })
+        panel.addView(statsRow)
+        filesBox.addView(panel)
+    }
+
     private fun showFileManagerTools() {
         val choices = mutableListOf<Pair<String, String>>()
         choices.add("المجلد الرئيسي" to "الانتقال إلى بداية مساحة التخزين الحالية.")
@@ -5894,6 +5945,12 @@ runOnUiThread {
                     runOnUiThread {
                         if (showingPhoneFiles || currentPath != requestedPath || renderGeneration != remoteFilesRenderGeneration) return@runOnUiThread
                         filesBox.removeAllViews()
+                        addFileManagerOverview(
+                            sorted.count { it.second },
+                            sorted.count { !it.second && it.first.endsWith(".pkg", true) },
+                            sorted.filter { !it.second && it.first.endsWith(".pkg", true) }.sumOf { it.third },
+                            false
+                        )
                         var gridRow: LinearLayout? = null
                         var gridCount = 0
                         var renderedCount = 0
@@ -6083,6 +6140,12 @@ runOnUiThread {
                 runOnUiThread {
                     if (!showingPhoneFiles || phoneCurrentPath != current.absolutePath) return@runOnUiThread
                     filesBox.removeAllViews()
+                    addFileManagerOverview(
+                        sorted.count { it.isDirectory },
+                        sorted.count { !it.isDirectory && it.name.endsWith(".pkg", true) },
+                        sorted.filter { !it.isDirectory && it.name.endsWith(".pkg", true) }.sumOf { it.size },
+                        true
+                    )
                     var gridRow: LinearLayout? = null
                     var gridCount = 0
                     var displayed = 0
