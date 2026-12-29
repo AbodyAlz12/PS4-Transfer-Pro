@@ -2253,6 +2253,15 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun loadLocalPkgIconOnly(uri: Uri, target: ImageView) {
+        gameCoverExecutor.execute {
+            val icon = try { extractPkgIconFromUri(uri) } catch (_: Exception) { null }
+            if (icon != null) runOnUiThread {
+                if (!isFinishing && !isDestroyed && target.isAttachedToWindow) target.setImageBitmap(icon)
+            }
+        }
+    }
+
     private data class LocalPkgCard(val file: File, val metadata: Ps4ParamSfo.Metadata?) {
         val title: String get() = metadata?.title?.takeIf { it.isNotBlank() } ?: file.nameWithoutExtension
         val version: String get() = metadata?.appVersion.orEmpty()
@@ -2338,7 +2347,7 @@ class MainActivity : Activity() {
                             contentDescription = item.title
                         }
                         addView(cover)
-                        loadLocalGameCover(Uri.fromFile(item.file), cover)
+                        loadLocalPkgIconOnly(Uri.fromFile(item.file), cover)
                         addView(text(item.title, 12.5f, Color.WHITE, true).apply {
                             maxLines = 2
                             ellipsize = android.text.TextUtils.TruncateAt.END
