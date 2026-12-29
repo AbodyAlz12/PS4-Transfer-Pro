@@ -1009,6 +1009,7 @@ class MainActivity : Activity() {
                 .setPositiveButton("إغلاق", null).show()
         })
         aboutRow.addView(settingButtonNew("المساعدة") { showUsageGuide() })
+        aboutRow.addView(settingButtonNew("دعم التطبيق") { openSupportWallet() })
         about.addView(aboutRow); settings.addView(about)
         // ===== مكتبة تطبيقات PS4 =====
         val apps = page()
