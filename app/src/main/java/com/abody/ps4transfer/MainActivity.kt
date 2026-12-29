@@ -2401,8 +2401,15 @@ class MainActivity : Activity() {
         "Horizon Forbidden West", "Gran Turismo 7", "Uncharted 4", "Resident Evil 4"
     )
 
-    private fun versionParts(value: String): List<Int> =
-        Regex("\\d+").findAll(value).mapNotNull { it.value.toIntOrNull() }.toList()
+    private fun compareVersions(left: String, right: String): Int {
+        val a = Regex("\\d+").findAll(left).mapNotNull { it.value.toIntOrNull() }.toList()
+        val b = Regex("\\d+").findAll(right).mapNotNull { it.value.toIntOrNull() }.toList()
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val compared = (a.getOrElse(i) { 0 }).compareTo(b.getOrElse(i) { 0 })
+            if (compared != 0) return compared
+        }
+        return left.compareTo(right, ignoreCase = true)
+    }
 
     private fun renderLocalPkgApps() {
         if (!::ps4AppsBox.isInitialized || !::ps4AppsCategoryBar.isInitialized) return
@@ -2439,8 +2446,10 @@ class MainActivity : Activity() {
             }.filter { it.category != "غير مصنف" }
                 .groupBy { it.metadata?.title?.trim()?.lowercase(Locale.ROOT)?.takeIf(String::isNotBlank) ?: it.file.nameWithoutExtension.lowercase(Locale.ROOT) }
                 .values.mapNotNull { versions ->
-                    versions.maxWithOrNull(compareBy<LocalPkgCard> { versionParts(it.version) }
-                        .thenBy { it.file.lastModified() })
+                    versions.maxWithOrNull(Comparator { left, right ->
+                        compareVersions(left.version, right.version).takeIf { it != 0 }
+                            ?: left.file.lastModified().compareTo(right.file.lastModified())
+                    })
                 }.sortedBy { it.title.lowercase(Locale.ROOT) }
             runOnUiThread {
                 if (generation != ps4AppsRenderGeneration || isFinishing || isDestroyed) return@runOnUiThread
@@ -3975,7 +3984,7 @@ class MainActivity : Activity() {
         try {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
-                type = if (requestCode == 102) "application/vnd.playstation.package" else "*/*"
+                type = "*/*"
                 if (multiple) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
             }
