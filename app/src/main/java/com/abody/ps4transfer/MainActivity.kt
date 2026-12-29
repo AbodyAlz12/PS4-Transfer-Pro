@@ -2638,33 +2638,6 @@ class MainActivity : Activity() {
         renderLocalPkgApps()
     }
 
-    private fun showPs4AppsOptions() {
-        val labels = arrayOf(if (ps4AppsGridMode) "عرض كسطور" else "عرض كمربعات", "ترتيب حسب", "تصفية التطبيقات")
-        AlertDialog.Builder(this).setTitle("خيارات قائمة التطبيقات").setItems(labels) { _, which ->
-            when (which) {
-                0 -> { ps4AppsGridMode = !ps4AppsGridMode; getSharedPreferences("ps4", MODE_PRIVATE).edit().putBoolean("ps4_apps_grid_mode", ps4AppsGridMode).apply(); renderPs4Apps() }
-                1 -> choosePs4AppsSort()
-                2 -> choosePs4AppsFilter()
-            }
-        }.setNegativeButton("إغلاق", null).show()
-    }
-
-    private fun choosePs4AppsSort() {
-        val labels = arrayOf("الاسم من أ إلى ي", "الاسم من ي إلى أ", "الحجم من الأكبر للأصغر", "الحجم من الأصغر للأكبر", "الأحدث تحديثاً", "الأقدم تحديثاً")
-        val modes = arrayOf("name_asc", "name_desc", "size_desc", "size_asc", "date_desc", "date_asc")
-        AlertDialog.Builder(this).setTitle("ترتيب التطبيقات حسب").setSingleChoiceItems(labels, modes.indexOf(ps4AppsSortMode).coerceAtLeast(0)) { dialog, which ->
-            ps4AppsSortMode = modes[which]; dialog.dismiss(); renderPs4Apps()
-        }.setNegativeButton("إلغاء", null).show()
-    }
-
-    private fun choosePs4AppsFilter() {
-        val labels = arrayOf("كل التطبيقات", "ملفات PKG فقط", "المصادر فقط", "كبيرة الحجم (100 MB فأكثر)", "صغيرة الحجم (حتى 50 MB)")
-        val modes = arrayOf("all", "pkg", "source", "large", "small")
-        AlertDialog.Builder(this).setTitle("تصفية التطبيقات").setSingleChoiceItems(labels, modes.indexOf(ps4AppsFilterMode).coerceAtLeast(0)) { dialog, which ->
-            ps4AppsFilterMode = modes[which]; dialog.dismiss(); renderPs4Apps()
-        }.setNegativeButton("إلغاء", null).show()
-    }
-
     private fun isPs4AppSourceOnly(entry: Ps4AppEntry): Boolean {
         if (entry.uri.isNotBlank()) return false
         val path = try { URL(entry.url).path } catch (_: Exception) { "" }
