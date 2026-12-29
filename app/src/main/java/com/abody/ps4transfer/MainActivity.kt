@@ -122,6 +122,7 @@ class MainActivity : Activity() {
     private val periodicDiscovery = object : Runnable {
         override fun run() {
             if (isFinishing) return
+            if (::pages.isInitialized && pages.size > 4 && (pages[4].parent as View).visibility == View.VISIBLE) renderLocalPkgApps()
             if (::ipInput.isInitialized && !discoveryRunning && !queueRunning && !urlDownloadRunning && !phoneCopyRunning && directInstallServer == null && phoneCopyDataSocket == null) discover()
             discoveryHandler.postDelayed(this, 45000L)
         }
@@ -2474,9 +2475,8 @@ class MainActivity : Activity() {
                 }
                 if (visible.isEmpty()) {
                     ps4AppsBox.addView(text(
-                        if (entries.isEmpty()) "لم يتم العثور على ملفات PKG في الهاتف. ضع الملفات في مجلد أو اختر مجلداً من مدير الملفات." else "لا توجد ملفات ضمن هذا التصنيف.",
-                        13f, gray, false).apply { gravity = Gravity.CENTER; setPadding(dp(12), dp(28), dp(12), dp(28)) })
-                    return@runOnUiThread
+                        if (entries.isEmpty()) "لم يتم العثور على ملفات PKG مصنفة على الهاتف." else "لا توجد ملفات ضمن هذا التصنيف.",
+                        13f, gray, false).apply { gravity = Gravity.CENTER; setPadding(dp(12), dp(16), dp(12), dp(16)) })
                 }
                 var gridRow: LinearLayout? = null
                 var gridCount = 0
@@ -6869,6 +6869,7 @@ runOnUiThread {
         super.onResume()
         AppUpdateManager.installPending(this)
         if (::pages.isInitialized && pages.size > 2 && (pages[2].parent as View).visibility == View.VISIBLE && showingPhoneFiles && hasPhoneStorageAccess()) showPhoneFiles()
+        if (::pages.isInitialized && pages.size > 4 && (pages[4].parent as View).visibility == View.VISIBLE) renderLocalPkgApps()
         discoveryHandler.removeCallbacks(periodicDiscovery)
         discoveryHandler.postDelayed(periodicDiscovery, 1500L)
     }
