@@ -2390,8 +2390,8 @@ class MainActivity : Activity() {
         val version: String get() = metadata?.appVersion.orEmpty()
         val category: String get() = when (metadata?.category?.lowercase(Locale.ROOT)) {
             "gd", "gde" -> "الألعاب"
-            "ac" -> "التطبيقات"
-            "gp" -> "التحديثات"
+            "al" -> "التطبيقات"
+            "gp", "gdp", "gdl" -> "التحديثات"
             else -> "غير مصنف"
         }
     }
@@ -2556,7 +2556,7 @@ class MainActivity : Activity() {
                             val versionText = item.version.ifBlank { "غير متاح" }
                             val categoryText = when (item.metadata?.category?.lowercase(Locale.ROOT)) {
                                 "gd", "gde" -> "لعبة"
-                                "ac" -> "تطبيق"
+                                "al" -> "تطبيق"
                                 "gp", "gdp", "gdl" -> "تحديث"
                                 else -> "غير متاح"
                             }
