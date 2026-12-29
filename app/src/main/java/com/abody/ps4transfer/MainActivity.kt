@@ -2834,16 +2834,67 @@ class MainActivity : Activity() {
 
     private fun showPs4AppDetails(entry: Ps4AppEntry) {
         val sourceOnly = isPs4AppSourceOnly(entry)
-        val message = entry.description + "\n\nالتصنيف: " + entry.category +
-            "\nالإصدار: " + entry.version + "\nالحجم: " +
-            appSizeLabel(entry) +
-            "\nالمصدر: " + (if (sourceOnly) "صفحة المشروع الرسمية (لا يوجد رابط PKG مباشر)" else if (entry.url.isNotBlank()) "رابط PKG مباشر" else "ملف محفوظ على الهاتف")
-        showDarkDialog(AlertDialog.Builder(this).setTitle(entry.name).setMessage(message)
-            .setPositiveButton(if (sourceOnly) "فتح المصدر" else "تثبيت") { _, _ ->
-                if (sourceOnly) openPs4AppSource(entry) else showPs4AppInstallTarget(entry)
+        val dialogContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(22, 18, 22, 18)
+            background = rounded(bg, 22f)
+        }
+        val cover = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = rounded(surfaceAlt, 18f)
+            setImageResource(android.R.drawable.ic_menu_gallery)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 190
+            ).apply { setMargins(0, 0, 0, 16) }
+        }
+        loadPs4AppCover(entry.id, cover)
+        dialogContent.addView(cover)
+        dialogContent.addView(text(entry.name, 21f, Color.WHITE, true).apply {
+            setPadding(2, 4, 2, 8)
+        })
+        dialogContent.addView(text(entry.category + " • " + entry.version, 12f, gray, false))
+        val info = card().apply {
+            setPadding(16, 14, 16, 14)
+            addView(text("معلومات الحزمة", 15f, Color.WHITE, true))
+            addView(text("الحجم: " + appSizeLabel(entry), 13f, gray, false).apply { setPadding(0, 8, 0, 3) })
+            addView(text("نوع المصدر: " + (if (sourceOnly) "صفحة المشروع" else if (entry.uri.isNotBlank()) "ملف محلي" else "رابط PKG"), 13f, gray, false))
+            addView(text("معرّف العنصر: " + entry.id, 11f, gray, false).apply { setPadding(0, 5, 0, 0) })
+        }
+        dialogContent.addView(info)
+        dialogContent.addView(text("الوصف", 15f, Color.WHITE, true).apply { setPadding(2, 6, 2, 6) })
+        val description = ScrollView(this).apply {
+            isFillViewport = false
+            layoutParams = LinearLayout.LayoutParams(-1, 120)
+            addView(text(entry.description.ifBlank { "لا يوجد وصف إضافي لهذا العنصر." }, 13f, gray, false).apply {
+                setPadding(2, 4, 2, 12)
+            })
+        }
+        dialogContent.addView(description)
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 10, 0, 0)
+        }
+        actions.addView(smallBtn(if (sourceOnly) "فتح مصدر المشروع" else "نقل إلى PS4") {
+            if (sourceOnly) openPs4AppSource(entry) else showPs4AppInstallTarget(entry)
+        })
+        if (!sourceOnly) actions.addView(smallBtn("إضافة إلى قائمة الانتظار") {
+            if (entry.uri.isNotBlank()) {
+                enqueueFiles(listOf(Uri.parse(entry.uri)))
+            } else {
+                downloadPs4AppToDownloads(entry, true)
             }
-            .setNeutralButton("خيارات") { _, _ -> showPs4AppActions(entry) }
-            .setNegativeButton("إغلاق", null))
+        })
+        actions.addView(smallBtn("خيارات إضافية") { showPs4AppActions(entry) })
+        dialogContent.addView(actions)
+        val scroll = ScrollView(this).apply { addView(dialogContent) }
+        val dialog = AlertDialog.Builder(this).setView(scroll)
+            .setNegativeButton("إغلاق", null).create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
     }
 
     private fun showPs4AppInstallTarget(entry: Ps4AppEntry) {
