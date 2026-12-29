@@ -857,7 +857,62 @@ class MainActivity : Activity() {
 
         // ===== الإعدادات: أقسام منفصلة وخيارات مرتبطة بوظائف فعلية =====
         val settings = page()
+        val settingsHero = card().apply {
+            background = rounded(Color.parseColor("#172B49"), 22f)
+            setPadding(18, 17, 18, 17)
+        }
+        settingsHero.addView(text("مركز التحكم", 22f, Color.WHITE, true))
+        settingsHero.addView(text("تحكم في اتصال PS4 وأداء النقل والمظهر والإشعارات والتحديثات من مكان واحد.", 12f, gray, false).apply {
+            setPadding(0, 6, 0, 0)
+        })
+        settings.addView(settingsHero)
         settings.addView(text("الإعدادات والميزات", 19f, Color.WHITE, true))
+        val connectionQuick = settingCard()
+        connectionQuick.addView(text("🔌 اتصال جهاز PS4", 16f, Color.WHITE, true))
+        connectionQuick.addView(text("عنوان IP", 12f, gray, false))
+        val settingsIpInput = input(prefs.getString("ip", "192.168.1.50") ?: "192.168.1.50").apply {
+            hint = "192.168.1.50"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        connectionQuick.addView(settingsIpInput)
+        connectionQuick.addView(text("منفذ FTP", 12f, gray, false))
+        val settingsPortInput = input(prefs.getString("port", "2121") ?: "2121").apply {
+            hint = "2121"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        connectionQuick.addView(settingsPortInput)
+        settingAction(connectionQuick, "حفظ بيانات الاتصال") {
+            val host = settingsIpInput.text.toString().trim()
+            val portValue = settingsPortInput.text.toString().trim().toIntOrNull()
+            if (host.isBlank() || portValue == null || portValue !in 1..65535) {
+                Toast.makeText(this, "تحقق من عنوان IP ورقم المنفذ.", Toast.LENGTH_SHORT).show()
+            } else {
+                prefs.edit().putString("ip", host).putString("port", portValue.toString()).apply()
+                if (::ipInput.isInitialized) ipInput.setText(host)
+                if (::portInput.isInitialized) portInput.setText(portValue.toString())
+                Toast.makeText(this, "تم حفظ بيانات اتصال PS4.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        settingAction(connectionQuick, "اختبار الاتصال") {
+            val host = settingsIpInput.text.toString().trim()
+            val portValue = settingsPortInput.text.toString().trim().toIntOrNull()
+            if (host.isBlank() || portValue == null || portValue !in 1..65535) {
+                Toast.makeText(this, "تحقق من عنوان IP ورقم المنفذ.", Toast.LENGTH_SHORT).show()
+            } else {
+                prefs.edit().putString("ip", host).putString("port", portValue.toString()).apply()
+                if (::ipInput.isInitialized) ipInput.setText(host)
+                if (::portInput.isInitialized) portInput.setText(portValue.toString())
+                testConnection()
+            }
+        }
+        settings.addView(connectionQuick)
+        val speedProfileCard = settingCard()
+        speedProfileCard.addView(text("⚡ سرعة النقل", 16f, Color.WHITE, true))
+        speedProfileCard.addView(text("اختر نمط النقل المناسب للشبكة. لا يفرض التطبيق رقماً ثابتاً للسرعة؛ الأداء يتأثر بالشبكة وجهاز PS4.", 12f, gray, false))
+        settingAction(speedProfileCard, "تغيير نمط النقل") { chooseTransferProfile() }
+        settings.addView(speedProfileCard)
         val supportCard = settingCard()
         supportCard.addView(text("💙 ادعمنا", 16f, Color.WHITE, true))
         supportCard.addView(text("ساهم في استمرار تطوير التطبيق وتحسينه.", 13f, gray, false))
@@ -1144,6 +1199,16 @@ class MainActivity : Activity() {
                 surfaceAlt = Color.parseColor("#342448")
                 gray = Color.parseColor("#C6B5D8")
             }
+            "light" -> {
+                bg = Color.parseColor("#EEF2F7")
+                cardColor = Color.parseColor("#FFFFFF")
+                blue = Color.parseColor("#2468C9")
+                green = Color.parseColor("#13866F")
+                amber = Color.parseColor("#B7791F")
+                danger = Color.parseColor("#B83E4B")
+                surfaceAlt = Color.parseColor("#DCE5F0")
+                gray = Color.parseColor("#526174")
+            }
             else -> {
                 bg = Color.parseColor("#0B1220")
                 cardColor = Color.parseColor("#16213A")
@@ -1159,8 +1224,8 @@ class MainActivity : Activity() {
 
     private fun chooseTheme() {
         val english = appLanguage() == "en"
-        val labels = if (english) arrayOf("Night blue", "Black", "Purple") else arrayOf("أزرق ليلي", "أسود", "بنفسجي")
-        val values = arrayOf("night", "black", "purple")
+        val labels = if (english) arrayOf("Night blue", "Black", "Purple", "Light") else arrayOf("أزرق ليلي", "أسود", "بنفسجي", "فاتح")
+        val values = arrayOf("night", "black", "purple", "light")
         val current = getSharedPreferences("ps4", MODE_PRIVATE).getString("theme", "night")
         val selected = values.indexOf(current).coerceAtLeast(0)
         AlertDialog.Builder(this).setTitle(tr("سمة التطبيق"))
@@ -1169,6 +1234,21 @@ class MainActivity : Activity() {
                 dialog.dismiss()
                 recreate()
             }.setNegativeButton(tr("إلغاء"), null).show()
+    }
+
+    private fun chooseTransferProfile() {
+        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        val current = if (prefs.getBoolean("stable", false)) 1 else 0
+        val labels = arrayOf("أولوية السرعة القصوى", "أولوية استقرار الاتصال")
+        showDarkDialog(AlertDialog.Builder(this).setTitle("نمط سرعة النقل")
+            .setSingleChoiceItems(labels, current) { dialog, which ->
+                prefs.edit()
+                    .putBoolean("max_speed", which == 0)
+                    .putBoolean("stable", which == 1)
+                    .apply()
+                dialog.dismiss()
+                Toast.makeText(this, if (which == 0) "تم اختيار أولوية السرعة." else "تم اختيار أولوية الاستقرار.", Toast.LENGTH_SHORT).show()
+            }.setNegativeButton("إلغاء", null))
     }
 
     private fun chooseRetryLimit() {
