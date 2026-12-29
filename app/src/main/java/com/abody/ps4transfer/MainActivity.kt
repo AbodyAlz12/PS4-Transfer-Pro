@@ -4876,67 +4876,110 @@ runOnUiThread {
             val failed = snapshot.count { it.state == "failed" }
             val waiting = snapshot.count { it.state == "queued" || it.state == "running" || it.state == "paused" }
             val english = appLanguage() == "en"
-            queueSummary.text = if (english) "Total: ${snapshot.size} • Waiting: $waiting • Done: $done • Failed: $failed" else "الإجمالي: " + snapshot.size + " • قيد الانتظار: " + waiting + " • مكتمل: " + done + " • فاشل: " + failed
+            queueSummary.text = if (english) "Total: ${snapshot.size} • Waiting: $waiting • Done: $done • Failed: $failed" else "الإجمالي: ${snapshot.size} • قيد الانتظار: $waiting • مكتمل: $done • فاشل: $failed"
+
             val currentTask = snapshot.firstOrNull { it.state == "running" }
-            val visibleTasks = snapshot.filter { it.state == "running" || it.state == "queued" || it.state == "failed" }
-                .take(5)
-            if (currentTask == null && visibleTasks.isEmpty()) {
+            val queuedTasks = snapshot.filter { it.state == "queued" || it.state == "paused" || it.state == "failed" }
+            if (currentTask != null) {
+                val activeCard = card().apply { background = rounded(Color.parseColor("#102B3A"), 20f) }
+                activeCard.addView(text("النقل الجاري", 16f, green, true))
+                activeCard.addView(text(currentTask.name, 14f, Color.WHITE, true).apply {
+                    maxLines = 2; setPadding(0, 8, 0, 6)
+                })
+                val percent = if (currentTask.size > 0L) (currentTask.sent * 100L / currentTask.size).toInt().coerceIn(0, 100) else 0
+                activeCard.addView(text(fmt(currentTask.sent) + " / " + fmt(currentTask.size) + " • " + percent + "%", 12f, gray, false))
+                val activeProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+                activeProgress.max = 100
+                activeProgress.progress = percent
+                activeProgress.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 12).apply {
+                    topMargin = 10; bottomMargin = 10
+                }
+                activeCard.addView(activeProgress)
+                activeProgressBar = activeProgress
+                val liveSpeed = if (liveTransferLastDataAt > 0L &&
+                    android.os.SystemClock.elapsedRealtime() - liveTransferLastDataAt < 900L) liveTransferSpeed else 0.0
+                activeCard.addView(text(
+                    String.format(Locale.US, "%.2f MB/s", liveSpeed / 1048576.0) +
+                        if (queuePaused) " • متوقف مؤقتاً" else " • جارٍ النقل",
+                    12f, if (queuePaused) amber else green, true
+                ))
+                val controls = row().apply { gravity = Gravity.CENTER_VERTICAL }
+                controls.addView(smallBtn(if (queuePaused) "استئناف النقل" else "إيقاف مؤقت") { pauseQueue() })
+                controls.addView(smallBtn("إلغاء النقل") { confirmCancelTask(currentTask.id, currentTask.name) })
+                activeCard.addView(controls)
+                queueBox.addView(activeCard)
+            } else if (queuedTasks.isEmpty()) {
                 queueBox.addView(text("لا توجد مهام نشطة. أضف ملفات PKG للبدء.", 13f, gray, false))
             }
-            for (task in visibleTasks) {
-                val c = LinearLayout(this)
-                c.orientation = LinearLayout.VERTICAL
-                c.background = rounded(surfaceAlt, 16f)
-                c.setPadding(16, 14, 16, 14)
-                val gameRow = row()
+
+            if (queuedTasks.isNotEmpty()) {
+                queueBox.addView(text("الملفات المنتظرة", 16f, Color.WHITE, true).apply {
+                    setPadding(0, 12, 0, 10)
+                })
+            }
+            queuedTasks.forEachIndexed { index, task ->
+                val item = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = rounded(surfaceAlt, 16f)
+                    setPadding(14, 12, 14, 12)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = 10 }
+                }
+                val header = row().apply { gravity = Gravity.CENTER_VERTICAL }
+                val cover = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = rounded(cardColor, 10f)
+                    setImageDrawable(android.graphics.drawable.ColorDrawable(cardColor))
+                    layoutParams = LinearLayout.LayoutParams(62, 62).apply { marginEnd = 10 }
+                }
                 val titleId = Regex("(?i)(CUSA[0-9]{5}|PPSA[0-9]{5})").find(task.name)?.value?.uppercase(Locale.US)
-                val cover = ImageView(this)
-                cover.scaleType = ImageView.ScaleType.CENTER_CROP
-                cover.background = rounded(cardColor, 10f)
-                cover.setImageDrawable(android.graphics.drawable.ColorDrawable(cardColor))
-                val coverParams = LinearLayout.LayoutParams(76, 76)
-                coverParams.setMargins(0, 0, 12, 6)
-                cover.layoutParams = coverParams
-                gameRow.addView(cover)
+                header.addView(cover)
                 if (titleId != null) {
                     val cached = gameCoverCache[titleId]
                     if (cached != null) cover.setImageBitmap(cached) else loadGameCover(titleId, cover)
-                } else {
-                    loadLocalGameCover(task.uri, cover)
+                } else loadLocalGameCover(task.uri, cover)
+                val details = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 }
-                val info = LinearLayout(this)
-                info.orientation = LinearLayout.VERTICAL
-                info.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                val titleView = text(task.name, 13f, Color.WHITE, true)
-                info.addView(titleView)
-                info.addView(text(titleId ?: "ملف PKG", 10f, gray, false))
-                info.addView(text(when (task.state) {
-                    "running" -> "جارٍ النقل"
-                    "queued" -> "في الانتظار"
-                    "failed" -> "فشل"
-                    else -> task.state
-                }, 11f, if (task.state == "failed") danger else if (task.state == "running") green else gray, true))
-                gameRow.addView(info)
-                c.addView(gameRow)
-                val percent = if (task.size > 0) (task.sent * 100 / task.size).toInt().coerceIn(0, 100) else 0
-                val detail = text(fmt(task.sent) + " / " + fmt(task.size) + "  •  " + percent + "%", 12f, gray, false)
-                detail.setPadding(0, 8, 0, 4)
-                c.addView(detail)
-                val taskProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-                taskProgress.max = 100
-                taskProgress.progress = percent
-                c.addView(taskProgress)
-                val cancelRow = row()
-                cancelRow.addView(smallBtn("إلغاء وإزالة من القائمة") { confirmCancelTask(task.id, task.name) })
-                c.addView(cancelRow)
-                if (task.error.isNotBlank()) c.addView(text(task.error, 11f, danger, false))
-                val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                lp.setMargins(0, 0, 0, 10)
-                c.layoutParams = lp
-                if (task.state == "running") activeProgressBar = taskProgress
-                queueBox.addView(c)
+                details.addView(text(task.name, 13f, Color.WHITE, true).apply { maxLines = 2 })
+                details.addView(text(titleId ?: "ملف PKG", 10f, gray, false))
+                details.addView(text(
+                    when (task.state) { "failed" -> "فشل النقل"; "paused" -> "متوقف مؤقتاً"; else -> "في الانتظار" },
+                    11f, if (task.state == "failed") danger else gray, true
+                ))
+                header.addView(details)
+                item.addView(header)
+                val percent = if (task.size > 0L) (task.sent * 100L / task.size).toInt().coerceIn(0, 100) else 0
+                item.addView(text(fmt(task.size) + " • " + percent + "%", 11f, gray, false).apply {
+                    setPadding(0, 8, 0, 4)
+                })
+                val actions = row().apply { gravity = Gravity.CENTER_VERTICAL }
+                actions.addView(smallBtn("↑") { moveQueuedTask(task.id, -1) })
+                actions.addView(smallBtn("↓") { moveQueuedTask(task.id, 1) })
+                actions.addView(smallBtn("حذف") { confirmCancelTask(task.id, task.name) })
+                item.addView(actions)
+                queueBox.addView(item)
+            }
+            if (failed > 0) {
+                queueBox.addView(smallBtn("إعادة محاولة الملفات الفاشلة") { retryFailedTasks() })
             }
         }
+    }
+
+    private fun moveQueuedTask(taskId: String, direction: Int) {
+        synchronized(queueLock) {
+            val index = transferQueue.indexOfFirst { it.id == taskId }
+            if (index < 0) return
+            val target = index + direction
+            if (target !in transferQueue.indices) return
+            if (transferQueue[index].state == "running" || transferQueue[target].state == "running") return
+            val task = transferQueue.removeAt(index)
+            transferQueue.add(target, task)
+            persistQueueLocked()
+        }
+        renderQueue()
     }
 
     private fun decodeCoverBitmap(bytes: ByteArray): Bitmap? {
