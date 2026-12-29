@@ -63,8 +63,8 @@ internal object Ps4ParamSfo {
             val dataOffset = b.getInt(p + 12).toLong() and 0xffffffffL
             val keyAt = keyBase + keyOffset
             val valueAt = dataBase + dataOffset
-            if (keyAt !in 0 until bytes.size.toLong() || length > bytes.size ||
-                valueAt < 0L || valueAt + length > bytes.size) continue
+            if (keyAt < 0L || keyAt >= bytes.size.toLong() || length > bytes.size.toLong() ||
+                valueAt < 0L || valueAt + length > bytes.size.toLong()) continue
             var keyEnd = keyAt.toInt()
             while (keyEnd < bytes.size && bytes[keyEnd] != 0.toByte()) keyEnd++
             if (keyEnd == bytes.size) continue
