@@ -2442,20 +2442,41 @@ class MainActivity : Activity() {
                         })
                         setOnClickListener {
                             val versionText = item.version.ifBlank { "غير متاح" }
-                            val categoryText = item.metadata?.category?.let { it.ifBlank { "غير متاح" } } ?: "غير متاح"
-                            AlertDialog.Builder(this@MainActivity)
-                                .setTitle(item.title)
-                                .setMessage("اسم الملف: ${item.file.name}\nالإصدار: $versionText\nالتصنيف: $categoryText\nالحجم: ${fmt(item.file.length())}")
+                            val categoryText = when (item.metadata?.category?.lowercase(Locale.ROOT)) {
+                                "gd", "gde", "gda" -> "لعبة"
+                                "ac" -> "تطبيق"
+                                "gp", "gdp", "gdl" -> "تحديث"
+                                else -> "غير متاح"
+                            }
+                            val details = LinearLayout(this@MainActivity).apply {
+                                orientation = LinearLayout.VERTICAL
+                                setPadding(dp(20), dp(12), dp(20), dp(8))
+                            }
+                            details.addView(text("اسم الملف", 12f, gray, false))
+                            details.addView(text(item.file.name, 12f, Color.WHITE, false).apply {
+                                textDirection = View.TEXT_DIRECTION_LTR
+                                maxLines = 1
+                                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                                includeFontPadding = false
+                            })
+                            details.addView(text("الإصدار: $versionText\nالتصنيف: $categoryText\nالحجم: ${fmt(item.file.length())}", 14f, Color.WHITE, false))
+                            val dialog = AlertDialog.Builder(this@MainActivity).setTitle(item.title).setView(details)
                                 .setPositiveButton("نقل") { _, _ -> enqueueFiles(listOf(Uri.fromFile(item.file))) }
-                                .setNegativeButton("إغلاق", null).show()
+                                .setNegativeButton("إغلاق", null).create()
+                            dialog.setOnShowListener {
+                                dialog.window?.setBackgroundDrawable(rounded(cardColor, 22f).apply {
+                                    setStroke(dp(1), Color.parseColor("#2F80ED"))
+                                })
+                            }
+                            dialog.show()
                         }
                     }
-                    if (gridRow == null || gridCount >= 2) {
+                    if (gridRow == null || gridCount >= 3) {
                         gridRow = row().apply { gravity = Gravity.TOP; layoutParams = LinearLayout.LayoutParams(-1, -2) }
                         ps4AppsBox.addView(gridRow)
                         gridCount = 0
                     }
-                    card.layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
+                    card.layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }
                     gridRow?.addView(card)
                     gridCount++
                 }
@@ -4516,10 +4537,13 @@ runOnUiThread {
     }
 
     private fun fmt(bytes: Long): String {
-        if (bytes < 1024) return bytes.toString() + " B"
-        if (bytes < 1024 * 1024) return String.format(Locale.US, "%.1f KB", bytes / 1024.0)
-        if (bytes < 1024L * 1024 * 1024) return String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
-        return String.format(Locale.US, "%.2f GB", bytes / 1073741824.0)
+        val value = when {
+            bytes < 1024 -> bytes.toString() + " B"
+            bytes < 1024L * 1024 -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
+            bytes < 1024L * 1024 * 1024 -> String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
+            else -> String.format(Locale.US, "%.2f GB", bytes / 1073741824.0)
+        }
+        return "\u2066$value\u2069"
     }
 
     private fun formatEta(secondsRaw: Long): String {
