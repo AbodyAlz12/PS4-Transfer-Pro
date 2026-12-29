@@ -4573,20 +4573,16 @@ runOnUiThread {
             // PS4 FTP servers sometimes advertise an unreachable or private PASV host.
             val targetIp = if (advertisedIp == "0.0.0.0" || advertisedIp.startsWith("127.") ||
                 advertisedIp.startsWith("169.254.") || advertisedIp != host) host else advertisedIp
-            val ds = Socket()
-            try {
-                ds.connect(InetSocketAddress(targetIp, dataPort), 10000)
-                ds.soTimeout = ioTimeout
-                ds.tcpNoDelay = true
-                val bufferSize = if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("max_speed", true)) 4 * 1024 * 1024 else 256 * 1024
-                try { ds.sendBufferSize = bufferSize } catch (_: Exception) {}
-                try { ds.receiveBufferSize = bufferSize } catch (_: Exception) {}
-                dataSockets.add(ds)
-                return ds
+            val ds = try {
+                TransferSocketPipeline.connect(targetIp, dataPort, ioTimeout)
             } catch (e: Exception) {
-                try { ds.close() } catch (_: Exception) {}
                 throw Exception("تعذر فتح قناة بيانات FTP على $targetIp:$dataPort: ${e.message}", e)
             }
+            val bufferSize = if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("max_speed", true)) 4 * 1024 * 1024 else 256 * 1024
+            try { ds.sendBufferSize = bufferSize } catch (_: Exception) {}
+            try { ds.receiveBufferSize = bufferSize } catch (_: Exception) {}
+            dataSockets.add(ds)
+            return ds
         }
 
         fun close() {
