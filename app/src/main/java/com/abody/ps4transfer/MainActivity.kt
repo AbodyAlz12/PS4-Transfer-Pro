@@ -677,7 +677,20 @@ class MainActivity : Activity() {
 
         // ===== الملفات =====
         val files = page()
-        files.addView(text("مدير الملفات", 19f, Color.WHITE, true))
+        val filesHeader = card().apply {
+            background = rounded(Color.parseColor("#172B49"), 22f)
+            setPadding(18, 16, 18, 16)
+        }
+        filesHeader.addView(text("مدير الملفات", 21f, Color.WHITE, true))
+        filesHeader.addView(text("تصفح ملفات الهاتف وجهاز PS4، وانسخ الملفات وانقلها ونظّم المجلدات من مكان واحد.", 12f, gray, false).apply {
+            setPadding(0, 7, 0, 3)
+        })
+        filesHeader.addView(text("📁  الهاتف  •  PS4", 12f, Color.WHITE, true).apply {
+            background = rounded(surfaceAlt, 12f)
+            setPadding(12, 9, 12, 9)
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { topMargin = 12 }
+        })
+        files.addView(filesHeader)
         val sourceTabs = row().apply { gravity = Gravity.CENTER }
         phoneSourceTab = text("الهاتف", 15f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
