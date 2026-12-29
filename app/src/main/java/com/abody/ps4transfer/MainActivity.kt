@@ -403,6 +403,7 @@ class MainActivity : Activity() {
         v.text = tr(t)
         v.textSize = size
         v.setTextColor(color)
+        v.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
         if (bold) v.typeface = Typeface.DEFAULT_BOLD
         // Keep Arabic/emoji glyph descenders inside their measured line bounds.
         v.includeFontPadding = true
