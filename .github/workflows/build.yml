@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -70,9 +70,9 @@ jobs:
         timeout-minutes: 8
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 33
+          api-level: 28
           target: google_apis
-          arch: x86_64
+          arch: x86
           profile: pixel_2
           emulator-boot-timeout: 300
           disable-animations: true
