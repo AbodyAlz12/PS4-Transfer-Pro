@@ -542,9 +542,12 @@ class MainActivity : Activity() {
         home.addView(connectionCard)
 
         val transferCard=outlinedCard()
-        val transferHeading=row().apply{gravity=Gravity.CENTER_VERTICAL}
+        val transferHeading=row().apply{gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL}
         transferHeading.addView(text("النقل الجاري",17f,Color.WHITE,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
-        statusText=text("جاهز لبدء النقل",11f,Color.parseColor("#67B6FF"),true)
+        statusText=text("جاهز لبدء النقل",10.5f,Color.parseColor("#67B6FF"),true).apply {
+            maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;gravity=Gravity.START
+            layoutParams=LinearLayout.LayoutParams(dp(112),-2)
+        }
         transferHeading.addView(statusText);transferCard.addView(transferHeading)
         activeTransferNameText=text("لا يوجد نقل جارٍ",12f,Color.parseColor("#A9BCD8"),false).apply{setPadding(0,dp(8),0,dp(4));maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
         transferCard.addView(activeTransferNameText)
@@ -1104,10 +1107,10 @@ class MainActivity : Activity() {
     }
 
     private fun appLanguage(): String {
-        val saved = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "system") ?: "system"
+        val saved = getSharedPreferences("ps4", MODE_PRIVATE).getString("language", "ar") ?: "ar"
         if (saved != "system") return saved
         val systemLanguage = Locale.getDefault().language.lowercase(Locale.ROOT)
-        return if (systemLanguage in setOf("ar", "en", "es")) systemLanguage else "en"
+        return if (systemLanguage in setOf("ar", "en", "es")) systemLanguage else "ar"
     }
 
     private fun chooseLanguage() {
