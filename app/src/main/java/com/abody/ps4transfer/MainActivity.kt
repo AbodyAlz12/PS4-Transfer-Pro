@@ -1040,12 +1040,6 @@ class MainActivity : Activity() {
         appsSearch.includeFontPadding = true
         appsSearch.textSize = 16f
         appsSearchRow.addView(appsSearch)
-        appsSearchRow.addView(text("⋮", 23f, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
-            layoutParams = FrameLayout.LayoutParams(44, 48, Gravity.LEFT or Gravity.CENTER_VERTICAL).apply { leftMargin = 12 }
-            contentDescription = "خيارات العرض والترتيب والتصفية"
-            setOnClickListener { showPs4AppsOptions() }
-        })
         apps.addView(appsSearchRow)
         val categoryScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
