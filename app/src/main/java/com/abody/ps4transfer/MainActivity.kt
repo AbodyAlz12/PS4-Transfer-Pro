@@ -85,10 +85,20 @@ class MainActivity : Activity() {
 
     private lateinit var pages: MutableList<LinearLayout>
     private lateinit var navBtns: MutableList<TextView>
+    private var homeConnectionStatus: TextView? = null
+    private var homeIpValue: TextView? = null
+    private var homeHistoryBox: LinearLayout? = null
+    private var transferPercentText: TextView? = null
+    private var transferCurrentSpeedText: TextView? = null
+    private var transferEtaText: TextView? = null
+    private var transferAverageText: TextView? = null
+    private var transferFilesText: TextView? = null
+    @Volatile private var ps4ConnectionVerified = false
+    @Volatile private var liveTransferStartedAt = 0L
     private var navContainer: FrameLayout? = null
     private var navIndicator: View? = null
     private var selectedPageIndex: Int = 0
-    private val navPageIndices = listOf(0, 1, 2, 4)
+    private val navPageIndices = listOf(3, 2, 4, 0)
     private var phoneCurrentPath: String = Environment.getExternalStorageDirectory().absolutePath
     private val gameCoverFtpLock = Any()
     private lateinit var ipInput: EditText
@@ -212,10 +222,16 @@ class MainActivity : Activity() {
             val remaining = (liveTransferTotal - liveTransferSent).coerceAtLeast(0L)
             val eta = if (speed > 1.0 && remaining > 0L) formatEta(kotlin.math.ceil(remaining / speed).toLong())
                 else if (remaining == 0L) "0 ثانية" else "جارٍ انتظار البيانات..."
-            speedText.text = liveTransferName + "\n" + fmt(liveTransferSent) +
-                (if (liveTransferTotal > 0L) " / " + fmt(liveTransferTotal) else "") +
-                " • " + String.format(Locale.US, "%.2f MB/s", speed / 1048576.0) +
-                "\nالوقت المتبقي: " + eta
+            val percent = if (liveTransferTotal > 0L) (liveTransferSent * 100L / liveTransferTotal).toInt().coerceIn(0, 100) else 0
+            val elapsedSeconds = ((now - liveTransferStartedAt).coerceAtLeast(1L) / 1000.0)
+            val average = if (liveTransferStartedAt > 0L) liveTransferSent / elapsedSeconds else 0.0
+            transferPercentText?.text = "$percent%"
+            transferCurrentSpeedText?.text = String.format(Locale.US, "%.2f MB/s", speed / 1048576.0)
+            transferEtaText?.text = if (liveTransferTotal > 0L) eta else "غير متاح"
+            transferAverageText?.text = if (liveTransferStartedAt > 0L) String.format(Locale.US, "%.2f MB/s", average / 1048576.0) else "—"
+            transferFilesText?.text = synchronized(queueLock) { transferQueue.count { it.state == "queued" || it.state == "running" || it.state == "paused" }.toString() }
+            if (::progress.isInitialized) { progress.max = 1000; progress.progress = if (liveTransferTotal > 0L) (liveTransferSent * 1000L / liveTransferTotal).toInt().coerceIn(0, 1000) else 0 }
+            speedText.text = liveTransferName
             liveSpeedHandler.postDelayed(this, 200L)
         }
     }
@@ -324,6 +340,50 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun outlinedCard(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.parseColor("#0B1B36"), Color.parseColor("#071329"))).apply {
+            cornerRadius = dp(18).toFloat(); setStroke(dp(1), Color.parseColor("#315B91"))
+        }
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
+    }
+
+    private fun materialIconDrawable(name: String, tint: Int, sizeDp: Int = 22): android.graphics.drawable.Drawable =
+        object : android.graphics.drawable.Drawable() {
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tint; style = Paint.Style.STROKE; strokeWidth = 1.9f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+            override fun draw(canvas: Canvas) {
+                val b = bounds; if (b.width() <= 0 || b.height() <= 0) return
+                canvas.save(); canvas.translate(b.left.toFloat(), b.top.toFloat()); canvas.scale(b.width()/24f,b.height()/24f)
+                val p = Path()
+                when (name) {
+                    "bell" -> { p.moveTo(18,16); p.lineTo(6,16); p.quadTo(8,14,8,10); p.lineTo(8,9); p.quadTo(8,5,12,4); p.quadTo(16,5,16,9); p.lineTo(16,10); p.quadTo(16,14,18,16); canvas.drawPath(p,paint); canvas.drawArc(10,17,14,21,0f,180f,false,paint); paint.style=Paint.Style.FILL; canvas.drawCircle(19f,5f,2f,paint); paint.style=Paint.Style.STROKE }
+                    "more" -> { paint.style=Paint.Style.FILL; canvas.drawCircle(12f,5f,1.8f,paint); canvas.drawCircle(12f,12f,1.8f,paint); canvas.drawCircle(12f,19f,1.8f,paint); paint.style=Paint.Style.STROKE }
+                    "wifi" -> { canvas.drawArc(3,4,21,22,220f,100f,false,paint); canvas.drawArc(6,7,18,19,220f,100f,false,paint); paint.style=Paint.Style.FILL; canvas.drawCircle(12f,17f,1.4f,paint); paint.style=Paint.Style.STROKE; canvas.drawRoundRect(4f,17f,20f,22f,2f,2f,paint) }
+                    "speed" -> { canvas.drawArc(3,4,21,22,180f,180f,false,paint); canvas.drawLine(12f,13f,17f,8f,paint); paint.style=Paint.Style.FILL; canvas.drawCircle(12f,13f,1.7f,paint); paint.style=Paint.Style.STROKE }
+                    "folder" -> { p.moveTo(3,7); p.lineTo(10,7); p.lineTo(12,9); p.lineTo(21,9); p.quadTo(22,9,22,11); p.lineTo(20,19); p.quadTo(20,20,18,20); p.lineTo(5,20); p.quadTo(3,20,3,18); p.close(); canvas.drawPath(p,paint) }
+                    "pause" -> { canvas.drawCircle(12f,12f,9f,paint); paint.strokeWidth=2.6f; canvas.drawLine(9f,8f,9f,16f,paint); canvas.drawLine(15f,8f,15f,16f,paint) }
+                    "history" -> { p.moveTo(4,8); p.lineTo(4,3); p.lineTo(9,3); canvas.drawPath(p,paint); canvas.drawArc(3,3,21,21,300f,300f,false,paint); canvas.drawLine(12f,7f,12f,12f,paint); canvas.drawLine(12f,12f,16f,14f,paint) }
+                    "settings" -> { canvas.drawCircle(12f,12f,4f,paint); for(i in 0..7){val a=Math.toRadians(i*45.0);canvas.drawLine(12+kotlin.math.cos(a).toFloat()*6,12+kotlin.math.sin(a).toFloat()*6,12+kotlin.math.cos(a).toFloat()*9,12+kotlin.math.sin(a).toFloat()*9,paint)} }
+                    "apps" -> { for(x in listOf(4f,13f)) for(y in listOf(4f,13f)) canvas.drawRoundRect(x,y,x+7,y+7,1.5f,1.5f,paint) }
+                    "transfer" -> { p.moveTo(4,8);p.lineTo(19,8);p.lineTo(16,5);canvas.drawPath(p,paint);p.reset();p.moveTo(20,16);p.lineTo(5,16);p.lineTo(8,19);canvas.drawPath(p,paint) }
+                    "clock" -> { canvas.drawCircle(12f,12f,9f,paint);canvas.drawLine(12f,7f,12f,12f,paint);canvas.drawLine(12f,12f,16f,14f,paint) }
+                    "file" -> { p.moveTo(6,3);p.lineTo(14,3);p.lineTo(19,8);p.lineTo(19,21);p.lineTo(6,21);p.close();canvas.drawPath(p,paint);canvas.drawLine(14f,3f,14f,8f,paint);canvas.drawLine(14f,8f,19f,8f,paint) }
+                    "check" -> { canvas.drawCircle(12f,12f,9f,paint);canvas.drawLine(7f,12f,10f,15f,paint);canvas.drawLine(10f,15f,17f,8f,paint) }
+                    else -> canvas.drawCircle(12f,12f,8f,paint)
+                }
+                canvas.restore()
+            }
+            override fun setAlpha(alpha:Int){paint.alpha=alpha;invalidateSelf()}
+            override fun setColorFilter(colorFilter:android.graphics.ColorFilter?){paint.colorFilter=colorFilter;invalidateSelf()}
+            @Deprecated("Deprecated in Android") override fun getOpacity():Int=android.graphics.PixelFormat.TRANSLUCENT
+            override fun getIntrinsicWidth():Int=dp(sizeDp)
+            override fun getIntrinsicHeight():Int=dp(sizeDp)
+        }
+
     private fun rounded(color: Int, radius: Float): GradientDrawable {
         val d = GradientDrawable()
         d.setColor(color)
@@ -422,19 +482,21 @@ class MainActivity : Activity() {
         restoreQueue()
         applyTheme(prefs.getString("theme", "night") ?: "night")
 
-        val root = LinearLayout(this)
-        root.orientation = LinearLayout.VERTICAL
-        root.setBackgroundColor(bg)
-
-        val header = LinearLayout(this)
-        header.orientation = LinearLayout.HORIZONTAL
-        header.setPadding(24, 20, 24, 12)
-        header.addView(text("⚙", 22f, Color.WHITE, false).apply { contentDescription = "الإعدادات"; setPadding(10, 4, 10, 4); setOnClickListener { showPage(3) } })
-        val title = text("PS4 Transfer Pro BETA", 21f, Color.WHITE, true)
-        title.gravity = Gravity.CENTER
-        title.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        header.addView(title)
-        header.addView(text("🎮", 20f, Color.WHITE, false))
+        val root = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL; setBackgroundColor(Color.parseColor("#050D20")) }
+        val header = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL; setPadding(dp(14),dp(8),dp(14),dp(8)); layoutParams=LinearLayout.LayoutParams(-1,dp(68)) }
+        header.addView(ImageView(this).apply { setImageResource(R.mipmap.ic_launcher); scaleType=ImageView.ScaleType.FIT_CENTER; layoutParams=LinearLayout.LayoutParams(dp(46),dp(46)).apply{marginEnd=dp(9)}; contentDescription="PS4 Transfer Pro" })
+        val titleColumn=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_VERTICAL}
+        titleColumn.addView(text("PS4 Transfer Pro",19f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR;gravity=Gravity.START;includeFontPadding=false})
+        titleColumn.addView(text("نقل ملفات PKG إلى جهازك بسهولة",10.5f,Color.parseColor("#8FA8CB"),false).apply{gravity=Gravity.START;includeFontPadding=false})
+        titleColumn.layoutParams=LinearLayout.LayoutParams(0,-2,1f);header.addView(titleColumn)
+        fun headerIcon(icon:String,desc:String,action:()->Unit):View=FrameLayout(this).apply{
+            background=GradientDrawable().apply{setColor(Color.parseColor("#0A1931"));cornerRadius=dp(13).toFloat();setStroke(dp(1),Color.parseColor("#294A79"))}
+            layoutParams=LinearLayout.LayoutParams(dp(42),dp(42)).apply{marginStart=dp(7)}
+            addView(ImageView(this@MainActivity).apply{setImageDrawable(materialIconDrawable(icon,Color.parseColor("#D9E8FF"),22));layoutParams=FrameLayout.LayoutParams(dp(26),dp(26),Gravity.CENTER);contentDescription=desc})
+            setOnClickListener{action()}
+        }
+        header.addView(headerIcon("more","القائمة"){showPage(3)})
+        header.addView(headerIcon("bell","الإشعارات"){showHistory()})
         root.addView(header)
 
         val frame = FrameLayout(this)
@@ -448,54 +510,93 @@ class MainActivity : Activity() {
             val scroll = ScrollView(this)
             val col = LinearLayout(this)
             col.orientation = LinearLayout.VERTICAL
-            col.setPadding(20, 14, 20, 24)
+            col.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            col.setPadding(dp(12), dp(4), dp(12), dp(18))
             scroll.addView(col)
             frame.addView(scroll)
             pages.add(col)
             return col
         }
 
-        // ===== الرئيسية =====
+        // ===== شاشة النقل: إعادة بناء وفق المرجع =====
         val home = page()
-        home.addView(text("مركز النقل", 19f, Color.WHITE, true))
-        val transferCard = card()
-        statusText = text("الحالة: جاهز", 15f, Color.WHITE, false)
-        transferCard.addView(statusText)
-        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-        progress.max = 100
-        transferCard.addView(progress)
-        speedText = text("", 14f, gray, false)
-        transferCard.addView(speedText)
-        home.addView(transferCard)
-
-        val r1 = row()
-        r1.addView(actionTile("📁", "اختيار الملفات", blue) { pickFiles() })
-        r1.addView(actionTile("▶", "بدء النقل", green) { upload() })
-        r1.addView(actionTile("📦", "تثبيت مباشر", amber) { pickPkgForInstall() })
-        home.addView(r1)
-
-        val queueCard = card()
-        queueCard.addView(text("قائمة النقل", 17f, Color.WHITE, true))
-        queueSummary = text("لا توجد ملفات في قائمة النقل", 13f, gray, false)
-        queueCard.addView(queueSummary)
-        val queueActions = row()
-        queueActions.addView(smallBtn("إيقاف مؤقت") { pauseQueue() }.also { pauseButton = it })
-        queueActions.addView(smallBtn("إدارة القائمة") { showQueueTools() })
-        queueActions.addView(smallBtn("🔗 رابط") { showUrlDownloadDialog() })
-        queueCard.addView(queueActions)
-        urlDownloadControls = row().apply {
-            visibility = View.GONE
-            urlPauseButton = smallBtn("إيقاف مؤقت") { toggleUrlDownloadPause() }
-            addView(urlPauseButton)
-            addView(smallBtn("إلغاء التنزيل") { cancelUrlDownload() })
+        val connectionCard = outlinedCard()
+        val connectionHeader = row().apply { gravity=Gravity.CENTER_VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL }
+        connectionHeader.addView(ImageView(this).apply { setImageDrawable(materialIconDrawable("wifi",Color.parseColor("#58A8FF"),24)); layoutParams=LinearLayout.LayoutParams(dp(34),dp(34)).apply{marginStart=dp(8)} })
+        val connectionTitleColumn=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
+        connectionTitleColumn.addView(text("متصل بـ PS4",16f,Color.WHITE,true))
+        homeConnectionStatus=text("غير متصل",11f,Color.parseColor("#E0A84E"),true)
+        connectionTitleColumn.addView(homeConnectionStatus!!)
+        connectionHeader.addView(connectionTitleColumn)
+        connectionHeader.addView(smallBtn("إعداد الاتصال"){showPage(1)})
+        connectionCard.addView(connectionHeader)
+        val savedIp=prefs.getString("ip","").orEmpty().trim()
+        if(savedIp.isNotBlank()){
+            val ipCell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=rounded(Color.parseColor("#0C203D"),12f);setPadding(dp(10),dp(8),dp(10),dp(8));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)}}
+            ipCell.addView(text("عنوان IP",10f,Color.parseColor("#91A9CA"),true))
+            homeIpValue=text(savedIp,14f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR;gravity=Gravity.START;includeFontPadding=false}
+            ipCell.addView(homeIpValue!!);connectionCard.addView(ipCell)
         }
-        queueCard.addView(urlDownloadControls)
-        queueBox = LinearLayout(this)
-        queueBox.orientation = LinearLayout.VERTICAL
-        queueCard.addView(queueBox)
-        home.addView(queueCard)
-        renderQueue()
+        home.addView(connectionCard)
 
+        val transferCard=outlinedCard()
+        val transferHeading=row().apply{gravity=Gravity.CENTER_VERTICAL}
+        transferHeading.addView(text("النقل الجاري",17f,Color.WHITE,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+        statusText=text("جاهز لبدء النقل",11f,Color.parseColor("#67B6FF"),true)
+        transferHeading.addView(statusText);transferCard.addView(transferHeading)
+        val activeName=text("لا يوجد نقل جارٍ",12f,Color.parseColor("#A9BCD8"),false).apply{setPadding(0,dp(8),0,dp(4));maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
+        transferCard.addView(activeName)
+        val progressHeader=row().apply{gravity=Gravity.CENTER_VERTICAL}
+        transferPercentText=text("0%",38f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR;gravity=Gravity.START;includeFontPadding=false}
+        progressHeader.addView(transferPercentText!!,LinearLayout.LayoutParams(0,-2,1f))
+        val speedColumn=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.END}
+        speedColumn.addView(text("السرعة الحالية",10f,Color.parseColor("#91A9CA"),false))
+        transferCurrentSpeedText=text("0.00 MB/s",17f,Color.parseColor("#4CA8FF"),true).apply{textDirection=View.TEXT_DIRECTION_LTR;gravity=Gravity.END}
+        speedColumn.addView(transferCurrentSpeedText!!);progressHeader.addView(speedColumn);transferCard.addView(progressHeader)
+        progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply{
+            max=1000;progress=0
+            progressDrawable=android.graphics.drawable.LayerDrawable(arrayOf(
+                rounded(Color.parseColor("#1C2D4A"),12f),
+                android.graphics.drawable.ClipDrawable(GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(Color.parseColor("#1557F5"),Color.parseColor("#08C8F5"))).apply{cornerRadius=dp(12).toFloat()},Gravity.START,android.graphics.drawable.ClipDrawable.HORIZONTAL)
+            )).apply{setId(0,android.R.id.background);setId(1,android.R.id.progress)}
+            layoutParams=LinearLayout.LayoutParams(-1,dp(10)).apply{topMargin=dp(10);bottomMargin=dp(12)}
+        }
+        transferCard.addView(progress)
+        val metrics=row().apply{gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL}
+        fun addMetric(label:String,initial:String,icon:String,bind:(TextView)->Unit){
+            val cell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;layoutParams=LinearLayout.LayoutParams(0,-2,1f);setPadding(dp(2),dp(4),dp(2),dp(4))}
+            val top=row().apply{gravity=Gravity.CENTER}
+            top.addView(ImageView(this@MainActivity).apply{setImageDrawable(materialIconDrawable(icon,Color.parseColor("#91B5E6"),16));layoutParams=LinearLayout.LayoutParams(dp(18),dp(18)).apply{marginEnd=dp(3)}})
+            top.addView(text(label,9f,Color.parseColor("#AABBD4"),false));cell.addView(top)
+            val value=text(initial,11f,Color.WHITE,true).apply{gravity=Gravity.CENTER;includeFontPadding=false};bind(value);cell.addView(value);metrics.addView(cell)
+        }
+        addMetric("الوقت المتبقي","غير متاح","clock"){transferEtaText=it}
+        addMetric("متوسط السرعة","—","speed"){transferAverageText=it}
+        addMetric("عدد الملفات","0","file"){transferFilesText=it}
+        transferCard.addView(metrics)
+        speedText=text("",1f,Color.TRANSPARENT,false).apply{visibility=View.GONE};transferCard.addView(speedText)
+        val actions=row().apply{gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL}
+        actions.addView(Button(this).apply{
+            text="اختيار ملف PKG";textSize=14f;isAllCaps=false;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE)
+            background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(Color.parseColor("#1557E8"),Color.parseColor("#087EDB"))).apply{cornerRadius=dp(13).toFloat()}
+            minHeight=0;minimumHeight=0;minimumWidth=0;setPadding(dp(12),0,dp(12),0)
+            layoutParams=LinearLayout.LayoutParams(0,dp(50),1.4f).apply{marginStart=dp(8)};setOnClickListener{pickFiles()}
+        })
+        pauseButton=Button(this).apply{
+            text=if(queueRunning)"إيقاف مؤقت" else "بدء النقل";textSize=13f;isAllCaps=false;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE)
+            background=rounded(Color.parseColor("#10233F"),13f);minHeight=0;minimumHeight=0;minimumWidth=0;setPadding(dp(8),0,dp(8),0)
+            layoutParams=LinearLayout.LayoutParams(0,dp(50),1f);setOnClickListener{if(queueRunning)pauseQueue()else upload()}
+        }
+        actions.addView(pauseButton);transferCard.addView(actions);home.addView(transferCard)
+
+        val historyCard=outlinedCard()
+        val historyHeader=row().apply{gravity=Gravity.CENTER_VERTICAL}
+        historyHeader.addView(text("آخر عمليات النقل",16f,Color.WHITE,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+        historyHeader.addView(smallBtn("عرض الكل"){showHistory()});historyCard.addView(historyHeader)
+        homeHistoryBox=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};historyCard.addView(homeHistoryBox!!)
+        home.addView(historyCard)
+        renderHomeHistory()
+        renderQueue()
         // ===== الاتصال =====
         val conn = page()
         conn.addView(text("اتصال جديد", 19f, Color.WHITE, true))
@@ -837,39 +938,28 @@ class MainActivity : Activity() {
 
         // ===== شريط القوائم تحت =====
         navContainer = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#0F1A2E"))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 94)
+            background = GradientDrawable().apply { setColor(Color.parseColor("#071329")); cornerRadii = floatArrayOf(dp(18).toFloat(),dp(18).toFloat(),dp(18).toFloat(),dp(18).toFloat(),0f,0f,0f,0f); setStroke(dp(1),Color.parseColor("#1B3457")) }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(68))
         }
-        val indicator = View(this).apply {
-            background = rounded(blue, 13f)
-            alpha = 0.95f
-            elevation = 0f
-        }
+        val indicator = View(this).apply { visibility = View.GONE }
         navIndicator = indicator
         navContainer!!.addView(indicator, FrameLayout.LayoutParams(1, FrameLayout.LayoutParams.MATCH_PARENT))
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Color.TRANSPARENT)
-            setPadding(4, 4, 4, 4)
+            setPadding(dp(5), dp(4), dp(5), dp(4))
         }
         navBtns = mutableListOf()
-        val labels = listOf("🏠\nالرئيسية", "🔌\nاتصال", "📁\nملفات", "🎮\nPS4")
-        for (i in labels.indices) {
-            val b = text(labels[i], 11.5f, gray, true)
-            b.gravity = Gravity.CENTER
-            b.includeFontPadding = true
-            b.setLineSpacing(0f, 1.0f)
-            b.maxLines = 2
-            b.minLines = 2
-            b.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
-                setMargins(2, 2, 2, 2)
+        val labels=listOf("الإعدادات","الملفات","التطبيقات","النقل")
+        val icons=listOf("settings","folder","apps","transfer")
+        for(i in labels.indices){
+            val b=text(labels[i],10.5f,gray,true).apply{
+                gravity=Gravity.CENTER;includeFontPadding=false;maxLines=1
+                layoutParams=LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.MATCH_PARENT,1f).apply{setMargins(dp(3),dp(3),dp(3),dp(3))}
+                setPadding(dp(2),dp(7),dp(2),dp(6));setCompoundDrawables(null,materialIconDrawable(icons[i],gray,22),null,null);compoundDrawablePadding=dp(4)
+                background=rounded(Color.TRANSPARENT,12f)
             }
-            b.setPadding(1, 1, 1, 1)
-            b.background = rounded(Color.TRANSPARENT, 13f)
-            val index = i
-            b.setOnClickListener { showPage(navPageIndices[index]) }
-            navBtns.add(b)
-            nav.addView(b)
+            val index=i;b.setOnClickListener{showPage(navPageIndices[index])};navBtns.add(b);nav.addView(b)
         }
         nav.elevation = 2f
         navContainer!!.addView(nav, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -3176,8 +3266,13 @@ class MainActivity : Activity() {
         val navIndex = navPageIndices.indexOf(index)
         if (navIndex >= 0) {
             selectedPageIndex = navIndex
-            for (i in navBtns.indices) navBtns[i].setTextColor(if (i == navIndex) Color.WHITE else gray)
-            moveNavIndicator(navIndex, true)
+            for(i in navBtns.indices){
+                val selected=i==navIndex
+                navBtns[i].setTextColor(if(selected)Color.WHITE else Color.parseColor("#8DA5C7"))
+                navBtns[i].background=rounded(if(selected)Color.parseColor("#1558D8")else Color.TRANSPARENT,12f)
+                navBtns[i].setCompoundDrawables(null,materialIconDrawable(listOf("settings","folder","apps","transfer")[i],if(selected)Color.WHITE else Color.parseColor("#8DA5C7"),22),null,null)
+            }
+            moveNavIndicator(navIndex,true)
         }
         filesBackButton.visibility = if (index == 2) View.VISIBLE else View.GONE
         filesFloatingBackButton.visibility = if (index == 2) View.VISIBLE else View.GONE
@@ -3229,8 +3324,12 @@ class MainActivity : Activity() {
 
     private fun setConnectionStatus(message: String, success: Boolean? = null) {
         runOnUiThread {
-            connStatusText.text = tr(message)
-            connStatusText.setTextColor(if (success == true) Color.parseColor("#4CAF50") else if (success == false) Color.parseColor("#FF6B6B") else Color.WHITE)
+            connStatusText.text=tr(message)
+            connStatusText.setTextColor(if(success==true)Color.parseColor("#4CAF50")else if(success==false)Color.parseColor("#FF6B6B")else Color.WHITE)
+            ps4ConnectionVerified=success==true
+            homeConnectionStatus?.text=if(ps4ConnectionVerified)"متصل" else if(success==false)"تعذر الاتصال" else "غير متصل"
+            homeConnectionStatus?.setTextColor(if(ps4ConnectionVerified)Color.parseColor("#34D399")else Color.parseColor("#E0A84E"))
+            if(::ipInput.isInitialized)homeIpValue?.text=ipInput.text?.toString().orEmpty()
         }
     }
 
@@ -5227,6 +5326,8 @@ runOnUiThread {
                                     var lastSpeedSampleBytes = 0L
                                     var displayedSpeed = 0.0
                                     liveTransferName = task.name
+                                    liveTransferStartedAt = android.os.SystemClock.elapsedRealtime()
+                                    activeName.text = task.name
                                     liveTransferSent = 0L
                                     liveTransferTotal = task.size
                                     liveTransferSpeed = 0.0
@@ -6394,12 +6495,31 @@ runOnUiThread {
         }.start()
     }
 
-    private fun recordTransfer(action: String, name: String) {
-        val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
-        if (!prefs.getBoolean("history_enabled", true)) return
-        val history = prefs.getStringSet("transfer_history", emptySet())?.toMutableSet() ?: mutableSetOf()
-        history.add(System.currentTimeMillis().toString() + " | " + action + " | " + name)
-        prefs.edit().putStringSet("transfer_history", history).apply()
+    private fun recordTransfer(action:String,name:String){
+        val prefs=getSharedPreferences("ps4",MODE_PRIVATE)
+        if(!prefs.getBoolean("history_enabled",true))return
+        val history=prefs.getStringSet("transfer_history",emptySet())?.toMutableSet()?:mutableSetOf()
+        history.add(System.currentTimeMillis().toString()+" | "+action+" | "+name)
+        prefs.edit().putStringSet("transfer_history",history).apply()
+        runOnUiThread{renderHomeHistory()}
+    }
+
+    private fun renderHomeHistory(){
+        val box=homeHistoryBox?:return
+        box.removeAllViews()
+        val items=getSharedPreferences("ps4",MODE_PRIVATE).getStringSet("transfer_history",emptySet())?.toList()
+            ?.sortedByDescending{it.substringBefore(" | ").toLongOrNull()?:0L}?.take(3).orEmpty()
+        if(items.isEmpty()){
+            box.addView(text("لا توجد عمليات نقل سابقة",11f,Color.parseColor("#8FA8CB"),false).apply{gravity=Gravity.CENTER;setPadding(0,dp(14),0,dp(8))})
+            return
+        }
+        items.forEach{item->
+            val parts=item.split(" | ",limit=3);val name=parts.getOrNull(2).orEmpty();val action=parts.getOrNull(1).orEmpty()
+            val line=row().apply{gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL;background=rounded(Color.parseColor("#0A1B34"),11f);setPadding(dp(9),dp(8),dp(9),dp(8));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)}}
+            line.addView(ImageView(this).apply{setImageDrawable(materialIconDrawable(if(action.contains("رفع")||action.contains("نقل"))"check" else "file",Color.parseColor("#6EAFFF"),20));layoutParams=LinearLayout.LayoutParams(dp(24),dp(24)).apply{marginStart=dp(8)}})
+            line.addView(text(name,11f,Color.WHITE,true).apply{maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+            line.addView(text(action,9f,Color.parseColor("#8FA8CB"),false));box.addView(line)
+        }
     }
 
     private fun showHistory() {
