@@ -2253,7 +2253,145 @@ class MainActivity : Activity() {
         }
     }
 
+    private data class LocalPkgCard(val file: File, val metadata: Ps4ParamSfo.Metadata?) {
+        val title: String get() = metadata?.title?.takeIf { it.isNotBlank() } ?: file.nameWithoutExtension
+        val version: String get() = metadata?.appVersion.orEmpty()
+        val category: String get() = when (metadata?.category?.lowercase(Locale.ROOT)) {
+            "gd", "gde", "gda" -> "الألعاب"
+            "gp", "gdp", "gdl", "ac" -> if (metadata?.category?.lowercase(Locale.ROOT) == "ac") "التطبيقات" else "التحديثات"
+            else -> "الكل"
+        }
+    }
+
+    private fun renderLocalPkgApps() {
+        if (!::ps4AppsBox.isInitialized || !::ps4AppsCategoryBar.isInitialized) return
+        val generation = ++ps4AppsRenderGeneration
+        ps4AppsBox.removeAllViews()
+        ps4AppsBox.addView(text("جارٍ فحص ملفات PKG على الهاتف...", 13f, gray, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(8, dp(22), 8, dp(22))
+        })
+        Thread {
+            val root = try { Environment.getExternalStorageDirectory().canonicalFile } catch (_: Exception) { null }
+            val found = mutableListOf<File>()
+            if (root != null && root.exists()) {
+                val queue = java.util.ArrayDeque<Pair<File, Int>>()
+                queue.add(root to 0)
+                val visited = HashSet<String>()
+                while (queue.isNotEmpty() && found.size < 500) {
+                    val (dir, depth) = queue.removeFirst()
+                    val canonical = try { dir.canonicalPath } catch (_: Exception) { continue }
+                    if (!visited.add(canonical)) continue
+                    val children = try { dir.listFiles()?.toList().orEmpty() } catch (_: Exception) { emptyList() }
+                    children.forEach { child ->
+                        if (child.isFile && child.extension.equals("pkg", true) && child.length() > 0L) found.add(child)
+                        else if (child.isDirectory && depth < 4 && !child.name.startsWith(".")) queue.add(child to depth + 1)
+                    }
+                }
+            }
+            val entries = found.sortedBy { it.name.lowercase(Locale.ROOT) }.map { file ->
+                LocalPkgCard(file, Ps4ParamSfo.readFromPkg(file))
+            }
+            runOnUiThread {
+                if (generation != ps4AppsRenderGeneration || isFinishing || isDestroyed) return@runOnUiThread
+                ps4AppsCategoryBar.removeAllViews()
+                val categories = listOf("الكل", "الألعاب", "التطبيقات", "التحديثات")
+                categories.forEach { category ->
+                    val active = ps4AppsCategory == category
+                    val tab = text(category, 12f, if (active) Color.WHITE else gray, active).apply {
+                        gravity = Gravity.CENTER
+                        setPadding(dp(13), dp(10), dp(13), dp(10))
+                        background = rounded(if (active) blue else surfaceAlt, 12f)
+                        layoutParams = LinearLayout.LayoutParams(-2, dp(42)).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) }
+                        setOnClickListener { ps4AppsCategory = category; renderLocalPkgApps() }
+                    }
+                    ps4AppsCategoryBar.addView(tab)
+                }
+                ps4AppsBox.removeAllViews()
+                val visible = entries.filter { item ->
+                    (ps4AppsCategory == "الكل" || item.category == ps4AppsCategory) &&
+                    (ps4AppsSearchTerm.isBlank() || item.title.contains(ps4AppsSearchTerm, true) || item.file.name.contains(ps4AppsSearchTerm, true))
+                }
+                if (visible.isEmpty()) {
+                    ps4AppsBox.addView(text(
+                        if (entries.isEmpty()) "لم يتم العثور على ملفات PKG في الهاتف. ضع الملفات في مجلد أو اختر مجلداً من مدير الملفات." else "لا توجد ملفات ضمن هذا التصنيف.",
+                        13f, gray, false).apply { gravity = Gravity.CENTER; setPadding(dp(12), dp(28), dp(12), dp(28)) })
+                    return@runOnUiThread
+                }
+                var gridRow: LinearLayout? = null
+                var gridCount = 0
+                visible.forEach { item ->
+                    val card = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        background = rounded(cardColor, 14f)
+                        setPadding(dp(9), dp(9), dp(9), dp(9))
+                        minimumHeight = dp(218)
+                        val cover = ImageView(this@MainActivity).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            background = rounded(Color.parseColor("#132A4A"), 10f)
+                            setImageDrawable(android.graphics.drawable.GradientDrawable().apply {
+                                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                                cornerRadius = dp(10).toFloat()
+                                colors = intArrayOf(Color.parseColor("#245DA8"), Color.parseColor("#101D35"))
+                            })
+                            layoutParams = LinearLayout.LayoutParams(-1, dp(104))
+                            contentDescription = item.title
+                        }
+                        addView(cover)
+                        loadLocalGameCover(Uri.fromFile(item.file), cover)
+                        addView(text(item.title, 12.5f, Color.WHITE, true).apply {
+                            maxLines = 2
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                            gravity = Gravity.CENTER
+                            setPadding(0, dp(7), 0, dp(3))
+                        })
+                        val detail = buildList {
+                            if (item.version.isNotBlank()) add(item.version)
+                            add(fmt(item.file.length()))
+                        }.joinToString(" • ")
+                        addView(text(detail, 10f, gray, false).apply {
+                            gravity = Gravity.CENTER
+                            maxLines = 1
+                            setPadding(0, dp(2), 0, dp(7))
+                        })
+                        addView(Button(this@MainActivity).apply {
+                            text = "نقل"
+                            isAllCaps = false
+                            textSize = 12f
+                            typeface = Typeface.DEFAULT_BOLD
+                            setTextColor(Color.WHITE)
+                            background = rounded(green, 10f)
+                            layoutParams = LinearLayout.LayoutParams(-1, dp(40))
+                            setOnClickListener { enqueueFiles(listOf(Uri.fromFile(item.file))) }
+                        })
+                        setOnClickListener {
+                            val versionText = item.version.ifBlank { "غير متاح" }
+                            val categoryText = item.metadata?.category?.let { it.ifBlank { "غير متاح" } } ?: "غير متاح"
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle(item.title)
+                                .setMessage("اسم الملف: ${item.file.name}\nالإصدار: $versionText\nالتصنيف: $categoryText\nالحجم: ${fmt(item.file.length())}")
+                                .setPositiveButton("نقل") { _, _ -> enqueueFiles(listOf(Uri.fromFile(item.file))) }
+                                .setNegativeButton("إغلاق", null).show()
+                        }
+                    }
+                    if (gridRow == null || gridCount >= 2) {
+                        gridRow = row().apply { gravity = Gravity.TOP; layoutParams = LinearLayout.LayoutParams(-1, -2) }
+                        ps4AppsBox.addView(gridRow)
+                        gridCount = 0
+                    }
+                    card.layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
+                    gridRow?.addView(card)
+                    gridCount++
+                }
+                if (gridCount == 1) gridRow?.addView(View(this@MainActivity).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+                setStatus("تم العثور على ${entries.size} ملف PKG على الهاتف.")
+            }
+        }.start()
+    }
+
     private fun renderPs4Apps() {
+        renderLocalPkgApps()
+        return
         if (!::ps4AppsBox.isInitialized || !::ps4AppsCategoryBar.isInitialized) return
         val renderGeneration = ++ps4AppsRenderGeneration
         runOnUiThread {
