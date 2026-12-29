@@ -1009,7 +1009,13 @@ class MainActivity : Activity() {
                 .setPositiveButton("إغلاق", null).show()
         })
         aboutRow.addView(settingButtonNew("المساعدة") { showUsageGuide() })
-        aboutRow.addView(settingButtonNew("دعم التطبيق") { openSupportWallet() })
+        val walletSupportButton = Button(this).apply {
+            text = "ادعمنا"; textSize = 13f; isAllCaps = false
+            setTextColor(Color.WHITE); background = rounded(blue, 12f)
+            minimumWidth = 0; minimumHeight = 0; minHeight = 0
+            setOnClickListener { openSupportWallet() }
+        }
+        aboutRow.addView(walletSupportButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(3), dp(5), dp(3), dp(2)) })
         about.addView(aboutRow); settings.addView(about)
         // ===== مكتبة تطبيقات PS4 =====
         val apps = page()
