@@ -84,9 +84,11 @@ jobs:
             adb install -r app/build/outputs/apk/debug/app-debug.apk
             adb shell pm grant com.abody.ps4transfer android.permission.POST_NOTIFICATIONS || true
             adb shell am start -n com.abody.ps4transfer/.MainActivity
-            sleep 8
-            adb shell input keyevent 4 || true
-            sleep 2
+            sleep 12
+            adb shell input tap 330 1060 || true
+            sleep 20
+            adb shell input tap 330 1060 || true
+            sleep 3
             mkdir -p artifacts
             adb exec-out screencap -p > artifacts/screen-1-transfer-emulator.png
             test -s artifacts/screen-1-transfer-emulator.png
