@@ -940,6 +940,29 @@ class MainActivity : Activity() {
 
         // ===== مكتبة تطبيقات PS4 =====
         val apps = page()
+        val appsHeader = card().apply {
+            background = rounded(Color.parseColor("#172B49"), 22f)
+            setPadding(20, 18, 20, 18)
+        }
+        appsHeader.addView(text("مكتبة تطبيقات PS4", 21f, Color.WHITE, true))
+        appsHeader.addView(text("اكتشف التطبيقات والأدوات والألعاب المتوافقة مع جهازك، وابحث عنها أو صفّها حسب التصنيف.", 12f, gray, false).apply {
+            setPadding(0, 7, 0, 2)
+        })
+        val appsHeaderActions = row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 12, 0, 0)
+        }
+        appsHeaderActions.addView(text("▦  تطبيقات وألعاب", 12f, Color.WHITE, true).apply {
+            background = rounded(surfaceAlt, 12f)
+            setPadding(12, 9, 12, 9)
+        })
+        appsHeaderActions.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+        })
+        appsHeaderActions.addView(text("المكتبة", 11f, gray, false))
+        appsHeader.addView(appsHeaderActions)
+        apps.addView(appsHeader)
+
         val appsSearch = input("").apply {
             hint = tr("ابحث باسم التطبيق")
             setSingleLine(true)
@@ -953,7 +976,10 @@ class MainActivity : Activity() {
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
         }
-        val appsSearchRow = FrameLayout(this).apply { setPadding(8, 0, 8, 0); layoutParams = LinearLayout.LayoutParams(-1, 64) }
+        val appsSearchRow = FrameLayout(this).apply {
+            setPadding(8, 8, 8, 4)
+            layoutParams = LinearLayout.LayoutParams(-1, 72)
+        }
         appsSearch.layoutParams = FrameLayout.LayoutParams(-1, 60, Gravity.CENTER)
         appsSearch.setPadding(56, 12, 16, 12)
         appsSearch.includeFontPadding = true
@@ -966,6 +992,9 @@ class MainActivity : Activity() {
             setOnClickListener { showPs4AppsOptions() }
         })
         apps.addView(appsSearchRow)
+        apps.addView(text("التصنيفات", 13f, gray, true).apply {
+            setPadding(12, 8, 12, 4)
+        })
         val categoryScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
