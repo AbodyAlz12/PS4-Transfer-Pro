@@ -2324,7 +2324,10 @@ class MainActivity : Activity() {
         gameCoverExecutor.execute {
             val icon = try { extractPkgIconFromUri(uri) } catch (_: Exception) { null }
             if (icon != null) runOnUiThread {
-                if (!isFinishing && !isDestroyed && target.isAttachedToWindow) target.setImageBitmap(icon)
+                if (!isFinishing && !isDestroyed && target.isAttachedToWindow) {
+                    target.setImageBitmap(icon)
+                    (target.tag as? View)?.visibility = View.GONE
+                }
             }
         }
     }
@@ -2402,18 +2405,34 @@ class MainActivity : Activity() {
                         background = rounded(cardColor, 14f)
                         setPadding(dp(5), dp(5), dp(5), dp(5))
                         minimumHeight = dp(0)
+                        val coverFrame = FrameLayout(this@MainActivity).apply {
+                            background = rounded(Color.parseColor("#132A4A"), 10f)
+                            clipToOutline = true
+                            layoutParams = LinearLayout.LayoutParams(-1, dp(68))
+                        }
+                        val initials = item.title.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+                            .take(2).map { it.take(1) }.joinToString("").ifBlank { item.file.name.take(2) }.uppercase(Locale.ROOT)
+                        val fallback = TextView(this@MainActivity).apply {
+                            text = initials
+                            textSize = 23f
+                            typeface = Typeface.DEFAULT_BOLD
+                            setTextColor(Color.WHITE)
+                            gravity = Gravity.CENTER
+                            background = android.graphics.drawable.GradientDrawable(
+                                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                                intArrayOf(Color.parseColor("#245DA8"), Color.parseColor("#101D35"))
+                            ).apply { cornerRadius = dp(10).toFloat() }
+                            layoutParams = FrameLayout.LayoutParams(-1, -1)
+                        }
+                        coverFrame.addView(fallback)
                         val cover = ImageView(this@MainActivity).apply {
                             scaleType = ImageView.ScaleType.FIT_CENTER
-                            background = rounded(Color.parseColor("#132A4A"), 10f)
-                            setImageDrawable(android.graphics.drawable.GradientDrawable().apply {
-                                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                                cornerRadius = dp(10).toFloat()
-                                colors = intArrayOf(Color.parseColor("#245DA8"), Color.parseColor("#101D35"))
-                            })
-                            layoutParams = LinearLayout.LayoutParams(-1, dp(68))
+                            layoutParams = FrameLayout.LayoutParams(-1, -1)
                             contentDescription = item.title
+                            tag = fallback
                         }
-                        addView(cover)
+                        coverFrame.addView(cover)
+                        addView(coverFrame)
                         loadLocalPkgIconOnly(Uri.fromFile(item.file), cover)
                         addView(text(item.title, 10.5f, Color.WHITE, true).apply {
                             maxLines = 2
