@@ -77,7 +77,7 @@ class MainActivity : Activity() {
     private var bg = Color.parseColor("#0B1220")
     private var cardColor = Color.parseColor("#16213A")
     private var blue = Color.parseColor("#2F80ED")
-    private var gray = Color.parseColor("#A8B6C8")
+    private var gray = Color.parseColor("#C7D2E2")
     private var green = Color.parseColor("#16A085")
     private var amber = Color.parseColor("#D99A32")
     private var danger = Color.parseColor("#C6535B")
@@ -1108,7 +1108,7 @@ class MainActivity : Activity() {
                 amber = Color.parseColor("#C58B2A")
                 danger = Color.parseColor("#C6535B")
                 surfaceAlt = Color.parseColor("#242424")
-                gray = Color.parseColor("#B0B0B0")
+                gray = Color.parseColor("#D0D0D0")
             }
             "purple" -> {
                 bg = Color.parseColor("#140D22")
@@ -2400,22 +2400,22 @@ class MainActivity : Activity() {
                     val card = LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL
                         background = rounded(cardColor, 14f)
-                        setPadding(dp(9), dp(9), dp(9), dp(9))
-                        minimumHeight = dp(218)
+                        setPadding(dp(5), dp(5), dp(5), dp(5))
+                        minimumHeight = dp(0)
                         val cover = ImageView(this@MainActivity).apply {
-                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            scaleType = ImageView.ScaleType.FIT_CENTER
                             background = rounded(Color.parseColor("#132A4A"), 10f)
                             setImageDrawable(android.graphics.drawable.GradientDrawable().apply {
                                 shape = android.graphics.drawable.GradientDrawable.RECTANGLE
                                 cornerRadius = dp(10).toFloat()
                                 colors = intArrayOf(Color.parseColor("#245DA8"), Color.parseColor("#101D35"))
                             })
-                            layoutParams = LinearLayout.LayoutParams(-1, dp(104))
+                            layoutParams = LinearLayout.LayoutParams(-1, dp(68))
                             contentDescription = item.title
                         }
                         addView(cover)
                         loadLocalPkgIconOnly(Uri.fromFile(item.file), cover)
-                        addView(text(item.title, 12.5f, Color.WHITE, true).apply {
+                        addView(text(item.title, 10.5f, Color.WHITE, true).apply {
                             maxLines = 2
                             ellipsize = android.text.TextUtils.TruncateAt.END
                             gravity = Gravity.CENTER
@@ -2436,7 +2436,7 @@ class MainActivity : Activity() {
                             textSize = 12f
                             typeface = Typeface.DEFAULT_BOLD
                             setTextColor(Color.WHITE)
-                            background = rounded(green, 10f)
+                            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#2F80ED"), Color.parseColor("#1558D8"))).apply { cornerRadius = dp(10).toFloat() }
                             layoutParams = LinearLayout.LayoutParams(-1, dp(40))
                             setOnClickListener { enqueueFiles(listOf(Uri.fromFile(item.file))) }
                         })
@@ -3488,9 +3488,9 @@ class MainActivity : Activity() {
             selectedPageIndex = navIndex
             for(i in navBtns.indices){
                 val selected=i==navIndex
-                navBtns[i].setTextColor(if(selected)Color.WHITE else Color.parseColor("#8DA5C7"))
+                navBtns[i].setTextColor(if(selected)Color.WHITE else Color.parseColor("#C7D2E2"))
                 navBtns[i].background=rounded(if(selected)Color.parseColor("#1558D8")else Color.TRANSPARENT,12f)
-                navBtns[i].setCompoundDrawables(null,materialIconDrawable(listOf("settings","folder","apps","transfer")[i],if(selected)Color.WHITE else Color.parseColor("#8DA5C7"),22),null,null)
+                navBtns[i].setCompoundDrawables(null,materialIconDrawable(listOf("settings","folder","apps","transfer")[i],if(selected)Color.WHITE else Color.parseColor("#C7D2E2"),22),null,null)
             }
             moveNavIndicator(navIndex,true)
         }
@@ -4506,14 +4506,12 @@ runOnUiThread {
 
     private fun fileSize(uri: Uri): Long {
         if (uri.scheme == "file") return File(uri.path ?: "").length()
-        var size = 0L
-        val cursor = contentResolver.query(uri, null, null, null, null)
-        cursor?.use {
-            if (it.moveToFirst()) {
-                val idx = it.getColumnIndex(OpenableColumns.SIZE)
-                if (idx >= 0) size = it.getLong(idx)
-            }
+        if (uri.scheme == "content") {
+            try { contentResolver.openFileDescriptor(uri, "r")?.use { descriptor -> if (descriptor.statSize > 0L) return descriptor.statSize } } catch (_: Exception) {}
         }
+        var size = 0L
+        val cursor = contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+        cursor?.use { if (it.moveToFirst()) { val idx = it.getColumnIndex(OpenableColumns.SIZE); if (idx >= 0 && !it.isNull(idx)) size = it.getLong(idx).coerceAtLeast(0L) } }
         return size
     }
 
