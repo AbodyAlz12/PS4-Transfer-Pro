@@ -94,7 +94,7 @@ class MainActivity : Activity() {
     private var transferAverageText: TextView? = null
     private var transferFilesText: TextView? = null
     @Volatile private var ps4ConnectionVerified = false
-    @Volatile private var liveTransferStartedAt = 0L
+    private var activeTransferNameText: TextView? = null
     private var navContainer: FrameLayout? = null
     private var navIndicator: View? = null
     private var selectedPageIndex: Int = 0
@@ -232,6 +232,7 @@ class MainActivity : Activity() {
             transferFilesText?.text = synchronized(queueLock) { transferQueue.count { it.state == "queued" || it.state == "running" || it.state == "paused" }.toString() }
             if (::progress.isInitialized) { progress.max = 1000; progress.progress = if (liveTransferTotal > 0L) (liveTransferSent * 1000L / liveTransferTotal).toInt().coerceIn(0, 1000) else 0 }
             speedText.text = liveTransferName
+            activeTransferNameText?.text = liveTransferName
             liveSpeedHandler.postDelayed(this, 200L)
         }
     }
@@ -544,8 +545,8 @@ class MainActivity : Activity() {
         transferHeading.addView(text("النقل الجاري",17f,Color.WHITE,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
         statusText=text("جاهز لبدء النقل",11f,Color.parseColor("#67B6FF"),true)
         transferHeading.addView(statusText);transferCard.addView(transferHeading)
-        val activeName=text("لا يوجد نقل جارٍ",12f,Color.parseColor("#A9BCD8"),false).apply{setPadding(0,dp(8),0,dp(4));maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
-        transferCard.addView(activeName)
+        activeTransferNameText=text("لا يوجد نقل جارٍ",12f,Color.parseColor("#A9BCD8"),false).apply{setPadding(0,dp(8),0,dp(4));maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
+        transferCard.addView(activeTransferNameText)
         val progressHeader=row().apply{gravity=Gravity.CENTER_VERTICAL}
         transferPercentText=text("0%",38f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR;gravity=Gravity.START;includeFontPadding=false}
         progressHeader.addView(transferPercentText!!,LinearLayout.LayoutParams(0,-2,1f))
@@ -5327,7 +5328,7 @@ runOnUiThread {
                                     var displayedSpeed = 0.0
                                     liveTransferName = task.name
                                     liveTransferStartedAt = android.os.SystemClock.elapsedRealtime()
-                                    activeName.text = task.name
+                                    activeTransferNameText?.text = task.name
                                     liveTransferSent = 0L
                                     liveTransferTotal = task.size
                                     liveTransferSpeed = 0.0
