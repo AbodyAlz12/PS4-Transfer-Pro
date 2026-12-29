@@ -2396,6 +2396,7 @@ class MainActivity : Activity() {
         }
     }
     private val localPkgMetadataCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, LocalPkgCard>>()
+    private val localPkgCardViewCache = LinkedHashMap<String, LinearLayout>()
     private val popularPs4Games = listOf(
         "Elden Ring", "The Last of Us Part II", "God of War Ragnarök",
         "Marvel's Spider-Man: Miles Morales", "Red Dead Redemption 2", "Ghost of Tsushima",
@@ -2415,6 +2416,7 @@ class MainActivity : Activity() {
     private fun renderLocalPkgApps() {
         if (!::ps4AppsBox.isInitialized || !::ps4AppsCategoryBar.isInitialized) return
         val generation = ++ps4AppsRenderGeneration
+        localPkgCardViewCache.values.forEach { (it.parent as? ViewGroup)?.removeView(it) }
         ps4AppsBox.removeAllViews()
         ps4AppsBox.addView(text("جارٍ فحص ملفات PKG على الهاتف...", 13f, gray, false).apply {
             gravity = Gravity.CENTER
@@ -2485,7 +2487,9 @@ class MainActivity : Activity() {
                 var gridRow: LinearLayout? = null
                 var gridCount = 0
                 visible.forEach { item ->
-                    val card = LinearLayout(this@MainActivity).apply {
+                    val cacheKey = (try { item.file.canonicalPath } catch (_: Exception) { item.file.absolutePath }) +
+                        "|" + item.file.length() + "|" + item.file.lastModified()
+                    val card = localPkgCardViewCache.getOrPut(cacheKey) { LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL
                         background = rounded(cardColor, 14f)
                         setPadding(dp(5), dp(5), dp(5), dp(5))
@@ -2578,7 +2582,7 @@ class MainActivity : Activity() {
                             }
                             dialog.show()
                         }
-                    }
+                    } }
                     if (gridRow == null || gridCount >= 2) {
                         gridRow = row().apply { gravity = Gravity.TOP; layoutParams = LinearLayout.LayoutParams(-1, -2) }
                         ps4AppsBox.addView(gridRow)
