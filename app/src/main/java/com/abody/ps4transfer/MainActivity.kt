@@ -362,18 +362,18 @@ class MainActivity : Activity() {
                 canvas.save(); canvas.translate(b.left.toFloat(), b.top.toFloat()); canvas.scale(b.width()/24f,b.height()/24f)
                 val p = Path()
                 when (name) {
-                    "bell" -> { p.moveTo(18,16); p.lineTo(6,16); p.quadTo(8,14,8,10); p.lineTo(8,9); p.quadTo(8,5,12,4); p.quadTo(16,5,16,9); p.lineTo(16,10); p.quadTo(16,14,18,16); canvas.drawPath(p,paint); canvas.drawArc(10f,17f,14f,21f,0f,180f,false,paint); paint.style=Paint.Style.FILL; canvas.drawCircle(19f,5f,2f,paint); paint.style=Paint.Style.STROKE }
+                    "bell" -> { p.moveTo(18f,16f); p.lineTo(6f,16f); p.quadTo(8f,14f,8f,10f); p.lineTo(8f,9f); p.quadTo(8f,5f,12f,4f); p.quadTo(16f,5f,16f,9f); p.lineTo(16f,10f); p.quadTo(16f,14f,18f,16f); canvas.drawPath(p,paint); canvas.drawArc(10f,17f,14f,21f,0f,180f,false,paint); paint.style=Paint.Style.FILL; canvas.drawCircle(19f,5f,2f,paint); paint.style=Paint.Style.STROKE }
                     "more" -> { paint.style=Paint.Style.FILL; canvas.drawCircle(12f,5f,1.8f,paint); canvas.drawCircle(12f,12f,1.8f,paint); canvas.drawCircle(12f,19f,1.8f,paint); paint.style=Paint.Style.STROKE }
                     "wifi" -> { canvas.drawArc(3f,4f,21f,22f,220f,100f,false,paint); canvas.drawArc(6f,7f,18f,19f,220f,100f,false,paint); paint.style=Paint.Style.FILL; canvas.drawCircle(12f,17f,1.4f,paint); paint.style=Paint.Style.STROKE; canvas.drawRoundRect(4f,17f,20f,22f,2f,2f,paint) }
                     "speed" -> { canvas.drawArc(3f,4f,21f,22f,180f,180f,false,paint); canvas.drawLine(12f,13f,17f,8f,paint); paint.style=Paint.Style.FILL; canvas.drawCircle(12f,13f,1.7f,paint); paint.style=Paint.Style.STROKE }
-                    "folder" -> { p.moveTo(3,7); p.lineTo(10,7); p.lineTo(12,9); p.lineTo(21,9); p.quadTo(22,9,22,11); p.lineTo(20,19); p.quadTo(20,20,18,20); p.lineTo(5,20); p.quadTo(3,20,3,18); p.close(); canvas.drawPath(p,paint) }
+                    "folder" -> { p.moveTo(3f,7f); p.lineTo(10f,7f); p.lineTo(12f,9f); p.lineTo(21f,9f); p.quadTo(22f,9f,22f,11f); p.lineTo(20f,19f); p.quadTo(20f,20f,18f,20f); p.lineTo(5f,20f); p.quadTo(3f,20f,3f,18f); p.close(); canvas.drawPath(p,paint) }
                     "pause" -> { canvas.drawCircle(12f,12f,9f,paint); paint.strokeWidth=2.6f; canvas.drawLine(9f,8f,9f,16f,paint); canvas.drawLine(15f,8f,15f,16f,paint) }
-                    "history" -> { p.moveTo(4,8); p.lineTo(4,3); p.lineTo(9,3); canvas.drawPath(p,paint); canvas.drawArc(3f,3f,21f,21f,300f,300f,false,paint); canvas.drawLine(12f,7f,12f,12f,paint); canvas.drawLine(12f,12f,16f,14f,paint) }
+                    "history" -> { p.moveTo(4f,8f); p.lineTo(4f,3f); p.lineTo(9f,3f); canvas.drawPath(p,paint); canvas.drawArc(3f,3f,21f,21f,300f,300f,false,paint); canvas.drawLine(12f,7f,12f,12f,paint); canvas.drawLine(12f,12f,16f,14f,paint) }
                     "settings" -> { canvas.drawCircle(12f,12f,4f,paint); for(i in 0..7){val a=Math.toRadians(i*45.0);canvas.drawLine(12+kotlin.math.cos(a).toFloat()*6,12+kotlin.math.sin(a).toFloat()*6,12+kotlin.math.cos(a).toFloat()*9,12+kotlin.math.sin(a).toFloat()*9,paint)} }
                     "apps" -> { for(x in listOf(4f,13f)) for(y in listOf(4f,13f)) canvas.drawRoundRect(x,y,x+7,y+7,1.5f,1.5f,paint) }
-                    "transfer" -> { p.moveTo(4,8);p.lineTo(19,8);p.lineTo(16,5);canvas.drawPath(p,paint);p.reset();p.moveTo(20,16);p.lineTo(5,16);p.lineTo(8,19);canvas.drawPath(p,paint) }
+                    "transfer" -> { p.moveTo(4f,8f);p.lineTo(19f,8f);p.lineTo(16f,5f);canvas.drawPath(p,paint);p.reset();p.moveTo(20f,16f);p.lineTo(5f,16f);p.lineTo(8f,19f);canvas.drawPath(p,paint) }
                     "clock" -> { canvas.drawCircle(12f,12f,9f,paint);canvas.drawLine(12f,7f,12f,12f,paint);canvas.drawLine(12f,12f,16f,14f,paint) }
-                    "file" -> { p.moveTo(6,3);p.lineTo(14,3);p.lineTo(19,8);p.lineTo(19,21);p.lineTo(6,21);p.close();canvas.drawPath(p,paint);canvas.drawLine(14f,3f,14f,8f,paint);canvas.drawLine(14f,8f,19f,8f,paint) }
+                    "file" -> { p.moveTo(6f,3f);p.lineTo(14f,3f);p.lineTo(19f,8f);p.lineTo(19f,21f);p.lineTo(6f,21f);p.close();canvas.drawPath(p,paint);canvas.drawLine(14f,3f,14f,8f,paint);canvas.drawLine(14f,8f,19f,8f,paint) }
                     "check" -> { canvas.drawCircle(12f,12f,9f,paint);canvas.drawLine(7f,12f,10f,15f,paint);canvas.drawLine(10f,15f,17f,8f,paint) }
                     else -> canvas.drawCircle(12f,12f,8f,paint)
                 }
