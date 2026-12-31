@@ -446,8 +446,9 @@ class MainActivity : Activity() {
         v.typeface = Typeface.create(appTypeface, if (bold) Typeface.BOLD else Typeface.NORMAL)
         // Shared Arabic-safe metrics: preserve font extents and add vertical breathing room.
         v.includeFontPadding = true
-        v.setLineSpacing(dp(3).toFloat(), 1.08f)
-        v.setPadding(v.paddingLeft, dp(3), v.paddingRight, dp(3))
+        v.setLineSpacing(dp(4).toFloat(), 1.10f)
+        v.setPadding(v.paddingLeft, dp(4), v.paddingRight, dp(4))
+        v.gravity = v.gravity or Gravity.CENTER_VERTICAL
         return v
     }
 
@@ -481,12 +482,12 @@ class MainActivity : Activity() {
             else -> surfaceAlt
         }
         b.background = rounded(fill, 14f)
-        b.setPadding(dp(12), dp(8), dp(12), dp(8))
+        b.setPadding(dp(12), dp(9), dp(12), dp(9))
         b.includeFontPadding = true
         b.gravity = Gravity.CENTER
-        b.minHeight = 0
-        b.minimumHeight = dp(48)
-        b.height = dp(52)
+        b.minHeight = dp(52)
+        b.minimumHeight = dp(52)
+        b.height = dp(54)
         b.elevation = if (fill == surfaceAlt) 0f else 1f
         val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         lp.setMargins(7, 7, 7, 7)
@@ -575,7 +576,7 @@ class MainActivity : Activity() {
         // ===== شاشة النقل: إعادة بناء وفق المرجع =====
         val home = page()
         val connectionCard = outlinedCard()
-        val connectionHeader = row().apply { gravity=Gravity.CENTER_VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL }
+        val connectionHeader = row().apply { gravity=Gravity.CENTER_VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL; setPadding(0,dp(4),0,dp(4)) }
         connectionHeader.addView(ImageView(this).apply { setImageDrawable(materialIconDrawable("wifi",Color.parseColor("#58A8FF"),24)); layoutParams=LinearLayout.LayoutParams(dp(34),dp(34)).apply{marginStart=dp(8)} })
         val connectionTitleColumn=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
         connectionTitleColumn.addView(text("متصل بـ PS4",16f,Color.WHITE,true))
@@ -601,6 +602,7 @@ class MainActivity : Activity() {
             layoutParams=LinearLayout.LayoutParams(dp(126),-2)
         }
         transferHeading.addView(statusText);transferCard.addView(transferHeading)
+        transferCard.setPadding(dp(16),dp(16),dp(16),dp(16))
         activeTransferNameText=text("لا يوجد نقل جارٍ",12f,Color.parseColor("#A9BCD8"),false).apply{setPadding(0,dp(8),0,dp(4));maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
         transferCard.addView(activeTransferNameText)
         val progressHeader=row().apply{gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_LTR}
@@ -786,8 +788,9 @@ class MainActivity : Activity() {
             setPadding(6, 2, 6, 2)
         }
         pathText = text("📁 " + (if (currentPath == "/") "المجلد الرئيسي (/)" else currentPath), 12f, Color.WHITE, true).apply {
-            maxLines = 1; includeFontPadding = true; gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, 50, 1f)
+            maxLines = 2; includeFontPadding = true; gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f)
         }
         pathCard.addView(pathText)
         files.addView(pathCard)
@@ -900,6 +903,7 @@ class MainActivity : Activity() {
             background = rounded(blue, 14f); elevation = 3f
             setPadding(8, 6, 8, 6)
             minHeight = 50
+            visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(96, 50).apply { setMargins(4, 0, 4, 0) }
         }
         // Keep the back control pinned above the file list while the ScrollView moves.
@@ -919,6 +923,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE); background = rounded(blue, 14f)
             elevation = 4f; setPadding(12, 0, 12, 0)
             minimumWidth = 0; minimumHeight = 0; minHeight = 0
+            visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(88, 48).apply { setMargins(4, 0, 4, 0) }
         }
         filesFloatingPasteButton.visibility = View.GONE
@@ -948,11 +953,12 @@ class MainActivity : Activity() {
             h.addView(text(title, 15f, Color.WHITE, true).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f); gravity = Gravity.END })
             c.addView(h); return c
         }
-        fun settingCaptionNew(value: String) = text(value, 12f, Color.parseColor("#AFC4E4"), false).apply { gravity = Gravity.END; setPadding(0, dp(5), 0, dp(3)); maxLines = 2 }
+        fun settingCaptionNew(value: String) = text(value, 12f, Color.parseColor("#AFC4E4"), false).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; setPadding(0, dp(7), 0, dp(5)); maxLines = 3 }
         fun settingButtonNew(label: String, action: () -> Unit) = Button(this).apply {
             text = label; textSize = 13f; isAllCaps = false; typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE); background = rounded(blue, 12f); minimumWidth = 0; minimumHeight = 0; minHeight = 0
-            setPadding(dp(8), dp(3), dp(8), dp(3)); layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(3), dp(5), dp(3), dp(2)) }
+            gravity = Gravity.CENTER; includeFontPadding = true
+            setPadding(dp(8), dp(7), dp(8), dp(7)); layoutParams = LinearLayout.LayoutParams(0, dp(50), 1f).apply { setMargins(dp(4), dp(5), dp(4), dp(4)) }
             setOnClickListener { action() }
         }
         val updateCard = settingCardNew("download", "تحديث التطبيق")
@@ -1064,7 +1070,7 @@ class MainActivity : Activity() {
         }
         val cacheSize = text("المستخدم: " + fmt(cacheBytesNew(cacheDir) + cacheBytesNew(externalCacheDir)), 12f, gray, false).apply { gravity = Gravity.END }
         cacheCard.addView(cacheSize)
-        val clearCacheRow = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL; minimumHeight = dp(52); setPadding(dp(4),dp(4),dp(4),dp(4)) }
+        val clearCacheRow = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL; minimumHeight = dp(60); setPadding(dp(8),dp(7),dp(8),dp(7)) }
         clearCacheRow.addView(settingButtonNew("مسح الذاكرة المؤقتة") {
             try {
                 val before = cacheBytesNew(cacheDir) + cacheBytesNew(externalCacheDir)
@@ -1102,7 +1108,10 @@ class MainActivity : Activity() {
         val appsSearch = input("").apply {
             hint = tr("ابحث باسم التطبيق")
             setSingleLine(true)
-            setPadding(16, 8, 16, 8)
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            includeFontPadding = true
+            setPadding(dp(16), dp(10), dp(16), dp(10))
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -1122,6 +1131,8 @@ class MainActivity : Activity() {
         val categoryScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+            setPadding(dp(4), dp(3), dp(4), dp(5))
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(58)
@@ -1158,7 +1169,7 @@ class MainActivity : Activity() {
         val icons=listOf("settings","folder","apps","upload")
         for(i in labels.indices){
             val b=text(labels[i],10.5f,gray,true).apply{
-                gravity=Gravity.CENTER;includeFontPadding=true;maxLines=1
+                gravity=Gravity.CENTER;includeFontPadding=true;maxLines=1;minHeight=dp(52)
                 layoutParams=LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.MATCH_PARENT,1f).apply{setMargins(dp(3),dp(2),dp(3),dp(2))}
                 setPadding(dp(2),dp(3),dp(2),dp(4));setCompoundDrawables(null,materialIconDrawable(icons[i],gray,21),null,null);compoundDrawablePadding=dp(2)
                 background=rounded(Color.TRANSPARENT,12f)
