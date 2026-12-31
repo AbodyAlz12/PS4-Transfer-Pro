@@ -926,7 +926,7 @@ class MainActivity : Activity() {
             visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(88, 48).apply { setMargins(4, 0, 4, 0) }
         }
-        filesFloatingPasteButton.visibility = View.GONE
+        filesFloatingPasteButton?.visibility = View.GONE
 
         filesBox = LinearLayout(this)
         filesBox.orientation = LinearLayout.VERTICAL
