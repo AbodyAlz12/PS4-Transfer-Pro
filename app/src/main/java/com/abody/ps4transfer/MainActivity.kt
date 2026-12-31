@@ -3424,7 +3424,7 @@ class MainActivity : Activity() {
             for(i in navBtns.indices){
                 val selected=i==navIndex
                 navBtns[i].setTextColor(if(selected)Color.WHITE else Color.parseColor("#C7D2E2"))
-                navBtns[i].background=rounded(if(selected)Color.parseColor("#1558D8")else Color.TRANSPARENT,12f)
+                navBtns[i].background=rounded(if(selected)Color.parseColor("#16345D")else Color.TRANSPARENT,12f)
                 navBtns[i].setCompoundDrawables(null,materialIconDrawable(listOf("settings","folder","apps","upload")[i],if(selected)Color.WHITE else Color.parseColor("#C7D2E2"),21),null,null)
             }
             moveNavIndicator(navIndex,true)
