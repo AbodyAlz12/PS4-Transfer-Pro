@@ -100,6 +100,8 @@ class MainActivity : Activity() {
     private var transferFilesText: TextView? = null
     @Volatile private var ps4ConnectionVerified = false
     private var activeTransferNameText: TextView? = null
+    private var transferProgressHeader: View? = null
+    private var transferMetrics: View? = null
     private var navContainer: FrameLayout? = null
     private var navIndicator: View? = null
     private var selectedPageIndex: Int = 0
@@ -585,7 +587,8 @@ class MainActivity : Activity() {
         activeTransferNameText=text("لا يوجد نقل جارٍ",12f,Color.parseColor("#A9BCD8"),false).apply{setPadding(0,dp(8),0,dp(4));maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
         transferCard.addView(activeTransferNameText)
         val progressHeader=row().apply{gravity=Gravity.CENTER_VERTICAL}
-        transferPercentText=text("0%",38f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR;gravity=Gravity.START;includeFontPadding=false}
+        transferProgressHeader = progressHeader
+        transferPercentText=text("—",30f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR;gravity=Gravity.START;includeFontPadding=true}
         progressHeader.addView(transferPercentText!!,LinearLayout.LayoutParams(0,-2,1f))
         val speedColumn=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.END}
         speedColumn.addView(text("السرعة الحالية",10f,Color.parseColor("#91A9CA"),false))
@@ -601,6 +604,7 @@ class MainActivity : Activity() {
         }
         transferCard.addView(progress)
         val metrics=row().apply{gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL}
+        transferMetrics = metrics
         fun addMetric(label:String,initial:String,icon:String,bind:(TextView)->Unit){
             val cell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;layoutParams=LinearLayout.LayoutParams(0,-2,1f);setPadding(dp(2),dp(4),dp(2),dp(4))}
             val top=row().apply{gravity=Gravity.CENTER}
@@ -787,6 +791,7 @@ class MainActivity : Activity() {
         fileToolbar.setPadding(0, 3, 0, 3)
         fileToolbar.minimumHeight = 62
         filesBackButton.visibility = View.GONE
+        fileToolbar.addView(filesBackButton)
         fileToolbar.addView(fileIcon("+", "مجلد جديد") {
             askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) }
         })
@@ -1007,7 +1012,10 @@ class MainActivity : Activity() {
         val themeRow = row()
         listOf("داكن" to "night", "فاتح" to "light", "تلقائي" to "auto").forEach { (label, value) ->
             val b = settingButtonNew(label) { prefs.edit().putString("theme", value).apply(); recreate() }
-            if ((prefs.getString("theme", "night") ?: "night") == value) b.background = rounded(Color.parseColor("#075BD5"), 12f)
+            val selected = (prefs.getString("theme", "night") ?: "night") == value
+            b.background = rounded(if (selected) Color.parseColor("#075BD5") else surfaceAlt, 12f)
+            b.setTextColor(if (selected) Color.WHITE else gray)
+            b.alpha = if (selected) 1f else 0.82f
             themeRow.addView(b)
         }
         appearance.addView(themeRow); settings.addView(appearance)
@@ -1045,7 +1053,9 @@ class MainActivity : Activity() {
         val about = settingCardNew("info", "حول التطبيق")
         val appVersion = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "غير معروف" } catch (_: Exception) { "غير معروف" }
         about.addView(text("PS4 Transfer Pro", 15f, Color.WHITE, true).apply { gravity = Gravity.END })
-        about.addView(settingCaptionNew("الإصدار $appVersion • نقل وإدارة الملفات عبر FTP."))
+        about.addView(settingCaptionNew("الإصدار \u2066$appVersion\u2069 • نقل وإدارة الملفات عبر FTP.").apply {
+            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+        })
         val aboutRow = row()
         aboutRow.addView(settingButtonNew("معلومات التطبيق") {
             AlertDialog.Builder(this).setTitle("حول PS4 Transfer Pro")
@@ -3393,7 +3403,7 @@ class MainActivity : Activity() {
             moveNavIndicator(navIndex,true)
         }
         filesBackButton.visibility = if (index == 2) View.VISIBLE else View.GONE
-        filesFloatingBackButton.visibility = if (index == 2) View.VISIBLE else View.GONE
+        filesFloatingBackButton.visibility = View.GONE
         updateFloatingPasteButton()
         if (index == 2) {
             updateFileSourceTabs()
@@ -4697,6 +4707,22 @@ runOnUiThread {
             val english = appLanguage() == "en"
             queueSummary.text = if (english) "Total: ${snapshot.size} • Waiting: $waiting • Done: $done • Failed: $failed" else "الإجمالي: " + snapshot.size + " • قيد الانتظار: " + waiting + " • مكتمل: " + done + " • فاشل: " + failed
             val currentTask = snapshot.firstOrNull { it.state == "running" }
+            val hasActiveTransfer = currentTask != null
+            transferProgressHeader?.visibility = if (hasActiveTransfer) View.VISIBLE else View.GONE
+            progress.visibility = if (hasActiveTransfer) View.VISIBLE else View.GONE
+            transferMetrics?.visibility = if (hasActiveTransfer) View.VISIBLE else View.GONE
+            if (!hasActiveTransfer) {
+                transferPercentText?.text = "—"
+                transferCurrentSpeedText?.text = "—"
+                transferEtaText?.text = "—"
+                transferAverageText?.text = "—"
+            }
+            if (::pauseButton.isInitialized) {
+                val canStart = queueRunning || snapshot.any { it.state == "queued" }
+                pauseButton.isEnabled = canStart
+                pauseButton.alpha = if (canStart) 1f else 0.48f
+                pauseButton.text = if (queueRunning) tr("إيقاف مؤقت") else tr("بدء النقل إلى PS4")
+            }
             val visibleTasks = snapshot.filter { it.state == "running" || it.state == "queued" || it.state == "failed" }
                 .take(5)
             if (currentTask == null && visibleTasks.isEmpty()) {
