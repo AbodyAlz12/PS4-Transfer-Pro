@@ -28,6 +28,7 @@ object CrashReporter {
                     error.printStackTrace(PrintWriter(writer))
                 }.toString()
                 File(appContext.filesDir, LOG_NAME).writeText(trace, Charsets.UTF_8)
+                ErrorLogManager.record(appContext, "uncaught-crash", error, trace)
             } catch (_: Throwable) {
             } finally {
                 if (previous != null) previous.uncaughtException(thread, error)
@@ -41,26 +42,15 @@ object CrashReporter {
 
     fun showPending(activity: Activity) {
         val log = File(activity.filesDir, LOG_NAME)
-        if (!log.isFile || log.length() == 0L || activity.isFinishing) return
-        val preview = try { log.readText(Charsets.UTF_8).take(5000) } catch (e: Exception) { e.message ?: "تعذرت قراءة سجل الانهيار" }
-        AlertDialog.Builder(activity)
-            .setTitle("تم حفظ سجل خطأ سابق")
-            .setMessage(preview)
-            .setPositiveButton("مشاركة السجل") { _, _ ->
-                try {
-                    val uri: Uri = FileProvider.getUriForFile(activity, activity.packageName + ".fileprovider", log)
-                    val share = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(Intent.EXTRA_SUBJECT, "PS4 Transfer Pro crash log")
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    activity.startActivity(Intent.createChooser(share, "مشاركة سجل الخطأ"))
-                } catch (e: Exception) {
-                    AlertDialog.Builder(activity).setMessage("تعذرت مشاركة السجل: " + (e.message ?: "خطأ غير معروف")).setPositiveButton("إغلاق", null).show()
-                }
-            }
-            .setNegativeButton("إغلاق", null)
-            .show()
+        if (log.isFile && log.length() > 0L) {
+            val preview = try { log.readText(Charsets.UTF_8).take(3000) } catch (_: Exception) { "تعذرت قراءة سجل الانهيار." }
+            AlertDialog.Builder(activity)
+                .setTitle("تم حفظ سجل انهيار سابق")
+                .setMessage(preview)
+                .setPositiveButton("فتح سجل الأخطاء") { _, _ -> ErrorLogManager.show(activity) }
+                .setNegativeButton("إغلاق", null)
+                .show()
+        }
     }
+
 }
