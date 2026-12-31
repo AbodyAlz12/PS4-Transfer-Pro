@@ -544,7 +544,7 @@ class MainActivity : Activity() {
             val col = LinearLayout(this)
             col.orientation = LinearLayout.VERTICAL
             col.layoutDirection = View.LAYOUT_DIRECTION_RTL
-            col.setPadding(dp(12), dp(4), dp(12), dp(34))
+            col.setPadding(dp(12), dp(6), dp(12), dp(104))
             scroll.clipToPadding = false
             scroll.isFillViewport = false
             scroll.addView(col)
@@ -625,7 +625,20 @@ class MainActivity : Activity() {
             background=rounded(Color.parseColor("#10233F"),13f);minHeight=0;minimumHeight=0;minimumWidth=0;setPadding(dp(8),0,dp(8),0)
             layoutParams=LinearLayout.LayoutParams(0,dp(50),1f);setOnClickListener{if(queueRunning)pauseQueue()else upload()}
         }
-        actions.addView(pauseButton);transferCard.addView(actions);home.addView(transferCard)
+        actions.addView(pauseButton)
+        transferCard.addView(actions)
+        // Queue UI is created before callbacks can refresh it.
+        queueSummary = text("قائمة الانتظار", 13f, Color.WHITE, true).apply {
+            gravity = Gravity.END
+            setPadding(0, dp(12), 0, dp(6))
+        }
+        queueBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        transferCard.addView(queueSummary)
+        transferCard.addView(queueBox)
+        home.addView(transferCard)
 
         val historyCard=outlinedCard()
         val historyHeader=row().apply{gravity=Gravity.CENTER_VERTICAL}
@@ -681,6 +694,8 @@ class MainActivity : Activity() {
             includeFontPadding = true
             setOnClickListener {
                 showingPhoneFiles = true
+                phoneStorageRing?.visibility = View.VISIBLE
+                phoneStorageSummary?.text = "جارٍ حساب مساحة الهاتف..."
                 updateFloatingPasteButton()
                 updateFileSourceTabs()
                 pasteButton?.visibility = if (pendingPhoneCopyUri != null || pendingRemoteCopyPath != null) View.VISIBLE else View.GONE
@@ -695,6 +710,8 @@ class MainActivity : Activity() {
             includeFontPadding = true
             setOnClickListener {
                 showingPhoneFiles = false
+                phoneStorageRing?.visibility = View.GONE
+                phoneStorageSummary?.text = "جارٍ جلب مساحة PS4 من الخادم..."
                 pasteButton?.visibility = View.GONE
                 updateFloatingPasteButton()
                 updateFileSourceTabs()
@@ -748,14 +765,15 @@ class MainActivity : Activity() {
         }
         pathCard.addView(pathText)
         files.addView(pathCard)
-        val fileToolbar = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, 3, 0, 3); minimumHeight = 62 }
+        val fileToolbar = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5)); minimumHeight = dp(68) }
         fun fileIcon(symbol: String, description: String, action: () -> Unit): TextView =
-            text(symbol, 25f, Color.WHITE, true).apply {
+            text(symbol + "\n" + description, 10.5f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
-                includeFontPadding = false
-                setPadding(0, 0, 0, 2)
+                maxLines = 2
+                includeFontPadding = true
+                setPadding(dp(2), dp(4), dp(2), dp(4))
                 contentDescription = tr(description)
-                layoutParams = LinearLayout.LayoutParams(0, 52, 1f).apply { setMargins(3, 1, 3, 3) }
+                layoutParams = LinearLayout.LayoutParams(0, dp(58), 1f).apply { setMargins(dp(3), dp(1), dp(3), dp(3)) }
                 background = rounded(surfaceAlt, 12f)
                 setOnClickListener { action() }
             }
@@ -2614,50 +2632,7 @@ class MainActivity : Activity() {
                     gridCount++
                 }
                 if (gridCount == 1) gridRow?.addView(View(this@MainActivity).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
-                val popularTitle = text("ألعاب مشهورة", 17f, Color.WHITE, true).apply {
-                    gravity = Gravity.END
-                    setPadding(dp(4), dp(18), dp(4), dp(8))
-                }
-                ps4AppsBox.addView(popularTitle)
-                popularPs4Games.forEach { game ->
-                    val gameCard = LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        background = rounded(cardColor, 14f)
-                        setPadding(dp(8), dp(8), dp(8), dp(8))
-                        val cover = FrameLayout(this@MainActivity).apply {
-                            background = rounded(Color.parseColor("#132A4A"), 10f)
-                            layoutParams = LinearLayout.LayoutParams(-1, dp(76))
-                        }
-                        cover.addView(text(game.split(Regex("\\s+")).take(2).joinToString("") { it.take(1) }.uppercase(Locale.ROOT), 22f, Color.WHITE, true).apply {
-                            gravity = Gravity.CENTER
-                            layoutParams = FrameLayout.LayoutParams(-1, -1)
-                        })
-                        addView(cover)
-                        addView(text(game, 11f, Color.WHITE, true).apply {
-                            gravity = Gravity.CENTER
-                            maxLines = 2
-                            ellipsize = android.text.TextUtils.TruncateAt.END
-                            setPadding(0, dp(6), 0, dp(4))
-                        })
-                        addView(text("غير موجود على الجهاز", 10f, gray, false).apply { gravity = Gravity.CENTER })
-                        addView(Button(this@MainActivity).apply {
-                            text = "غير متاح"
-                            isAllCaps = false
-                            isEnabled = false
-                            alpha = 0.55f
-                            textSize = 11f
-                            setTextColor(Color.WHITE)
-                            background = rounded(surfaceAlt, 10f)
-                            layoutParams = LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(5) }
-                        })
-                    }
-                    var targetRow = ps4AppsBox.getChildAt(ps4AppsBox.childCount - 1) as? LinearLayout
-                    if (targetRow == null || targetRow.tag != "popular_row" || targetRow.childCount >= 2) {
-                        targetRow = row().apply { tag = "popular_row"; gravity = Gravity.TOP }
-                        ps4AppsBox.addView(targetRow)
-                    }
-                    targetRow.addView(gameCard, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
-                }
+                // Only real packages found on the phone are shown; no fabricated game cards.
                 setStatus("تم العثور على ${entries.size} ملف PKG صالح على الهاتف.")
             }
         }.start()
@@ -5789,6 +5764,8 @@ runOnUiThread {
             return
         }
         val renderGeneration = ++remoteFilesRenderGeneration
+        phoneStorageRing?.visibility = View.GONE
+        phoneStorageSummary?.text = "مساحة PS4 غير متاحة عبر FTP؛ تُعرض ملفات PS4 فقط."
         runOnUiThread {
             phoneFolderSelectButton?.visibility = View.GONE
             pasteButton?.visibility = View.GONE
