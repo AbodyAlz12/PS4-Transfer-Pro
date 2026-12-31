@@ -4556,7 +4556,7 @@ runOnUiThread {
         } catch (_: Exception) { 0L }
     }
 
-    private fun fmt(bytes: Long): String = ByteSizeFormatter.format(bytes)
+    private fun fmt(bytes: Long): String = "\u2066" + ByteSizeFormatter.format(bytes) + "\u2069"
 
     private fun formatEta(secondsRaw: Long): String {
         val seconds = secondsRaw.coerceAtLeast(0L)
