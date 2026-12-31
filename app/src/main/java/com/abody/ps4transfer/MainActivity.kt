@@ -382,6 +382,8 @@ class MainActivity : Activity() {
                     "palette" -> { p.moveTo(12f,3f); p.cubicTo(5f,3f,3f,8f,3f,12f); p.cubicTo(3f,18f,8f,21f,13f,21f); p.cubicTo(16f,21f,16f,18f,15f,16f); p.cubicTo(14f,14f,17f,14f,19f,13f); p.cubicTo(23f,11f,20f,3f,12f,3f); canvas.drawPath(p,paint); canvas.drawCircle(8f,9f,1f,paint); canvas.drawCircle(12f,7f,1f,paint); canvas.drawCircle(16f,9f,1f,paint) }
                     "info" -> { canvas.drawCircle(12f,12f,9f,paint); canvas.drawLine(12f,11f,12f,17f,paint); paint.style=Paint.Style.FILL; canvas.drawCircle(12f,7f,1f,paint); paint.style=Paint.Style.STROKE }
                     "archive" -> { canvas.drawRoundRect(3f,5f,21f,20f,2f,2f,paint); canvas.drawLine(3f,9f,21f,9f,paint); canvas.drawLine(10f,12f,14f,12f,paint) }
+                    "pkg" -> { canvas.drawRoundRect(3f,5f,21f,20f,2f,2f,paint); canvas.drawLine(3f,9f,21f,9f,paint); canvas.drawLine(8f,13f,16f,13f,paint); canvas.drawLine(8f,16f,16f,16f,paint) }
+                    "prx" -> { p.moveTo(6f,3f);p.lineTo(14f,3f);p.lineTo(19f,8f);p.lineTo(19f,21f);p.lineTo(6f,21f);p.close();canvas.drawPath(p,paint);canvas.drawLine(9f,12f,16f,12f,paint);canvas.drawLine(9f,16f,14f,16f,paint) }
                     "extension" -> { p.moveTo(4f,8f);p.lineTo(9f,8f);p.cubicTo(8f,3f,16f,3f,15f,8f);p.lineTo(20f,8f);p.lineTo(20f,16f);p.lineTo(15f,16f);p.cubicTo(16f,21f,8f,21f,9f,16f);p.lineTo(4f,16f);p.close();canvas.drawPath(p,paint) }
                     "image" -> { canvas.drawRoundRect(3f,4f,21f,20f,2f,2f,paint); canvas.drawCircle(8f,9f,2f,paint); p.moveTo(4f,18f);p.lineTo(10f,12f);p.lineTo(14f,16f);p.lineTo(17f,13f);p.lineTo(21f,18f);canvas.drawPath(p,paint) }
                     "movie" -> { canvas.drawRoundRect(3f,5f,21f,19f,2f,2f,paint);canvas.drawLine(3f,9f,21f,9f,paint);canvas.drawLine(3f,15f,21f,15f,paint);canvas.drawLine(8f,5f,8f,9f,paint);canvas.drawLine(16f,5f,16f,9f,paint) }
@@ -5908,8 +5910,8 @@ runOnUiThread {
                             val size = entry.third
                             val icon = when {
                                 isDir -> "folder"
-                                name.endsWith(".pkg", true) -> "archive"
-                                name.endsWith(".prx", true) -> "extension"
+                                name.endsWith(".pkg", true) -> "pkg"
+                                name.endsWith(".prx", true) -> "prx"
                                 name.endsWith(".png", true) || name.endsWith(".jpg", true) || name.endsWith(".jpeg", true) || name.endsWith(".webp", true) -> "image"
                                 name.endsWith(".mp4", true) || name.endsWith(".mkv", true) -> "movie"
                                 name.endsWith(".zip", true) || name.endsWith(".7z", true) -> "archive"
@@ -6113,7 +6115,15 @@ runOnUiThread {
                                 layoutParams = LinearLayout.LayoutParams(-1, dp(66)).apply { setMargins(0, dp(3), 0, dp(3)) }
                             }
                             val icon = ImageView(this).apply {
-                                setImageDrawable(materialIconDrawable(if (entry.isDirectory) "folder" else if (entry.name.endsWith(".pkg", true)) "archive" else "insert_drive_file", if (entry.isDirectory) Color.parseColor("#4B9BFF") else Color.parseColor("#8EA9D2"), 25))
+                                val fileIconName = when {
+                                    entry.isDirectory -> "folder"
+                                    entry.name.endsWith(".pkg", true) -> "pkg"
+                                    entry.name.endsWith(".prx", true) -> "prx"
+                                    entry.name.endsWith(".zip", true) || entry.name.endsWith(".7z", true) -> "archive"
+                                    entry.name.endsWith(".png", true) || entry.name.endsWith(".jpg", true) || entry.name.endsWith(".jpeg", true) -> "image"
+                                    else -> "insert_drive_file"
+                                }
+                                setImageDrawable(materialIconDrawable(fileIconName, if (entry.isDirectory) Color.parseColor("#4B9BFF") else Color.parseColor("#8EA9D2"), 25))
                                 layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { setMargins(0, 0, dp(10), 0) }
                             }
                             item.addView(icon)
