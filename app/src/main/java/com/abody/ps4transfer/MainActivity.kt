@@ -377,6 +377,16 @@ class MainActivity : Activity() {
                 when (name) {
                     "bell" -> { p.moveTo(18f,16f); p.lineTo(6f,16f); p.quadTo(8f,14f,8f,10f); p.lineTo(8f,9f); p.quadTo(8f,5f,12f,4f); p.quadTo(16f,5f,16f,9f); p.lineTo(16f,10f); p.quadTo(16f,14f,18f,16f); canvas.drawPath(p,paint); canvas.drawArc(10f,17f,14f,21f,0f,180f,false,paint); paint.style=Paint.Style.FILL; canvas.drawCircle(19f,5f,2f,paint); paint.style=Paint.Style.STROKE }
                     "more" -> { paint.style=Paint.Style.FILL; canvas.drawCircle(12f,5f,1.8f,paint); canvas.drawCircle(12f,12f,1.8f,paint); canvas.drawCircle(12f,19f,1.8f,paint); paint.style=Paint.Style.STROKE }
+                    "download" -> { p.moveTo(12f,3f); p.lineTo(12f,15f); p.moveTo(7f,10f); p.lineTo(12f,15f); p.lineTo(17f,10f); canvas.drawPath(p,paint); canvas.drawLine(4f,20f,20f,20f,paint) }
+                    "lan" -> { canvas.drawRoundRect(3f,4f,21f,19f,2f,2f,paint); canvas.drawLine(12f,19f,12f,22f,paint); canvas.drawLine(8f,22f,16f,22f,paint); canvas.drawCircle(8f,11f,1f,paint); canvas.drawCircle(12f,11f,1f,paint); canvas.drawCircle(16f,11f,1f,paint) }
+                    "palette" -> { p.moveTo(12f,3f); p.cubicTo(5f,3f,3f,8f,3f,12f); p.cubicTo(3f,18f,8f,21f,13f,21f); p.cubicTo(16f,21f,16f,18f,15f,16f); p.cubicTo(14f,14f,17f,14f,19f,13f); p.cubicTo(23f,11f,20f,3f,12f,3f); canvas.drawPath(p,paint); canvas.drawCircle(8f,9f,1f,paint); canvas.drawCircle(12f,7f,1f,paint); canvas.drawCircle(16f,9f,1f,paint) }
+                    "info" -> { canvas.drawCircle(12f,12f,9f,paint); canvas.drawLine(12f,11f,12f,17f,paint); paint.style=Paint.Style.FILL; canvas.drawCircle(12f,7f,1f,paint); paint.style=Paint.Style.STROKE }
+                    "archive" -> { canvas.drawRoundRect(3f,5f,21f,20f,2f,2f,paint); canvas.drawLine(3f,9f,21f,9f,paint); canvas.drawLine(10f,12f,14f,12f,paint) }
+                    "extension" -> { p.moveTo(4f,8f);p.lineTo(9f,8f);p.cubicTo(8f,3f,16f,3f,15f,8f);p.lineTo(20f,8f);p.lineTo(20f,16f);p.lineTo(15f,16f);p.cubicTo(16f,21f,8f,21f,9f,16f);p.lineTo(4f,16f);p.close();canvas.drawPath(p,paint) }
+                    "image" -> { canvas.drawRoundRect(3f,4f,21f,20f,2f,2f,paint); canvas.drawCircle(8f,9f,2f,paint); p.moveTo(4f,18f);p.lineTo(10f,12f);p.lineTo(14f,16f);p.lineTo(17f,13f);p.lineTo(21f,18f);canvas.drawPath(p,paint) }
+                    "movie" -> { canvas.drawRoundRect(3f,5f,21f,19f,2f,2f,paint);canvas.drawLine(3f,9f,21f,9f,paint);canvas.drawLine(3f,15f,21f,15f,paint);canvas.drawLine(8f,5f,8f,9f,paint);canvas.drawLine(16f,5f,16f,9f,paint) }
+                    "description" -> { p.moveTo(6f,3f);p.lineTo(14f,3f);p.lineTo(19f,8f);p.lineTo(19f,21f);p.lineTo(6f,21f);p.close();canvas.drawPath(p,paint);canvas.drawLine(9f,12f,16f,12f,paint);canvas.drawLine(9f,16f,16f,16f,paint) }
+                    "insert_drive_file" -> { p.moveTo(6f,3f);p.lineTo(14f,3f);p.lineTo(19f,8f);p.lineTo(19f,21f);p.lineTo(6f,21f);p.close();canvas.drawPath(p,paint);canvas.drawLine(14f,3f,14f,8f,paint);canvas.drawLine(14f,8f,19f,8f,paint) }
                     "wifi" -> { canvas.drawArc(3f,4f,21f,22f,220f,100f,false,paint); canvas.drawArc(6f,7f,18f,19f,220f,100f,false,paint); paint.style=Paint.Style.FILL; canvas.drawCircle(12f,17f,1.4f,paint); paint.style=Paint.Style.STROKE; canvas.drawRoundRect(4f,17f,20f,22f,2f,2f,paint) }
                     "speed" -> { canvas.drawArc(3f,4f,21f,22f,180f,180f,false,paint); canvas.drawLine(12f,13f,17f,8f,paint); paint.style=Paint.Style.FILL; canvas.drawCircle(12f,13f,1.7f,paint); paint.style=Paint.Style.STROKE }
                     "folder" -> { p.moveTo(3f,7f); p.lineTo(10f,7f); p.lineTo(12f,9f); p.lineTo(21f,9f); p.quadTo(22f,9f,22f,11f); p.lineTo(20f,19f); p.quadTo(20f,20f,18f,20f); p.lineTo(5f,20f); p.quadTo(3f,20f,3f,18f); p.close(); canvas.drawPath(p,paint) }
@@ -403,14 +413,14 @@ class MainActivity : Activity() {
         for (index in 0 until parent.childCount) {
             val child = parent.getChildAt(index)
             if (child is TextView) {
-                child.includeFontPadding = false
-                child.setLineSpacing(0f, 1f)
+                child.includeFontPadding = true
+                child.setLineSpacing(dp(3).toFloat(), 1.08f)
                 child.gravity = child.gravity or Gravity.CENTER_VERTICAL
                 if (child is Button) {
                     child.gravity = Gravity.CENTER
-                    child.setPadding(child.paddingLeft, dp(7), child.paddingRight, dp(7))
-                    child.minHeight = dp(44)
-                    child.minimumHeight = dp(44)
+                    child.setPadding(child.paddingLeft, dp(8), child.paddingRight, dp(8))
+                    child.minHeight = dp(48)
+                    child.minimumHeight = dp(48)
                 }
             }
             if (child is ViewGroup) normalizeTextControls(child)
@@ -3412,7 +3422,7 @@ class MainActivity : Activity() {
                 val selected=i==navIndex
                 navBtns[i].setTextColor(if(selected)Color.WHITE else Color.parseColor("#C7D2E2"))
                 navBtns[i].background=rounded(if(selected)Color.parseColor("#1558D8")else Color.TRANSPARENT,12f)
-                navBtns[i].setCompoundDrawables(null,materialIconDrawable(listOf("settings","folder","apps","transfer")[i],if(selected)Color.WHITE else Color.parseColor("#C7D2E2"),22),null,null)
+                navBtns[i].setCompoundDrawables(null,materialIconDrawable(listOf("settings","folder","apps","upload")[i],if(selected)Color.WHITE else Color.parseColor("#C7D2E2"),21),null,null)
             }
             moveNavIndicator(navIndex,true)
         }
@@ -6664,7 +6674,7 @@ runOnUiThread {
                             progress.progress = if (totalSize > 0L) ((copied.toDouble() / totalSize) * 1000.0).toInt().coerceIn(0, 1000) else 0
                             speedText.text = "نسخ داخل PS4: " + targetName + "\n" + fmt(copied) +
                                 (if (totalSize > 0L) " / " + fmt(totalSize) else "") + " • " +
-                                String.format(Locale.US, "%.2f MB/s", speed) + "\n" + tr("الوقت المتبقي: ") + eta
+                                "\u2066" + String.format(Locale.US, "%.2f MB/s", speed) + "\u2069" + "\n" + tr("الوقت المتبقي: ") + "\u2066" + eta + "\u2069"
                         }
                         lastUpdate = now
                     }
