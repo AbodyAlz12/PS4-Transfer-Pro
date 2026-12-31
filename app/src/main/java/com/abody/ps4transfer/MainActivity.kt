@@ -395,6 +395,7 @@ class MainActivity : Activity() {
                     "settings" -> { canvas.drawCircle(12f,12f,4f,paint); for(i in 0..7){val a=Math.toRadians(i*45.0);canvas.drawLine(12+kotlin.math.cos(a).toFloat()*6,12+kotlin.math.sin(a).toFloat()*6,12+kotlin.math.cos(a).toFloat()*9,12+kotlin.math.sin(a).toFloat()*9,paint)} }
                     "apps" -> { for(x in listOf(4f,13f)) for(y in listOf(4f,13f)) canvas.drawRoundRect(x,y,x+7,y+7,1.5f,1.5f,paint) }
                     "transfer" -> { p.moveTo(4f,8f);p.lineTo(19f,8f);p.lineTo(16f,5f);canvas.drawPath(p,paint);p.reset();p.moveTo(20f,16f);p.lineTo(5f,16f);p.lineTo(8f,19f);canvas.drawPath(p,paint) }
+                    "upload" -> { p.moveTo(12f,17f);p.lineTo(12f,4f);p.moveTo(7f,9f);p.lineTo(12f,4f);p.lineTo(17f,9f);canvas.drawPath(p,paint);canvas.drawLine(4f,20f,20f,20f,paint) }
                     "clock" -> { canvas.drawCircle(12f,12f,9f,paint);canvas.drawLine(12f,7f,12f,12f,paint);canvas.drawLine(12f,12f,16f,14f,paint) }
                     "file" -> { p.moveTo(6f,3f);p.lineTo(14f,3f);p.lineTo(19f,8f);p.lineTo(19f,21f);p.lineTo(6f,21f);p.close();canvas.drawPath(p,paint);canvas.drawLine(14f,3f,14f,8f,paint);canvas.drawLine(14f,8f,19f,8f,paint) }
                     "check" -> { canvas.drawCircle(12f,12f,9f,paint);canvas.drawLine(7f,12f,10f,15f,paint);canvas.drawLine(10f,15f,17f,8f,paint) }
