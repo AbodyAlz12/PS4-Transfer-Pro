@@ -15,8 +15,10 @@ if len(set(ids)) != len(ids):
     sys.exit("Catalogue audit failed: duplicate app IDs: " + ", ".join(duplicates))
 
 checks = {
-    "all app categories are generated from catalogue data":
-        '(listOf("الكل") + all.map { it.category }' in source,
+    "local package filters are driven by PS4 SFO CATEGORY":
+        '"gd", "gde" -> "الألعاب"' in source and '"al" -> "التطبيقات"' in source and '"gp", "gdp", "gdl" -> "التحديثات"' in source,
+    "DLC and unknown package categories are excluded":
+        '"gda"' not in source and '"ac" ->' not in source and 'it.category != "غير مصنف"' in source,
     "category strip is horizontally scrollable":
         "HorizontalScrollView(this)" in source,
     "source-only pages are detected by non-PKG URL paths":
