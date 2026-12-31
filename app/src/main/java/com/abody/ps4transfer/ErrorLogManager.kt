@@ -29,7 +29,7 @@ object ErrorLogManager {
             val trace = error?.stackTraceToString()?.let(::redact)?.take(12000) ?: ""
             val row = JSONObject()
                 .put("time", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ", Locale.US).format(Date()))
-                .put("build", BuildConfig.VERSION_CODE)
+                .put("build", BuildConfig.BUILD_NUMBER)
                 .put("version", BuildConfig.VERSION_NAME)
                 .put("operation", safeOperation)
                 .put("message", message)
