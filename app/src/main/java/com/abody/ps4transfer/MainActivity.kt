@@ -4490,15 +4490,7 @@ runOnUiThread {
         } catch (_: Exception) { 0L }
     }
 
-    private fun fmt(bytes: Long): String {
-        val value = when {
-            bytes < 1024 -> bytes.toString() + " B"
-            bytes < 1024L * 1024 -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
-            bytes < 1000L * 1024 * 1024 -> String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
-            else -> String.format(Locale.US, "%.2f GB", bytes / 1073741824.0)
-        }
-        return "\u2066$value\u2069"
-    }
+    private fun fmt(bytes: Long): String = ByteSizeFormatter.format(bytes)
 
     private fun formatEta(secondsRaw: Long): String {
         val seconds = secondsRaw.coerceAtLeast(0L)
