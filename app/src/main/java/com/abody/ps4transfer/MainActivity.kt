@@ -1229,6 +1229,7 @@ class MainActivity : Activity() {
             item.addView(labelView)
             val index = i
             item.setOnClickListener { showPage(navPageIndices[index]) }
+            if (index == 3 && BuildConfig.DEBUG) item.setOnLongClickListener { ErrorLogManager.show(this); true }
             navBtns.add(labelView)
             nav.addView(item)
         }
@@ -6510,6 +6511,10 @@ runOnUiThread {
 
         Thread {
             var copied = 0L
+            var readNanos = 0L
+            var writeNanos = 0L
+            var readCalls = 0L
+            var writeCalls = 0L
             var failed = false
             var cancelled = false
             var remoteWriteStarted = false
@@ -6548,10 +6553,16 @@ runOnUiThread {
                                         speedBytes = 0.0
                                         wasPaused = false
                                     }
+                                    val readStart = android.os.SystemClock.elapsedRealtimeNanos()
                                     val count = src.read(buffer)
+                                    readNanos += android.os.SystemClock.elapsedRealtimeNanos() - readStart
+                                    readCalls++
                                     if (count < 0) break
                                     if (count == 0) continue
+                                    val writeStart = android.os.SystemClock.elapsedRealtimeNanos()
                                     dst.write(buffer, 0, count)
+                                    writeNanos += android.os.SystemClock.elapsedRealtimeNanos() - writeStart
+                                    writeCalls++
                                     copied += count
                                     val now = android.os.SystemClock.elapsedRealtime()
                                     if (now - lastSample >= 300L || copied >= totalSize) {
@@ -6579,9 +6590,13 @@ runOnUiThread {
                                 if (copied != totalSize) {
                                     throw Exception("حجم الملف المقروء لا يطابق حجمه الأصلي؛ أُوقف النقل لمنع حفظ نسخة ناقصة.")
                                 }
+                                val flushStart = android.os.SystemClock.elapsedRealtimeNanos()
                                 dst.flush()
+                                writeNanos += android.os.SystemClock.elapsedRealtimeNanos() - flushStart
                             }
                         }
+                        ErrorLogManager.record(this@MainActivity, "phone-to-ps4-transfer-metrics", null,
+                            "bytes=$copied; read_ms=${readNanos / 1_000_000}; write_ms=${writeNanos / 1_000_000}; read_calls=$readCalls; write_calls=$writeCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - started) / 1_000_000}; read_mib_s=${if (readNanos > 0) copied / (readNanos / 1_000_000_000.0) / 1048576.0 else 0.0}; write_mib_s=${if (writeNanos > 0) copied / (writeNanos / 1_000_000_000.0) / 1048576.0 else 0.0}")
                         dataSocket.close()
                         val finalReply = f.readReply()
                         if (!finalReply.startsWith("2")) throw Exception("لم يؤكد PS4 اكتمال استقبال الملف: " + finalReply)
@@ -6622,11 +6637,13 @@ runOnUiThread {
                     }, 1600L)
                 }
             } catch (e: InterruptedException) {
+                ErrorLogManager.record(this@MainActivity, "phone-to-ps4-transfer-cancelled", e, "bytes=$copied; read_ms=${readNanos / 1_000_000}; write_ms=${writeNanos / 1_000_000}")
                 cancelled = true
                 try { ftp { it.send("DELE " + targetPath) } } catch (_: Exception) {}
                 remoteWriteStarted = false
                 setStatus("تم إلغاء نقل الملف من الهاتف إلى PS4.")
             } catch (e: Exception) {
+                ErrorLogManager.record(this@MainActivity, "phone-to-ps4-transfer", e, "bytes=$copied; read_ms=${readNanos / 1_000_000}; write_ms=${writeNanos / 1_000_000}")
                 if (phoneCopyCancelRequested || TransferRuntime.cancelRequested) {
                     cancelled = true
                     try { ftp { it.send("DELE " + targetPath) } } catch (_: Exception) {}
