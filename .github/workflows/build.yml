@@ -38,10 +38,10 @@ jobs:
         run: python3 tools/audit_catalog.py
 
       - name: Build debug APK
-        run: gradle assembleDebug --stacktrace
+        run: gradle -PbuildNumber=${{ github.run_number }} assembleDebug --stacktrace
 
       - name: Run Android unit tests and lint
-        run: gradle testDebugUnitTest lintDebug --stacktrace
+        run: gradle -PbuildNumber=${{ github.run_number }} testDebugUnitTest lintDebug --stacktrace
 
       - name: Validate APK integrity, signature and package ID
         shell: bash
