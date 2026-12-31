@@ -430,10 +430,12 @@ class MainActivity : Activity() {
         v.textSize = size
         v.setTextColor(color)
         v.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+        v.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         v.typeface = Typeface.create(appTypeface, if (bold) Typeface.BOLD else Typeface.NORMAL)
-        // Use one clean Android sans-serif family consistently, with Arabic glyph fallback.
+        // Shared Arabic-safe metrics: preserve font extents and add vertical breathing room.
         v.includeFontPadding = true
-        v.setLineSpacing(2f, 1.04f)
+        v.setLineSpacing(dp(3).toFloat(), 1.08f)
+        v.setPadding(v.paddingLeft, dp(3), v.paddingRight, dp(3))
         return v
     }
 
@@ -467,11 +469,12 @@ class MainActivity : Activity() {
             else -> surfaceAlt
         }
         b.background = rounded(fill, 14f)
-        b.setPadding(12, 12, 12, 12)
+        b.setPadding(dp(12), dp(8), dp(12), dp(8))
         b.includeFontPadding = true
         b.gravity = Gravity.CENTER
-        b.minimumHeight = 60
-        b.minHeight = 60
+        b.minHeight = 0
+        b.minimumHeight = dp(48)
+        b.height = dp(52)
         b.elevation = if (fill == surfaceAlt) 0f else 1f
         val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         lp.setMargins(7, 7, 7, 7)
@@ -492,7 +495,9 @@ class MainActivity : Activity() {
         v.setTextColor(Color.WHITE)
         v.setHintTextColor(gray)
         v.background = rounded(Color.parseColor("#0F1A2E"), 16f)
-        v.setPadding(18, 16, 18, 16)
+        v.setPadding(dp(16), dp(12), dp(16), dp(12))
+        v.includeFontPadding = true
+        v.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
@@ -562,10 +567,10 @@ class MainActivity : Activity() {
         connectionHeader.addView(ImageView(this).apply { setImageDrawable(materialIconDrawable("wifi",Color.parseColor("#58A8FF"),24)); layoutParams=LinearLayout.LayoutParams(dp(34),dp(34)).apply{marginStart=dp(8)} })
         val connectionTitleColumn=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
         connectionTitleColumn.addView(text("متصل بـ PS4",16f,Color.WHITE,true))
-        homeConnectionStatus=text("غير متصل",11f,Color.parseColor("#E0A84E"),true)
+        homeConnectionStatus=text("● غير متصل",11f,Color.parseColor("#E0A84E"),true)
         connectionTitleColumn.addView(homeConnectionStatus!!)
         connectionHeader.addView(connectionTitleColumn)
-        connectionHeader.addView(smallBtn("إعداد الاتصال"){showPage(1)})
+        connectionHeader.addView(smallBtn("إعداد الاتصال"){showPage(1)}.apply { textSize=11f; minimumHeight=dp(44); setPadding(dp(7),dp(5),dp(7),dp(5)) }, LinearLayout.LayoutParams(dp(104),dp(48)))
         connectionCard.addView(connectionHeader)
         val savedIp=prefs.getString("ip","").orEmpty().trim()
         if(savedIp.isNotBlank()){
@@ -578,16 +583,17 @@ class MainActivity : Activity() {
 
         val transferCard=outlinedCard()
         val transferHeading=row().apply{gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL}
-        transferHeading.addView(text("النقل الجاري",17f,Color.WHITE,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
-        statusText=text("جاهز لبدء النقل",10.5f,Color.parseColor("#67B6FF"),true).apply {
-            maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END;gravity=Gravity.START
-            layoutParams=LinearLayout.LayoutParams(dp(112),-2)
+        transferHeading.addView(text("النقل الجاري",16f,Color.WHITE,true).apply{maxLines=1;layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+        statusText=text("جاهز لبدء النقل",10f,Color.parseColor("#67B6FF"),true).apply {
+            maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;gravity=Gravity.END
+            layoutParams=LinearLayout.LayoutParams(dp(126),-2)
         }
         transferHeading.addView(statusText);transferCard.addView(transferHeading)
         activeTransferNameText=text("لا يوجد نقل جارٍ",12f,Color.parseColor("#A9BCD8"),false).apply{setPadding(0,dp(8),0,dp(4));maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
         transferCard.addView(activeTransferNameText)
-        val progressHeader=row().apply{gravity=Gravity.CENTER_VERTICAL}
+        val progressHeader=row().apply{gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_LTR}
         transferProgressHeader = progressHeader
+        progressHeader.visibility = View.GONE
         transferPercentText=text("—",30f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR;gravity=Gravity.START;includeFontPadding=true}
         progressHeader.addView(transferPercentText!!,LinearLayout.LayoutParams(0,-2,1f))
         val speedColumn=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.END}
@@ -605,6 +611,7 @@ class MainActivity : Activity() {
         transferCard.addView(progress)
         val metrics=row().apply{gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL}
         transferMetrics = metrics
+        metrics.visibility = View.GONE
         fun addMetric(label:String,initial:String,icon:String,bind:(TextView)->Unit){
             val cell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;layoutParams=LinearLayout.LayoutParams(0,-2,1f);setPadding(dp(2),dp(4),dp(2),dp(4))}
             val top=row().apply{gravity=Gravity.CENTER}
@@ -625,9 +632,10 @@ class MainActivity : Activity() {
             layoutParams=LinearLayout.LayoutParams(0,dp(50),1.4f).apply{marginStart=dp(8)};setOnClickListener{pickFiles()}
         })
         pauseButton=Button(this).apply{
-            text=if(queueRunning)"إيقاف مؤقت" else "بدء النقل";textSize=13f;isAllCaps=false;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE)
+            text=if(queueRunning)"إيقاف مؤقت" else "بدء النقل إلى PS4";textSize=12f;isAllCaps=false;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE)
             background=rounded(Color.parseColor("#10233F"),13f);minHeight=0;minimumHeight=0;minimumWidth=0;setPadding(dp(8),0,dp(8),0)
-            layoutParams=LinearLayout.LayoutParams(0,dp(50),1f);setOnClickListener{if(queueRunning)pauseQueue()else upload()}
+            layoutParams=LinearLayout.LayoutParams(0,dp(50),1f);isEnabled=queueRunning || transferQueue.any{it.state=="queued"};alpha=if(isEnabled)1f else 0.48f
+            setOnClickListener{if(queueRunning)pauseQueue()else if(transferQueue.any{it.state=="queued"})upload()else setStatus("اختر ملفاً أولاً لإضافته إلى قائمة الانتظار.")}
         }
         actions.addView(pauseButton)
         transferCard.addView(actions)
@@ -645,9 +653,11 @@ class MainActivity : Activity() {
         home.addView(transferCard)
 
         val historyCard=outlinedCard()
-        val historyHeader=row().apply{gravity=Gravity.CENTER_VERTICAL}
-        historyHeader.addView(text("آخر عمليات النقل",16f,Color.WHITE,true).apply{layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
-        historyHeader.addView(smallBtn("عرض الكل"){showHistory()});historyCard.addView(historyHeader)
+        val historyHeader=row().apply{gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL}
+        historyHeader.addView(text("آخر عمليات النقل",15f,Color.WHITE,true).apply{maxLines=2;layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+        val historyAll=smallBtn("عرض الكل"){showHistory()}.apply{ textSize=11f; minHeight=0; minimumHeight=dp(40); setPadding(dp(8),dp(4),dp(8),dp(4)) }
+        historyHeader.addView(historyAll,LinearLayout.LayoutParams(dp(88),dp(44)))
+        historyCard.addView(historyHeader)
         homeHistoryBox=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};historyCard.addView(homeHistoryBox!!)
         home.addView(historyCard)
         renderHomeHistory()
@@ -763,7 +773,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(6, 2, 6, 2)
         }
-        pathText = text("📂 " + currentPath, 12f, Color.WHITE, true).apply {
+        pathText = text("📁 " + (if (currentPath == "/") "المجلد الرئيسي (/)" else currentPath), 12f, Color.WHITE, true).apply {
             maxLines = 1; includeFontPadding = true; gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, 50, 1f)
         }
@@ -1129,12 +1139,12 @@ class MainActivity : Activity() {
         }
         navBtns = mutableListOf()
         val labels=listOf("الإعدادات","الملفات","التطبيقات","النقل")
-        val icons=listOf("settings","folder","apps","transfer")
+        val icons=listOf("settings","folder","apps","upload")
         for(i in labels.indices){
             val b=text(labels[i],10.5f,gray,true).apply{
-                gravity=Gravity.CENTER;includeFontPadding=false;maxLines=1
-                layoutParams=LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.MATCH_PARENT,1f).apply{setMargins(dp(3),dp(3),dp(3),dp(3))}
-                setPadding(dp(2),dp(7),dp(2),dp(6));setCompoundDrawables(null,materialIconDrawable(icons[i],gray,22),null,null);compoundDrawablePadding=dp(4)
+                gravity=Gravity.CENTER;includeFontPadding=true;maxLines=1
+                layoutParams=LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.MATCH_PARENT,1f).apply{setMargins(dp(3),dp(2),dp(3),dp(2))}
+                setPadding(dp(2),dp(3),dp(2),dp(4));setCompoundDrawables(null,materialIconDrawable(icons[i],gray,21),null,null);compoundDrawablePadding=dp(2)
                 background=rounded(Color.TRANSPARENT,12f)
             }
             val index=i;b.setOnClickListener{showPage(navPageIndices[index])};navBtns.add(b);nav.addView(b)
@@ -2546,7 +2556,7 @@ class MainActivity : Activity() {
                         val coverFrame = FrameLayout(this@MainActivity).apply {
                             background = rounded(Color.parseColor("#132A4A"), 10f)
                             clipToOutline = true
-                            layoutParams = LinearLayout.LayoutParams(-1, dp(104))
+                            layoutParams = LinearLayout.LayoutParams(-1, dp(132))
                         }
                         val initials = item.title.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
                             .take(2).map { it.take(1) }.joinToString("").ifBlank { item.file.name.take(2) }.uppercase(Locale.ROOT)
@@ -2564,7 +2574,7 @@ class MainActivity : Activity() {
                         }
                         coverFrame.addView(fallback)
                         val cover = ImageView(this@MainActivity).apply {
-                            scaleType = ImageView.ScaleType.FIT_CENTER
+                            scaleType = ImageView.ScaleType.CENTER_CROP
                             layoutParams = FrameLayout.LayoutParams(-1, -1)
                             contentDescription = item.title
                             tag = fallback
@@ -2588,7 +2598,7 @@ class MainActivity : Activity() {
                             setPadding(0, dp(2), 0, dp(7))
                         })
                         addView(Button(this@MainActivity).apply {
-                            text = "نقل"
+                            text = "إضافة إلى قائمة الرفع"
                             isAllCaps = false
                             textSize = 12f
                             typeface = Typeface.DEFAULT_BOLD
@@ -3436,7 +3446,7 @@ class MainActivity : Activity() {
     }
 
     private fun saveAll() {
-        pathText.text = "📂 " + currentPath
+        pathText.text = "📁 " + currentPath
         getSharedPreferences("ps4", MODE_PRIVATE).edit()
             .putString("ip", ipInput.text.toString())
             .putString("port", portInput.text.toString())
@@ -5732,7 +5742,7 @@ runOnUiThread {
         val p = currentPath.trimEnd('/')
         val idx = p.lastIndexOf('/')
         currentPath = if (idx <= 0) "/" else p.substring(0, idx)
-        pathText.text = "📂 " + currentPath
+        pathText.text = "📁 " + currentPath
         showFiles()
     }
 
@@ -5758,7 +5768,7 @@ runOnUiThread {
                         showPhoneFiles()
                     } else {
                         currentPath = "/"
-                        pathText.text = "📂 " + currentPath
+                        pathText.text = "📁 " + currentPath
                         showFiles()
                     }
                 }
@@ -5875,10 +5885,14 @@ runOnUiThread {
                             val isDir = entry.second
                             val size = entry.third
                             val icon = when {
-                                isDir -> "📁"
-                                name.lowercase().endsWith(".pkg") -> "🎮"
-                                name.lowercase().endsWith(".png") || name.lowercase().endsWith(".jpg") || name.lowercase().endsWith(".jpeg") -> "🖼"
-                                else -> "📄"
+                                isDir -> "folder"
+                                name.endsWith(".pkg", true) -> "archive"
+                                name.endsWith(".prx", true) -> "extension"
+                                name.endsWith(".png", true) || name.endsWith(".jpg", true) || name.endsWith(".jpeg", true) || name.endsWith(".webp", true) -> "image"
+                                name.endsWith(".mp4", true) || name.endsWith(".mkv", true) -> "movie"
+                                name.endsWith(".zip", true) || name.endsWith(".7z", true) -> "archive"
+                                name.endsWith(".txt", true) || name.endsWith(".json", true) -> "description"
+                                else -> "insert_drive_file"
                             }
                             val stamp = modifiedByName[name] ?: 0L
                             val dateLabel = if (stamp > 0L) java.text.SimpleDateFormat("yyyy/MM/dd", Locale.US).format(java.util.Date(stamp)) else "التاريخ غير متاح"
@@ -5887,7 +5901,7 @@ runOnUiThread {
                             file.setOnClickListener {
                                 if (isDir) {
                                     currentPath = requestedPath.trimEnd('/') + "/" + name
-                                    pathText.text = "📂 " + currentPath
+                                    pathText.text = "📁 " + currentPath
                                     showFiles()
                                 } else {
                                     showDarkDialog(AlertDialog.Builder(this@MainActivity)
@@ -5902,7 +5916,7 @@ runOnUiThread {
                                         .setItems(arrayOf("فتح المجلد", "حذف المجلد")) { _, which ->
                                             if (which == 0) {
                                                 currentPath = requestedPath.trimEnd('/') + "/" + name
-                                                pathText.text = "📂 " + currentPath
+                                                pathText.text = "📁 " + currentPath
                                                 showFiles()
                                             } else requestDeleteRemote(name)
                                         }.setNegativeButton("إلغاء", null))
