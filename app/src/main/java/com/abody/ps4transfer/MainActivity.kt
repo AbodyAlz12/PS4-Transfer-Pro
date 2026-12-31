@@ -417,13 +417,14 @@ class MainActivity : Activity() {
             val child = parent.getChildAt(index)
             if (child is TextView) {
                 child.includeFontPadding = true
-                child.setLineSpacing(dp(3).toFloat(), 1.08f)
+                child.setLineSpacing(dp(4).toFloat(), 1.10f)
+                child.includeFontPadding = true
                 child.gravity = child.gravity or Gravity.CENTER_VERTICAL
                 if (child is Button) {
                     child.gravity = Gravity.CENTER
-                    child.setPadding(child.paddingLeft, dp(8), child.paddingRight, dp(8))
-                    child.minHeight = dp(48)
-                    child.minimumHeight = dp(48)
+                    child.setPadding(child.paddingLeft, dp(9), child.paddingRight, dp(9))
+                    child.minHeight = dp(52)
+                    child.minimumHeight = dp(52)
                 }
             }
             if (child is ViewGroup) normalizeTextControls(child)
@@ -601,7 +602,15 @@ class MainActivity : Activity() {
             maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;gravity=Gravity.END
             layoutParams=LinearLayout.LayoutParams(dp(126),-2)
         }
-        transferHeading.addView(statusText);transferCard.addView(transferHeading)
+        transferCard.addView(transferHeading)
+        statusText.apply {
+            maxLines = 3
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(0, dp(5), 0, dp(5))
+            layoutParams = LinearLayout.LayoutParams(-1, -2)
+        }
+        transferCard.addView(statusText)
         transferCard.setPadding(dp(16),dp(16),dp(16),dp(16))
         activeTransferNameText=text("لا يوجد نقل جارٍ",12f,Color.parseColor("#A9BCD8"),false).apply{setPadding(0,dp(8),0,dp(4));maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
         transferCard.addView(activeTransferNameText)
