@@ -443,7 +443,6 @@ class MainActivity : Activity() {
         v.textSize = size
         v.setTextColor(color)
         v.textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-        v.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         v.typeface = Typeface.create(appTypeface, if (bold) Typeface.BOLD else Typeface.NORMAL)
         // Shared Arabic-safe metrics: preserve font extents and add vertical breathing room.
         v.includeFontPadding = true
