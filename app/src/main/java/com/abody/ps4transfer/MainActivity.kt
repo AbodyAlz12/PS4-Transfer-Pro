@@ -3537,6 +3537,9 @@ class MainActivity : Activity() {
     }
 
     private fun setStatus(t: String) {
+        if (BuildConfig.DEBUG && (t.startsWith("فشل") || t.startsWith("تعذر") || t.startsWith("خطأ") || t.startsWith("Failed") || t.startsWith("Unable") || t.startsWith("Error"))) {
+            ErrorLogManager.record(this, "status-error", null, t)
+        }
         runOnUiThread {
             val english = appLanguage() == "en"
             val message = if (english) translateStatus(t) else t
