@@ -13,6 +13,7 @@ android {
         targetSdk = 34
         versionCode = 3
         versionName = "1.2-BETA"
+        buildConfigField("int", "BUILD_NUMBER", (project.findProperty("buildNumber")?.toString() ?: "0"))
     }
 
     buildTypes {
