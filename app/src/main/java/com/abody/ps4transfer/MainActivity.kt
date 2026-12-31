@@ -376,7 +376,7 @@ class MainActivity : Activity() {
                 val p = Path()
                 when (name) {
                     "bell" -> { p.moveTo(18f,16f); p.lineTo(6f,16f); p.quadTo(8f,14f,8f,10f); p.lineTo(8f,9f); p.quadTo(8f,5f,12f,4f); p.quadTo(16f,5f,16f,9f); p.lineTo(16f,10f); p.quadTo(16f,14f,18f,16f); canvas.drawPath(p,paint); canvas.drawArc(10f,17f,14f,21f,0f,180f,false,paint); paint.style=Paint.Style.FILL; canvas.drawCircle(19f,5f,2f,paint); paint.style=Paint.Style.STROKE }
-                    "more" -> { paint.style=Paint.Style.FILL; canvas.drawCircle(12f,5f,1.8f,paint); canvas.drawCircle(12f,12f,1.8f,paint); canvas.drawCircle(12f,19f,1.8f,paint); paint.style=Paint.Style.STROKE }
+                    "more", "more-vert" -> { paint.style=Paint.Style.FILL; canvas.drawCircle(12f,5f,1.8f,paint); canvas.drawCircle(12f,12f,1.8f,paint); canvas.drawCircle(12f,19f,1.8f,paint); paint.style=Paint.Style.STROKE }
                     "download" -> { p.moveTo(12f,3f); p.lineTo(12f,15f); p.moveTo(7f,10f); p.lineTo(12f,15f); p.lineTo(17f,10f); canvas.drawPath(p,paint); canvas.drawLine(4f,20f,20f,20f,paint) }
                     "lan" -> { canvas.drawRoundRect(3f,4f,21f,19f,2f,2f,paint); canvas.drawLine(12f,19f,12f,22f,paint); canvas.drawLine(8f,22f,16f,22f,paint); canvas.drawCircle(8f,11f,1f,paint); canvas.drawCircle(12f,11f,1f,paint); canvas.drawCircle(16f,11f,1f,paint) }
                     "palette" -> { p.moveTo(12f,3f); p.cubicTo(5f,3f,3f,8f,3f,12f); p.cubicTo(3f,18f,8f,21f,13f,21f); p.cubicTo(16f,21f,16f,18f,15f,16f); p.cubicTo(14f,14f,17f,14f,19f,13f); p.cubicTo(23f,11f,20f,3f,12f,3f); canvas.drawPath(p,paint); canvas.drawCircle(8f,9f,1f,paint); canvas.drawCircle(12f,7f,1f,paint); canvas.drawCircle(16f,9f,1f,paint) }
@@ -3472,7 +3472,7 @@ class MainActivity : Activity() {
     }
 
     private fun saveAll() {
-        pathText.text = "📁 " + currentPath
+        pathText.text = "📁 " + (if (currentPath == "/") "المجلد الرئيسي (/)" else currentPath)
         getSharedPreferences("ps4", MODE_PRIVATE).edit()
             .putString("ip", ipInput.text.toString())
             .putString("port", portInput.text.toString())
@@ -3482,16 +3482,17 @@ class MainActivity : Activity() {
     private fun setStatus(t: String) {
         runOnUiThread {
             val english = appLanguage() == "en"
-            statusText.text = (if (english) "Status: " else "الحالة: ") + if (english) translateStatus(t) else t
+            val message = if (english) translateStatus(t) else t
+            statusText.text = (if (english) "Status: " else "الحالة: ") + "\u2068" + message + "\u2069"
         }
     }
 
     private fun setConnectionStatus(message: String, success: Boolean? = null) {
         runOnUiThread {
-            connStatusText.text=tr(message)
+            connStatusText.text="\u2068" + tr(message) + "\u2069"
             connStatusText.setTextColor(if(success==true)Color.parseColor("#4CAF50")else if(success==false)Color.parseColor("#FF6B6B")else Color.WHITE)
             ps4ConnectionVerified=success==true
-            homeConnectionStatus?.text=if(ps4ConnectionVerified)"متصل" else if(success==false)"تعذر الاتصال" else "غير متصل"
+            homeConnectionStatus?.text=if(ps4ConnectionVerified)"● متصل" else if(success==false)"● تعذر الاتصال" else "● غير متصل"
             homeConnectionStatus?.setTextColor(if(ps4ConnectionVerified)Color.parseColor("#34D399")else Color.parseColor("#E0A84E"))
             if(::ipInput.isInitialized)homeIpValue?.text=ipInput.text?.toString().orEmpty()
         }
@@ -5767,7 +5768,7 @@ runOnUiThread {
         val p = currentPath.trimEnd('/')
         val idx = p.lastIndexOf('/')
         currentPath = if (idx <= 0) "/" else p.substring(0, idx)
-        pathText.text = "📁 " + currentPath
+        pathText.text = "📁 " + (if (currentPath == "/") "المجلد الرئيسي (/)" else currentPath)
         showFiles()
     }
 
@@ -5793,7 +5794,7 @@ runOnUiThread {
                         showPhoneFiles()
                     } else {
                         currentPath = "/"
-                        pathText.text = "📁 " + currentPath
+                        pathText.text = "📁 " + (if (currentPath == "/") "المجلد الرئيسي (/)" else currentPath)
                         showFiles()
                     }
                 }
@@ -5926,7 +5927,7 @@ runOnUiThread {
                             file.setOnClickListener {
                                 if (isDir) {
                                     currentPath = requestedPath.trimEnd('/') + "/" + name
-                                    pathText.text = "📁 " + currentPath
+                                    pathText.text = "📁 " + (if (currentPath == "/") "المجلد الرئيسي (/)" else currentPath)
                                     showFiles()
                                 } else {
                                     showDarkDialog(AlertDialog.Builder(this@MainActivity)
@@ -5941,7 +5942,7 @@ runOnUiThread {
                                         .setItems(arrayOf("فتح المجلد", "حذف المجلد")) { _, which ->
                                             if (which == 0) {
                                                 currentPath = requestedPath.trimEnd('/') + "/" + name
-                                                pathText.text = "📁 " + currentPath
+                                                pathText.text = "📁 " + (if (currentPath == "/") "المجلد الرئيسي (/)" else currentPath)
                                                 showFiles()
                                             } else requestDeleteRemote(name)
                                         }.setNegativeButton("إلغاء", null))
