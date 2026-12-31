@@ -989,6 +989,8 @@ class MainActivity : Activity() {
         connectionSettings.addView(connectionRow)
         connectionSettings.addView(Switch(this).apply {
             text = "الاتصال تلقائياً عند فتح التطبيق"; textSize = 13f; setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(4),dp(8),dp(4),dp(8)); minHeight = dp(52)
             isChecked = prefs.getBoolean("auto_connect", true)
             setOnCheckedChangeListener { _, checked ->
                 prefs.edit().putBoolean("auto_connect", checked).apply()
@@ -1033,6 +1035,8 @@ class MainActivity : Activity() {
         val notificationCard = settingCardNew("bell", "الإشعارات")
         notificationCard.addView(Switch(this).apply {
             text = "إشعارات النقل والتنبيهات"; textSize = 13f; setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(4),dp(8),dp(4),dp(8)); minHeight = dp(52)
             isChecked = prefs.getBoolean("notification_controls", true)
             setOnCheckedChangeListener { _, checked ->
                 prefs.edit().putBoolean("notification_controls", checked).apply()
@@ -1048,7 +1052,7 @@ class MainActivity : Activity() {
         }
         val cacheSize = text("المستخدم: " + fmt(cacheBytesNew(cacheDir) + cacheBytesNew(externalCacheDir)), 12f, gray, false).apply { gravity = Gravity.END }
         cacheCard.addView(cacheSize)
-        val clearCacheRow = row()
+        val clearCacheRow = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL; minimumHeight = dp(52); setPadding(dp(4),dp(4),dp(4),dp(4)) }
         clearCacheRow.addView(settingButtonNew("مسح الذاكرة المؤقتة") {
             try {
                 val before = cacheBytesNew(cacheDir) + cacheBytesNew(externalCacheDir)
@@ -1096,9 +1100,9 @@ class MainActivity : Activity() {
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
         }
-        val appsSearchRow = FrameLayout(this).apply { setPadding(8, 0, 8, 0); layoutParams = LinearLayout.LayoutParams(-1, 64) }
-        appsSearch.layoutParams = FrameLayout.LayoutParams(-1, 60, Gravity.CENTER)
-        appsSearch.setPadding(56, 12, 16, 12)
+        val appsSearchRow = FrameLayout(this).apply { setPadding(dp(12), dp(2), dp(12), dp(2)); clipChildren = false; clipToPadding = false; layoutParams = LinearLayout.LayoutParams(-1, dp(68)) }
+        appsSearch.layoutParams = FrameLayout.LayoutParams(-1, dp(58), Gravity.CENTER)
+        appsSearch.setPadding(dp(18), dp(10), dp(18), dp(10))
         appsSearch.includeFontPadding = true
         appsSearch.textSize = 16f
         appsSearchRow.addView(appsSearch)
@@ -1108,7 +1112,7 @@ class MainActivity : Activity() {
             overScrollMode = View.OVER_SCROLL_NEVER
             layoutDirection = View.LAYOUT_DIRECTION_RTL
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 64
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(58)
             )
         }
         ps4AppsCategoryBar = row().apply {
@@ -1120,7 +1124,7 @@ class MainActivity : Activity() {
         }
         categoryScroll.addView(ps4AppsCategoryBar)
         apps.addView(categoryScroll)
-        ps4AppsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        ps4AppsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(4),dp(4),dp(4),dp(20)); clipChildren=false; clipToPadding=false }
         apps.addView(ps4AppsBox)
         // PS4 app catalogue is loaded lazily when its tab is opened.
 
@@ -4350,9 +4354,12 @@ runOnUiThread {
                 if (localUri != null) loadLocalGameCover(localUri, cover)
                 else loadRemoteGameCover(currentPath.trimEnd('/') + "/" + name, name, cover)
             } else {
-                val iconView = text(icon, 34f, Color.WHITE, false)
-                iconView.gravity = Gravity.CENTER
-                iconView.layoutParams = LinearLayout.LayoutParams(88, 88)
+                val iconView = ImageView(this).apply {
+                    setImageDrawable(materialIconDrawable(icon, if (icon == "folder") Color.parseColor("#4B9BFF") else Color.parseColor("#9AB6DD"), 38))
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    layoutParams = LinearLayout.LayoutParams(dp(88), dp(88))
+                    contentDescription = name
+                }
                 c.addView(iconView)
             }
             val title = text(name, 12f, Color.WHITE, true)
@@ -4381,8 +4388,12 @@ runOnUiThread {
             if (localUri != null) loadLocalGameCover(localUri, cover)
             else loadRemoteGameCover(currentPath.trimEnd('/') + "/" + name, name, cover)
         } else {
-            val iconView = text(icon, 30f, Color.WHITE, false)
-            iconView.setPadding(0, 0, 24, 0)
+            val iconView = ImageView(this).apply {
+                setImageDrawable(materialIconDrawable(icon, if (icon == "folder") Color.parseColor("#4B9BFF") else Color.parseColor("#9AB6DD"), 28))
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(10) }
+                contentDescription = name
+            }
             r.addView(iconView)
         }
         val col = LinearLayout(this)
@@ -4470,7 +4481,7 @@ runOnUiThread {
         val value = when {
             bytes < 1024 -> bytes.toString() + " B"
             bytes < 1024L * 1024 -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
-            bytes < 1024L * 1024 * 1024 -> String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
+            bytes < 1000L * 1024 * 1024 -> String.format(Locale.US, "%.1f MB", bytes / 1048576.0)
             else -> String.format(Locale.US, "%.2f GB", bytes / 1073741824.0)
         }
         return "\u2066$value\u2069"
