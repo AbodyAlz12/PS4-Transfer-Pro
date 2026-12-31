@@ -156,7 +156,7 @@ class MainActivity : Activity() {
     @Volatile private var phoneCopyPauseButton: Button? = null
     @Volatile private var phoneCopyDataSocket: Socket? = null
     private var phoneCopyDialog: AlertDialog? = null
-    private var fileViewModeButton: Button? = null
+    private var fileViewModeButton: View? = null
     private var phoneFolderSelectButton: Button? = null
     @Volatile private var phoneTreeUri: Uri? = null
     @Volatile private var phoneCurrentDocId: String? = null
@@ -418,14 +418,18 @@ class MainActivity : Activity() {
             val child = parent.getChildAt(index)
             if (child is TextView) {
                 child.includeFontPadding = true
-                child.setLineSpacing(dp(4).toFloat(), 1.10f)
-                child.includeFontPadding = true
+                child.setLineSpacing(dp(2).toFloat(), 1.0f)
                 child.gravity = child.gravity or Gravity.CENTER_VERTICAL
+                val params = child.layoutParams
+                if (params != null && params.height > 0) {
+                    params.height = LinearLayout.LayoutParams.WRAP_CONTENT
+                    child.layoutParams = params
+                }
                 if (child is Button) {
                     child.gravity = Gravity.CENTER
-                    child.setPadding(child.paddingLeft, dp(9), child.paddingRight, dp(9))
-                    child.minHeight = dp(52)
-                    child.minimumHeight = dp(52)
+                    child.setPadding(child.paddingLeft, dp(10), child.paddingRight, dp(10))
+                    child.minHeight = dp(48)
+                    child.minimumHeight = dp(48)
                 }
             }
             if (child is ViewGroup) normalizeTextControls(child)
@@ -815,15 +819,26 @@ class MainActivity : Activity() {
         pathCard.addView(pathText)
         files.addView(pathCard)
         val fileToolbar = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5)); minimumHeight = dp(68) }
-        fun fileIcon(symbol: String, description: String, action: () -> Unit): TextView =
-            text(symbol + "\n" + description, 10.5f, Color.WHITE, true).apply {
+        fun fileIcon(icon: String, description: String, action: () -> Unit): LinearLayout =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                maxLines = 2
-                includeFontPadding = true
-                setPadding(dp(2), dp(4), dp(2), dp(4))
+                minimumHeight = dp(58)
+                setPadding(dp(5), dp(7), dp(5), dp(7))
                 contentDescription = tr(description)
-                layoutParams = LinearLayout.LayoutParams(0, dp(58), 1f).apply { setMargins(dp(3), dp(1), dp(3), dp(3)) }
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(3), dp(1), dp(3), dp(3)) }
                 background = rounded(surfaceAlt, 12f)
+                addView(ImageView(this@MainActivity).apply {
+                    setImageDrawable(materialIconDrawable(icon, Color.WHITE, 21))
+                    layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { bottomMargin = dp(3) }
+                    contentDescription = tr(description)
+                })
+                addView(text(description, 10.5f, Color.WHITE, true).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 2
+                    includeFontPadding = true
+                    layoutParams = LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT)
+                })
                 setOnClickListener { action() }
             }
         filesBackButton = Button(this).apply {
@@ -835,24 +850,16 @@ class MainActivity : Activity() {
         }
         filesBackButton.visibility = View.GONE
         fileToolbar.addView(filesBackButton)
-        fileToolbar.addView(fileIcon("+", "مجلد جديد") {
+        fileToolbar.addView(fileIcon("folder-plus", "مجلد جديد") {
             askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) }
         })
-        fileViewModeButton = Button(this).apply {
-            text = if (fileGridMode) "▦" else "☰"; textSize = 25f; isAllCaps = false
-            setTextColor(Color.WHITE); background = rounded(surfaceAlt, 12f)
-            minimumWidth = 0; minimumHeight = 0; minHeight = 0; includeFontPadding = false; setPadding(0, 0, 0, 2)
-            layoutParams = LinearLayout.LayoutParams(0, 52, 1f).apply { setMargins(3, 1, 3, 3) }
-            contentDescription = tr("تغيير طريقة عرض الملفات")
-            setOnClickListener {
-                fileGridMode = !fileGridMode
-                getSharedPreferences("ps4", MODE_PRIVATE).edit().putBoolean("file_grid_mode", fileGridMode).apply()
-                text = if (fileGridMode) "▦" else "☰"
-                if (showingPhoneFiles) showPhoneFiles() else showFiles()
-            }
+        fileViewModeButton = fileIcon("layout-grid", "تغيير طريقة عرض الملفات") {
+            fileGridMode = !fileGridMode
+            getSharedPreferences("ps4", MODE_PRIVATE).edit().putBoolean("file_grid_mode", fileGridMode).apply()
+            if (showingPhoneFiles) showPhoneFiles() else showFiles()
         }
         fileToolbar.addView(fileViewModeButton)
-        fileToolbar.addView(fileIcon("⋮", "أدوات مدير الملفات") { showFileManagerTools() })
+        fileToolbar.addView(fileIcon("wrench", "أدوات مدير الملفات") { showFileManagerTools() })
         pasteButton = Button(this).apply {
             text = "لصق في PS4"; textSize = 11f; isAllCaps = false
             setTextColor(Color.WHITE); background = rounded(blue, 12f)
@@ -969,7 +976,11 @@ class MainActivity : Activity() {
         fun settingCardNew(icon: String, title: String): LinearLayout {
             val c = settingCard().apply { setPadding(dp(12), dp(10), dp(12), dp(10)) }
             val h = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
-            h.addView(ImageView(this).apply { setImageDrawable(materialIconDrawable(icon, Color.parseColor("#58A8FF"), 22)); layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(8) } })
+            h.addView(ImageView(this).apply {
+                setImageDrawable(materialIconDrawable(icon, Color.parseColor("#58A8FF"), 22))
+                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(12) }
+                contentDescription = tr(title)
+            })
             h.addView(text(title, 15f, Color.WHITE, true).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f); gravity = Gravity.END })
             c.addView(h); return c
         }
@@ -978,7 +989,7 @@ class MainActivity : Activity() {
             text = label; textSize = 13f; isAllCaps = false; typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE); background = rounded(blue, 12f); minimumWidth = 0; minimumHeight = 0; minHeight = 0
             gravity = Gravity.CENTER; includeFontPadding = true
-            setPadding(dp(8), dp(7), dp(8), dp(7)); layoutParams = LinearLayout.LayoutParams(0, dp(50), 1f).apply { setMargins(dp(4), dp(5), dp(4), dp(4)) }
+            setPadding(dp(10), dp(11), dp(10), dp(11)); layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(4), dp(5), dp(4), dp(4)) }
             setOnClickListener { action() }
         }
         val updateCard = settingCardNew("download", "تحديث التطبيق")
@@ -1039,14 +1050,15 @@ class MainActivity : Activity() {
 
         val speedCard = settingCardNew("speed", "سرعة النقل")
         val speedValue = prefs.getInt("transfer_limit_mbps", 0).coerceIn(0, 50)
-        val speedCaption = text(if (speedValue == 0) "الحد الأقصى: بدون حد" else "الحد الأقصى: ${speedValue} MB/s", 13f, Color.WHITE, true).apply { gravity = Gravity.END }
+        fun speedLimitLabel(value: Int): String = if (value == 0) "الحد الأقصى: بدون حد" else "الحد الأقصى: \u2066${value} MB/s\u2069"
+        val speedCaption = text(speedLimitLabel(speedValue), 13f, Color.WHITE, true).apply { gravity = Gravity.END; textDirection = View.TEXT_DIRECTION_FIRST_STRONG }
         speedCard.addView(speedCaption)
         speedCard.addView(SeekBar(this).apply {
             max = 50; progress = speedValue
             progressTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#1685FF"))
             thumbTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#67C8FF"))
             setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) { speedCaption.text = if (value == 0) "الحد الأقصى: بدون حد" else "الحد الأقصى: ${value} MB/s" }
+                override fun onProgressChanged(seekBar: SeekBar?, value: Int, fromUser: Boolean) { speedCaption.text = speedLimitLabel(value) }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) {}
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {
                     val value = seekBar?.progress ?: 0
@@ -1055,7 +1067,7 @@ class MainActivity : Activity() {
                 }
             })
         })
-        speedCard.addView(settingCaptionNew("0 = بدون حد، ومن 1 إلى 50 MB/s."))
+        speedCard.addView(settingCaptionNew("⁦0⁩ = بدون حد، ومن ⁦1⁩ إلى ⁦50 MB/s⁩.").apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
         settings.addView(speedCard)
 
         val appearance = settingCardNew("palette", "المظهر")
@@ -1088,7 +1100,8 @@ class MainActivity : Activity() {
             if (file == null || !file.exists()) return 0L
             return if (file.isFile) file.length() else (file.listFiles()?.sumOf { cacheBytesNew(it) } ?: 0L)
         }
-        val cacheSize = text("المستخدم: " + fmt(cacheBytesNew(cacheDir) + cacheBytesNew(externalCacheDir)), 12f, gray, false).apply { gravity = Gravity.END }
+        fun cacheUsageLabel(): String = "المستخدم: \u2066" + fmt(cacheBytesNew(cacheDir) + cacheBytesNew(externalCacheDir)) + "\u2069"
+        val cacheSize = text(cacheUsageLabel(), 12f, gray, false).apply { gravity = Gravity.END; textDirection = View.TEXT_DIRECTION_FIRST_STRONG }
         cacheCard.addView(cacheSize)
         val clearCacheRow = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL; minimumHeight = dp(60); setPadding(dp(8),dp(7),dp(8),dp(7)) }
         clearCacheRow.addView(settingButtonNew("مسح الذاكرة المؤقتة") {
@@ -1096,7 +1109,7 @@ class MainActivity : Activity() {
                 val before = cacheBytesNew(cacheDir) + cacheBytesNew(externalCacheDir)
                 cacheDir.listFiles()?.forEach { it.deleteRecursively() }
                 externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }
-                cacheSize.text = "المستخدم: " + fmt(cacheBytesNew(cacheDir) + cacheBytesNew(externalCacheDir))
+                cacheSize.text = cacheUsageLabel()
                 setStatus("تم مسح الذاكرة المؤقتة (" + fmt(before) + ").")
             } catch (_: Exception) { setStatus("تعذر مسح بعض ملفات الذاكرة المؤقتة.") }
         })
@@ -1105,8 +1118,9 @@ class MainActivity : Activity() {
         val about = settingCardNew("info", "حول التطبيق")
         val appVersion = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "غير معروف" } catch (_: Exception) { "غير معروف" }
         about.addView(text("PS4 Transfer Pro", 15f, Color.WHITE, true).apply { gravity = Gravity.END })
-        about.addView(settingCaptionNew("الإصدار \u2066$appVersion\u2069 • نقل وإدارة الملفات عبر FTP.").apply {
+        about.addView(settingCaptionNew("الإصدار: \u2066$appVersion\u2069 • نقل وإدارة الملفات عبر \u2066FTP\u2069.").apply {
             textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
         })
         val aboutRow = row()
         aboutRow.addView(settingButtonNew("معلومات التطبيق") {
@@ -1119,9 +1133,11 @@ class MainActivity : Activity() {
             text = "ادعمنا"; textSize = 13f; isAllCaps = false
             setTextColor(Color.WHITE); background = rounded(blue, 12f)
             minimumWidth = 0; minimumHeight = 0; minHeight = 0
+            includeFontPadding = true
+            setPadding(dp(10), dp(10), dp(10), dp(10))
             setOnClickListener { openSupportWallet() }
         }
-        aboutRow.addView(walletSupportButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(3), dp(5), dp(3), dp(2)) })
+        aboutRow.addView(walletSupportButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(3), dp(5), dp(3), dp(2)) })
         about.addView(aboutRow); settings.addView(about)
         // ===== مكتبة تطبيقات PS4 =====
         val apps = page()
