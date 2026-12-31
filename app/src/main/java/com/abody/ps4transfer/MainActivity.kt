@@ -246,6 +246,7 @@ class MainActivity : Activity() {
             transferFilesText?.text = synchronized(queueLock) { transferQueue.count { it.state == "queued" || it.state == "running" || it.state == "paused" }.toString() }
             if (::progress.isInitialized) { progress.max = 1000; progress.progress = if (liveTransferTotal > 0L) (liveTransferSent * 1000L / liveTransferTotal).toInt().coerceIn(0, 1000) else 0 }
             speedText.text = liveTransferName
+            transferCurrentSpeedText?.text = String.format(Locale.US, "%.2f MB/s", speed / 1048576.0)
             activeTransferNameText?.text = liveTransferName
             liveSpeedHandler.postDelayed(this, 200L)
         }
@@ -447,8 +448,9 @@ class MainActivity : Activity() {
         v.typeface = Typeface.create(appTypeface, if (bold) Typeface.BOLD else Typeface.NORMAL)
         // Shared Arabic-safe metrics: preserve font extents and add vertical breathing room.
         v.includeFontPadding = true
-        v.setLineSpacing(dp(4).toFloat(), 1.10f)
-        v.setPadding(v.paddingLeft, dp(4), v.paddingRight, dp(4))
+        v.setLineSpacing(dp(2).toFloat(), 1.0f)
+        v.setPadding(v.paddingLeft, dp(6), v.paddingRight, dp(6))
+        v.minimumHeight = dp(32)
         v.gravity = v.gravity or Gravity.CENTER_VERTICAL
         return v
     }
@@ -488,7 +490,7 @@ class MainActivity : Activity() {
         b.gravity = Gravity.CENTER
         b.minHeight = dp(52)
         b.minimumHeight = dp(52)
-        b.height = dp(54)
+        b.height = LinearLayout.LayoutParams.WRAP_CONTENT
         b.elevation = if (fill == surfaceAlt) 0f else 1f
         val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         lp.setMargins(7, 7, 7, 7)
@@ -584,7 +586,12 @@ class MainActivity : Activity() {
         homeConnectionStatus=text("● غير متصل",11f,Color.parseColor("#E0A84E"),true)
         connectionTitleColumn.addView(homeConnectionStatus!!)
         connectionHeader.addView(connectionTitleColumn)
-        connectionHeader.addView(smallBtn("إعداد الاتصال"){showPage(1)}.apply { textSize=11f; minimumHeight=dp(44); setPadding(dp(7),dp(5),dp(7),dp(5)) }, LinearLayout.LayoutParams(dp(104),dp(48)))
+        connectionHeader.addView(smallBtn("إعداد الاتصال"){showPage(1)}.apply {
+            textSize = 10.5f
+            minHeight = dp(52)
+            minimumHeight = dp(52)
+            setPadding(dp(5), dp(8), dp(5), dp(8))
+        }, LinearLayout.LayoutParams(dp(94), -2))
         connectionCard.addView(connectionHeader)
         val savedIp=prefs.getString("ip","").orEmpty().trim()
         if(savedIp.isNotBlank()){
@@ -724,10 +731,12 @@ class MainActivity : Activity() {
         // ===== الملفات =====
         val files = page()
         files.addView(text("مدير الملفات", 19f, Color.WHITE, true))
-        val sourceTabs = row().apply { gravity = Gravity.CENTER }
+        val sourceTabs = row().apply { gravity = Gravity.CENTER; minimumHeight = dp(64) }
         phoneSourceTab = text("الهاتف", 15f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, 50, 1f)
+            minHeight = dp(58)
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             includeFontPadding = true
             setOnClickListener {
                 showingPhoneFiles = true
@@ -743,7 +752,9 @@ class MainActivity : Activity() {
         }
         ps4SourceTab = text("PS4", 15f, gray, false).apply {
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, 50, 1f)
+            minHeight = dp(58)
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             includeFontPadding = true
             setOnClickListener {
                 showingPhoneFiles = false
@@ -760,7 +771,7 @@ class MainActivity : Activity() {
         sourceTabs.addView(phoneSourceTab)
         sourceTabs.addView(ps4SourceTab)
         sourceTabs.background = rounded(surfaceAlt, 14f)
-        sourceTabs.setPadding(5, 3, 5, 3)
+        sourceTabs.setPadding(dp(5), dp(6), dp(5), dp(6))
         files.addView(sourceTabs)
         val phoneStorageCard = card().apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(12, 9, 12, 9) }
         val storageInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
@@ -1177,13 +1188,33 @@ class MainActivity : Activity() {
         val labels=listOf("الإعدادات","الملفات","التطبيقات","النقل")
         val icons=listOf("settings","folder","apps","upload")
         for(i in labels.indices){
-            val b=text(labels[i],10.5f,gray,true).apply{
-                gravity=Gravity.CENTER;includeFontPadding=true;maxLines=1;minHeight=dp(52)
-                layoutParams=LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.MATCH_PARENT,1f).apply{setMargins(dp(3),dp(2),dp(3),dp(2))}
-                setPadding(dp(2),dp(3),dp(2),dp(4));setCompoundDrawables(null,materialIconDrawable(icons[i],gray,21),null,null);compoundDrawablePadding=dp(2)
-                background=rounded(Color.TRANSPARENT,12f)
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                    setMargins(dp(3), dp(2), dp(3), dp(2))
+                }
+                setPadding(dp(2), dp(3), dp(2), dp(4))
+                background = rounded(Color.TRANSPARENT, 12f)
             }
-            val index=i;b.setOnClickListener{showPage(navPageIndices[index])};navBtns.add(b);nav.addView(b)
+            val iconView = ImageView(this).apply {
+                setImageDrawable(materialIconDrawable(icons[i], gray, 21))
+                layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { bottomMargin = dp(3) }
+                contentDescription = labels[i]
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            val labelView = text(labels[i], 10.5f, gray, true).apply {
+                gravity = Gravity.CENTER
+                includeFontPadding = true
+                maxLines = 1
+                layoutParams = LinearLayout.LayoutParams(-1, -2)
+            }
+            item.addView(iconView)
+            item.addView(labelView)
+            val index = i
+            item.setOnClickListener { showPage(navPageIndices[index]) }
+            navBtns.add(labelView)
+            nav.addView(item)
         }
         nav.elevation = 2f
         navContainer!!.addView(nav, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
