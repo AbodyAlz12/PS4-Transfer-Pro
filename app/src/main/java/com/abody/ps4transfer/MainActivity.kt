@@ -6578,12 +6578,14 @@ runOnUiThread {
                                         lastUi = now
                                         val percent = (copied * 100L / totalSize).toInt().coerceIn(0, 100)
                                         val speedMb = speedBytes / 1048576.0
+                                        val elapsedSeconds = ((now - started).coerceAtLeast(1L) / 1000.0)
+                                        val averageMb = copied / elapsedSeconds / 1048576.0
                                         val eta = if (speedBytes > 1.0) formatEta(kotlin.math.ceil((totalSize - copied).coerceAtLeast(0L) / speedBytes).toLong()) else "جارٍ حساب الوقت..."
                                         runOnUiThread {
                                             val message = fmt(copied) + " / " + fmt(totalSize) + " • " + percent + "%"
                                             detail.text = originalName + "\n" + message
                                             bar.progress = (copied * 1000L / totalSize).toInt().coerceIn(0, 1000)
-                                            speed.text = String.format(Locale.US, "%.2f MB/s", speedMb) + " • " + tr("الوقت المتبقي: ") + eta
+                                            speed.text = String.format(Locale.US, "الحالية %.2f MB/s • المتوسط %.2f MB/s", speedMb, averageMb) + " • " + tr("الوقت المتبقي: ") + eta
                                             if (::progress.isInitialized) { progress.max = 1000; progress.progress = bar.progress }
                                             if (::speedText.isInitialized) speedText.text = originalName + "\n" + message + "\n" + speed.text
                                         }
