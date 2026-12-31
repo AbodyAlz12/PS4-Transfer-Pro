@@ -810,8 +810,6 @@ class MainActivity : Activity() {
             visibility = View.GONE; contentDescription = tr("الرجوع للمجلد السابق")
             setOnClickListener { goUp() }
         }
-        fileToolbar.setPadding(0, 3, 0, 3)
-        fileToolbar.minimumHeight = 62
         filesBackButton.visibility = View.GONE
         fileToolbar.addView(filesBackButton)
         fileToolbar.addView(fileIcon("+", "مجلد جديد") {
@@ -833,10 +831,11 @@ class MainActivity : Activity() {
         fileToolbar.addView(fileViewModeButton)
         fileToolbar.addView(fileIcon("⋮", "أدوات مدير الملفات") { showFileManagerTools() })
         pasteButton = Button(this).apply {
-            text = "📋 لصق"; textSize = 18f; isAllCaps = false
+            text = "لصق في PS4"; textSize = 11f; isAllCaps = false
             setTextColor(Color.WHITE); background = rounded(blue, 12f)
+            gravity = Gravity.CENTER; includeFontPadding = true
             minimumWidth = 0; minimumHeight = 0; minHeight = 0
-            layoutParams = LinearLayout.LayoutParams(0, 56, 1.15f).apply { setMargins(3, 2, 3, 2) }
+            layoutParams = LinearLayout.LayoutParams(0, dp(58), 1.1f).apply { setMargins(dp(3), dp(1), dp(3), dp(3)) }
             visibility = View.GONE
             setOnClickListener {
                 when {
@@ -847,7 +846,8 @@ class MainActivity : Activity() {
                 }
             }
         }
-        // Clipboard action is shown in the path bar only when a copied file is ready.
+        // Keep the paste action in the same scrollable toolbar, never as an overlapping floating button.
+        fileToolbar.addView(pasteButton)
         files.addView(fileToolbar)
         val phoneActions = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(3), 0, dp(3)) }
         phoneActions.addView(smallBtn("حذف") { selectedPhoneEntry?.let { requestDeletePhoneFile(it) } ?: setStatus("حدد عنصراً أولاً.") })
@@ -921,7 +921,7 @@ class MainActivity : Activity() {
             minimumWidth = 0; minimumHeight = 0; minHeight = 0
             layoutParams = LinearLayout.LayoutParams(88, 48).apply { setMargins(4, 0, 4, 0) }
         }
-        pathCard.addView(filesFloatingPasteButton)
+        filesFloatingPasteButton.visibility = View.GONE
 
         filesBox = LinearLayout(this)
         filesBox.orientation = LinearLayout.VERTICAL
@@ -3445,9 +3445,8 @@ class MainActivity : Activity() {
         val visiblePage = pages.getOrNull(2)?.parent as? View
         val show = visiblePage?.visibility == View.VISIBLE && !showingPhoneFiles &&
             (pendingPhoneCopyUri != null || pendingRemoteCopyPath != null)
-        filesFloatingPasteButton?.visibility = if (show) View.VISIBLE else View.GONE
-        filesFloatingPasteButton?.isEnabled = show
-        filesFloatingPasteButton?.alpha = if (show) 1f else 0.65f
+        filesFloatingPasteButton?.visibility = View.GONE
+        filesFloatingPasteButton?.isEnabled = false
     }
 
     private fun openExternal(url: String) {
