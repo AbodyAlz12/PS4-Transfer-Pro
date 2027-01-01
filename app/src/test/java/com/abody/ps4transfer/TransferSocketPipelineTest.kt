@@ -36,7 +36,7 @@ class TransferSocketPipelineTest {
             val received = receivedFuture.get(8, TimeUnit.SECONDS)
             assertArrayEquals(dummyPkg, received)
         } finally {
-            try { server.close() } catch (_: Exception) {}
+            try { server.close() } catch (cleanupError: Exception) { System.err.println("TransferSocketPipelineTest: server cleanup failed: ${cleanupError.message}") }
             executor.shutdownNow()
             file.delete()
         }

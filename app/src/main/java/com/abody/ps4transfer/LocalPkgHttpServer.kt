@@ -166,7 +166,10 @@ class LocalPkgHttpServer(
                 var rangeWriteCalls = 0L
                 var rangeBytes = 0L
                 val rangeStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
-                openFile(start, end).use { input ->
+                val sourceOpenStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
+                val source = openFile(start, end)
+                val rangeOpenNanos = android.os.SystemClock.elapsedRealtimeNanos() - sourceOpenStartedNanos
+                source.use { input ->
                     val buffer = ByteArray(128 * 1024)
                     var remaining = length
                     var position = start
@@ -194,7 +197,7 @@ class LocalPkgHttpServer(
                     rangeWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - flushStartedNanos
                     if (remaining == 0L) lastActivity = System.currentTimeMillis()
                     onDiagnostic("pkg-http-range-io-metrics", null,
-                        "bytes=$rangeBytes; read_ms=${rangeReadNanos / 1_000_000}; write_ms=${rangeWriteNanos / 1_000_000}; read_calls=$rangeReadCalls; write_calls=$rangeWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - rangeStartedNanos) / 1_000_000}; range_start=$start; range_end=$end")
+                        "bytes=$rangeBytes; open_ms=${rangeOpenNanos / 1_000_000}; read_ms=${rangeReadNanos / 1_000_000}; write_ms=${rangeWriteNanos / 1_000_000}; read_calls=$rangeReadCalls; write_calls=$rangeWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - rangeStartedNanos) / 1_000_000}; range_start=$start; range_end=$end")
                 }
             } catch (caughtError: Exception) {
                 onDiagnostic("pkg-http-range-transfer", caughtError, "A client may close a range request early; a later range can retry it.")

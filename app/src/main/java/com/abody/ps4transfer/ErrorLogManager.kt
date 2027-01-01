@@ -49,7 +49,10 @@ object ErrorLogManager {
                     file.writeText(lines.joinToString("\n", postfix = if (lines.isEmpty()) "" else "\n"), Charsets.UTF_8)
                 }
             }
-        } catch (_: Throwable) { }
+        } catch (caughtError: Throwable) {
+            // Avoid recursive file logging when the diagnostic writer itself fails.
+            android.util.Log.e("ErrorLogManager", "Failed to persist diagnostic entry", caughtError)
+        }
     }
 
     private fun redact(value: String): String = value
@@ -60,12 +63,12 @@ object ErrorLogManager {
         if (!BuildConfig.DEBUG || activity.isFinishing) return
         val file = File(activity.filesDir, FILE_NAME)
         val preview = try { if (file.isFile) file.readText(Charsets.UTF_8).takeLast(12000) else "لا توجد أخطاء مسجلة حتى الآن." }
-            catch (e: Exception) { "تعذرت قراءة السجل: ${e.message}" }
+            catch (e: Exception) { record(activity, "error-log-preview-read", e); "تعذرت قراءة السجل: ${e.message}" }
         AlertDialog.Builder(activity)
             .setTitle("سجل أخطاء النسخة التجريبية")
             .setMessage(preview)
             .setPositiveButton("مشاركة الملف") { _, _ -> share(activity, file) }
-            .setNeutralButton("مسح السجل") { _, _ -> try { file.delete() } catch (_: Exception) { } }
+            .setNeutralButton("مسح السجل") { _, _ -> try { file.delete() } catch (e: Exception) { record(activity, "error-log-delete", e) } }
             .setNegativeButton("إغلاق", null)
             .show()
     }
