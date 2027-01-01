@@ -254,6 +254,7 @@ class MainActivity : Activity() {
     private val cancelledTaskIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private lateinit var queueBox: LinearLayout
     private lateinit var queueSummary: TextView
+    private lateinit var queueStatsBox: LinearLayout
     private lateinit var statsBytesText: TextView
     private lateinit var statsCountText: TextView
     @Volatile private var directInstallServer: LocalPkgHttpServer? = null
@@ -462,12 +463,12 @@ class MainActivity : Activity() {
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
         c.background = rounded(cardColor, 22f)
-        c.setPadding(22, 20, 22, 20)
+        c.setPadding(dp(16), dp(14), dp(16), dp(14))
         val lp = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
-        lp.setMargins(0, 0, 0, 18)
+        lp.setMargins(0, 0, 0, dp(12))
         c.layoutParams = lp
         return c
     }
@@ -570,7 +571,7 @@ class MainActivity : Activity() {
             val col = LinearLayout(this)
             col.orientation = LinearLayout.VERTICAL
             col.layoutDirection = View.LAYOUT_DIRECTION_RTL
-            col.setPadding(dp(12), dp(6), dp(12), dp(104))
+            col.setPadding(dp(12), dp(6), dp(12), dp(24))
             scroll.clipToPadding = false
             scroll.isFillViewport = false
             scroll.addView(col)
@@ -589,13 +590,10 @@ class MainActivity : Activity() {
         homeConnectionStatus=text("● غير متصل",11f,Color.parseColor("#E0A84E"),true)
         connectionTitleColumn.addView(homeConnectionStatus!!)
         connectionHeader.addView(connectionTitleColumn)
-        connectionHeader.addView(smallBtn("إعداد الاتصال"){showPage(1)}.apply {
-            textSize = 10.5f
-            minHeight = dp(40)
-            minimumHeight = dp(40)
-            setPadding(dp(5), dp(5), dp(5), dp(5))
-        }, LinearLayout.LayoutParams(dp(94), dp(40)))
         connectionCard.addView(connectionHeader)
+        val connectionActionRow = row().apply { layoutDirection = View.LAYOUT_DIRECTION_RTL; setPadding(0, dp(8), 0, dp(2)) }
+        connectionActionRow.addView(smallBtn("إعداد الاتصال") { showPage(1) }.apply { textSize = 11f; minHeight = dp(40); minimumHeight = dp(40) }, LinearLayout.LayoutParams(-1, dp(42)))
+        connectionCard.addView(connectionActionRow)
         val savedIp=prefs.getString("ip","").orEmpty().trim()
         if(savedIp.isNotBlank()){
             val ipCell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=rounded(Color.parseColor("#0C203D"),12f);setPadding(dp(10),dp(8),dp(10),dp(8));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)}}
@@ -607,6 +605,7 @@ class MainActivity : Activity() {
 
         val transferCard=outlinedCard()
         val transferHeading=row().apply{gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL}
+        transferHeading.addView(ImageView(this).apply{setImageDrawable(materialIconDrawable("upload",Color.parseColor("#58A8FF"),21));layoutParams=LinearLayout.LayoutParams(dp(28),dp(28)).apply{marginEnd=dp(8)}})
         transferHeading.addView(text("النقل الجاري",16f,Color.WHITE,true).apply{maxLines=1;layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
         statusText=text("جاهز لبدء النقل",10f,Color.parseColor("#67B6FF"),true).apply {
             maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END;gravity=Gravity.END
@@ -682,15 +681,20 @@ class MainActivity : Activity() {
             layoutDirection = View.LAYOUT_DIRECTION_RTL
         }
         transferCard.addView(queueSummary)
+        queueStatsBox = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_RTL; weightSum = 4f; setPadding(0, dp(4), 0, dp(8)) }
+        transferCard.addView(queueStatsBox)
         transferCard.addView(queueBox)
         home.addView(transferCard)
 
         val historyCard=outlinedCard()
         val historyHeader=row().apply{gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL}
+        historyHeader.addView(ImageView(this).apply{setImageDrawable(materialIconDrawable("history",Color.parseColor("#58A8FF"),21));layoutParams=LinearLayout.LayoutParams(dp(28),dp(28)).apply{marginEnd=dp(8)}})
         historyHeader.addView(text("آخر عمليات النقل",15f,Color.WHITE,true).apply{maxLines=1;layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
-        val historyAll=smallBtn("عرض الكل"){showHistory()}.apply{ textSize=11f; minHeight=dp(40); minimumHeight=dp(40); setPadding(dp(8),dp(4),dp(8),dp(4)) }
-        historyHeader.addView(historyAll,LinearLayout.LayoutParams(dp(88),dp(40)))
         historyCard.addView(historyHeader)
+        val historyActionRow=row().apply{layoutDirection=View.LAYOUT_DIRECTION_RTL;setPadding(0,dp(8),0,dp(2))}
+        val historyAll=smallBtn("عرض الكل"){showHistory()}.apply{ textSize=11f; minHeight=dp(40); minimumHeight=dp(40) }
+        historyActionRow.addView(historyAll,LinearLayout.LayoutParams(-1,dp(42)))
+        historyCard.addView(historyActionRow)
         homeHistoryBox=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};historyCard.addView(homeHistoryBox!!)
         home.addView(historyCard)
         renderHomeHistory()
@@ -901,7 +905,7 @@ class MainActivity : Activity() {
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
         }
-        files.addView(searchField, LinearLayout.LayoutParams(-1, dp(42)).apply { setMargins(0, dp(4), 0, dp(4)) })
+        files.addView(searchField, LinearLayout.LayoutParams(-1, dp(52)).apply { setMargins(0, dp(4), 0, dp(4)) })
         phoneFilterTabs = row().apply { gravity = Gravity.CENTER; background = rounded(surfaceAlt, 12f); setPadding(dp(4), dp(3), dp(4), dp(3)) }
         listOf("الكل" to "all", "مجلدات" to "folders", "ملفات PKG" to "pkg").forEach { (label, key) ->
             val tab = text(label, 12f, if (phoneFilesFilter == key) Color.WHITE else gray, true).apply {
@@ -1155,8 +1159,8 @@ class MainActivity : Activity() {
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
         }
-        val appsSearchRow = FrameLayout(this).apply { setPadding(dp(12), dp(2), dp(12), dp(2)); clipChildren = false; clipToPadding = false; layoutParams = LinearLayout.LayoutParams(-1, dp(68)) }
-        appsSearch.layoutParams = FrameLayout.LayoutParams(-1, dp(58), Gravity.CENTER)
+        val appsSearchRow = FrameLayout(this).apply { setPadding(dp(12), dp(2), dp(12), dp(2)); clipChildren = false; clipToPadding = false; layoutParams = LinearLayout.LayoutParams(-1, dp(60)) }
+        appsSearch.layoutParams = FrameLayout.LayoutParams(-1, dp(52), Gravity.CENTER)
         appsSearch.setPadding(dp(18), dp(10), dp(18), dp(10))
         appsSearch.includeFontPadding = true
         appsSearch.textSize = 16f
@@ -4801,7 +4805,15 @@ runOnUiThread {
             val failed = snapshot.count { it.state == "failed" }
             val waiting = snapshot.count { it.state == "queued" || it.state == "running" || it.state == "paused" }
             val english = appLanguage() == "en"
-            queueSummary.text = if (english) "Total: ${snapshot.size} • Waiting: $waiting • Done: $done • Failed: $failed" else "الإجمالي: " + snapshot.size + " • قيد الانتظار: " + waiting + " • مكتمل: " + done + " • فاشل: " + failed
+            queueSummary.text = if (english) "Transfer statistics" else "إحصائيات النقل"
+            queueStatsBox.removeAllViews()
+            val statItems = if (english) listOf("Total" to snapshot.size, "Waiting" to waiting, "Done" to done, "Failed" to failed) else listOf("الإجمالي" to snapshot.size, "قيد الانتظار" to waiting, "مكتمل" to done, "فاشل" to failed)
+            statItems.forEach { (label, value) ->
+                val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = rounded(surfaceAlt, 10f); setPadding(dp(3), dp(7), dp(3), dp(7)); layoutParams = LinearLayout.LayoutParams(0, dp(58), 1f).apply { setMargins(dp(3), 0, dp(3), 0) } }
+                cell.addView(text(value.toString(), 17f, Color.WHITE, true).apply { gravity = Gravity.CENTER; includeFontPadding = false })
+                cell.addView(text(label, 9f, gray, true).apply { gravity = Gravity.CENTER; maxLines = 1; autoSizeTextType = TextView.AUTO_SIZE_TEXT_TYPE_UNIFORM; setAutoSizeTextTypeUniformWithConfiguration(7, 9, 1, android.util.TypedValue.COMPLEX_UNIT_SP) })
+                queueStatsBox.addView(cell)
+            }
             val currentTask = snapshot.firstOrNull { it.state == "running" }
             val hasActiveTransfer = currentTask != null
             transferProgressHeader?.visibility = if (hasActiveTransfer) View.VISIBLE else View.GONE
