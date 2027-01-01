@@ -2829,6 +2829,10 @@ class MainActivity : Activity() {
         if (!::ps4AppsBox.isInitialized || !::ps4AppsCategoryBar.isInitialized) return
         ++ps4AppsRenderGeneration
         val entries = loadPs4Apps()
+        fun catalogIcon(size: Int): ImageView = ImageView(this).apply {
+            setImageDrawable(materialIconDrawable("apps", Color.parseColor("#65C8FF"), size))
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+        }
         ps4AppsCategoryBar.removeAllViews()
         val categories = listOf("الكل") + entries.map { it.category.ifBlank { "أخرى" } }.distinct().sorted()
         categories.forEach { category ->
@@ -2865,7 +2869,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(4), dp(5), dp(4), dp(8)) }
         }
         val heroTop = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
-        heroTop.addView(materialIconView("sports_esports", Color.parseColor("#72D4FF"), 30).apply { layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(10) } })
+        heroTop.addView(catalogIcon(30).apply { layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(10) } })
         val heroText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
         heroText.addView(text("مكتبة تطبيقات PS4", 18f, Color.WHITE, true))
         heroText.addView(text("استعرض التطبيقات والأدوات المتاحة في الكتالوج.", 11f, Color.parseColor("#B7D2EF"), false))
@@ -2883,7 +2887,7 @@ class MainActivity : Activity() {
         if (visible.isEmpty()) {
             val empty = outlinedCard().apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(16), dp(25), dp(16), dp(25))
-                addView(materialIconView("search_off", Color.parseColor("#65C8FF"), 34).apply { layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { bottomMargin = dp(8) } })
+                addView(catalogIcon(34).apply { layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { bottomMargin = dp(8) } })
                 addView(text("لا توجد نتائج", 15f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
                 addView(text("جرّب تغيير عبارة البحث أو اختيار تصنيف آخر.", 11f, Color.parseColor("#9DB4D4"), false).apply { gravity = Gravity.CENTER; setPadding(0, dp(5), 0, 0) })
             }
