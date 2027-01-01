@@ -6,7 +6,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 
 object TransferSocketPipeline {
-    fun connect(host: String, port: Int, timeoutMs: Int): Socket {
+    fun connect(host: String, port: Int, timeoutMs: Int, onError: ((String, Throwable) -> Unit)? = null): Socket {
         require(host.isNotBlank()) { "FTP host is blank" }
         require(port in 1..65535) { "FTP data port is invalid" }
         val socket = Socket()
@@ -16,7 +16,8 @@ object TransferSocketPipeline {
             socket.tcpNoDelay = true
             return socket
         } catch (error: Exception) {
-            try { socket.close() } catch (_: Exception) {}
+            onError?.invoke("ftp-data-socket-connect", error)
+            try { socket.close() } catch (closeError: Exception) { onError?.invoke("ftp-data-socket-close", closeError) }
             throw error
         }
     }
