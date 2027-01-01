@@ -23,7 +23,8 @@ class LocalPkgHttpServer(
     private val openFile: (Long, Long) -> InputStream,
     private val onProgress: (Long, Long, Double) -> Unit,
     private val onComplete: () -> Unit,
-    private val onStopped: () -> Unit
+    private val onStopped: () -> Unit,
+    private val onDiagnostic: (String, Throwable?, String) -> Unit = { _, _, _ -> }
 ) : Closeable {
     private val server = ServerSocket()
     private val workers = Executors.newFixedThreadPool(4) { runnable ->
@@ -61,7 +62,7 @@ class LocalPkgHttpServer(
             val now = android.os.SystemClock.elapsedRealtime()
             val speed = if (now - lastUniqueProgressAt >= 650L || paused || TransferRuntime.paused) 0.0
                 else latestSpeedBytesPerSecond
-            try { onProgress(latestProgressBytes, fileSize, speed) } catch (_: Exception) {}
+            try { onProgress(latestProgressBytes, fileSize, speed) } catch (caughtError: Exception) { onDiagnostic("pkg-http-progress-callback", caughtError, "") }
         }, 0L, 200L, TimeUnit.MILLISECONDS)
         Thread({ acceptLoop() }, "pkg-http-server").apply { isDaemon = true }.start()
         return server.localPort
@@ -75,20 +76,23 @@ class LocalPkgHttpServer(
                     socket.tcpNoDelay = true
                     // A 1 MiB send window is ample for a low-latency LAN stream;
                     // avoid reserving multi-megabyte receive windows for tiny HTTP requests.
-                    try { socket.sendBufferSize = 1024 * 1024 } catch (_: Exception) {}
-                    try { socket.receiveBufferSize = 64 * 1024 } catch (_: Exception) {}
+                    try { socket.sendBufferSize = 1024 * 1024 } catch (caughtError: Exception) { onDiagnostic("pkg-http-send-buffer", caughtError, "") }
+                    try { socket.receiveBufferSize = 64 * 1024 } catch (caughtError: Exception) { onDiagnostic("pkg-http-receive-buffer", caughtError, "") }
                     lastActivity = System.currentTimeMillis()
                     activeSockets.add(socket)
                     try {
                         workers.execute { handle(socket) }
-                    } catch (_: Exception) {
-                        try { socket.close() } catch (_: Exception) {}
+                    } catch (caughtError: Exception) {
+                        onDiagnostic("pkg-http-worker-submit", caughtError, "")
+                        try { socket.close() } catch (closeError: Exception) { onDiagnostic("pkg-http-worker-socket-close", closeError, "") }
                     }
-                } catch (_: SocketTimeoutException) {
+                } catch (caughtError: SocketTimeoutException) {
+                    onDiagnostic("pkg-http-accept-timeout", caughtError, "")
                     val now = System.currentTimeMillis()
                     if ((completedAt > 0L && now - completedAt >= 10000L) ||
                         now - lastActivity >= TimeUnit.MINUTES.toMillis(10)) break
-                } catch (_: Exception) {
+                } catch (caughtError: Exception) {
+                    onDiagnostic("pkg-http-accept-loop", caughtError, "")
                     if (running) break
                 }
             }
@@ -156,6 +160,12 @@ class LocalPkgHttpServer(
                 output.flush()
                 if (method == "HEAD") return
 
+                var rangeReadNanos = 0L
+                var rangeWriteNanos = 0L
+                var rangeReadCalls = 0L
+                var rangeWriteCalls = 0L
+                var rangeBytes = 0L
+                val rangeStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
                 openFile(start, end).use { input ->
                     val buffer = ByteArray(128 * 1024)
                     var remaining = length
@@ -165,17 +175,29 @@ class LocalPkgHttpServer(
                             while ((paused || TransferRuntime.paused) && running && !TransferRuntime.cancelRequested) coverageLock.wait(500L)
                         }
                         if (!running || TransferRuntime.cancelRequested) break
+                        val readStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
                         val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                        rangeReadNanos += android.os.SystemClock.elapsedRealtimeNanos() - readStartedNanos
+                        rangeReadCalls++
                         if (count < 0) throw IllegalStateException("Source PKG ended before expected size")
+                        val writeStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
                         output.write(buffer, 0, count)
+                        rangeWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - writeStartedNanos
+                        rangeWriteCalls++
+                        rangeBytes += count
                         position += count
                         remaining -= count
                         reportCoverage(position - count, position - 1L)
                     }
+                    val flushStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
                     output.flush()
+                    rangeWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - flushStartedNanos
                     if (remaining == 0L) lastActivity = System.currentTimeMillis()
+                    onDiagnostic("pkg-http-range-io-metrics", null,
+                        "bytes=$rangeBytes; read_ms=${rangeReadNanos / 1_000_000}; write_ms=${rangeWriteNanos / 1_000_000}; read_calls=$rangeReadCalls; write_calls=$rangeWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - rangeStartedNanos) / 1_000_000}; range_start=$start; range_end=$end")
                 }
-            } catch (_: Exception) {
+            } catch (caughtError: Exception) {
+                onDiagnostic("pkg-http-range-transfer", caughtError, "range_start=$start; range_end=$end; bytes=$rangeBytes")
                 // A client may close a range request early; a later range can retry it.
             } finally {
                 activeSockets.remove(client)
@@ -254,7 +276,7 @@ class LocalPkgHttpServer(
         }
         // UI updates are delivered by the fixed 200 ms ticker, not by every socket read.
         if (completedNow) {
-            try { onComplete() } catch (_: Exception) {}
+            try { onComplete() } catch (caughtError: Exception) { onDiagnostic("pkg-http-complete-callback", caughtError, "") }
         }
     }
 
@@ -284,14 +306,14 @@ class LocalPkgHttpServer(
     override fun close() {
         running = false
         synchronized(coverageLock) { paused = false; coverageLock.notifyAll() }
-        activeSockets.forEach { try { it.close() } catch (_: Exception) {} }
+        activeSockets.forEach { try { it.close() } catch (caughtError: Exception) { onDiagnostic("pkg-http-active-socket-close", caughtError, "") } }
         activeSockets.clear()
-        try { server.close() } catch (_: Exception) {}
+        try { server.close() } catch (caughtError: Exception) { onDiagnostic("pkg-http-server-close", caughtError, "") }
         workers.shutdownNow()
         progressTicker.shutdownNow()
         if (!stoppedReported) {
             stoppedReported = true
-            try { onStopped() } catch (_: Exception) {}
+            try { onStopped() } catch (caughtError: Exception) { onDiagnostic("pkg-http-stopped-callback", caughtError, "") }
         }
     }
 }
