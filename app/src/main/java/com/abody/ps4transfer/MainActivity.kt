@@ -3272,6 +3272,8 @@ class MainActivity : Activity() {
                 val total = connection?.getHeaderFieldLong("Content-Length", entry.size) ?: entry.size
                 updateTransferNotification(safeName, 0, "Starting download")
                 var copied = 0L
+                var ioReadNanos = 0L; var ioWriteNanos = 0L; var ioReadCalls = 0L; var ioWriteCalls = 0L
+                val ioStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
                 var lastSampleTime = android.os.SystemClock.elapsedRealtime()
                 var lastSampleBytes = 0L
                 var speedBytes = 0.0
@@ -3286,10 +3288,14 @@ class MainActivity : Activity() {
                                 synchronized(urlDownloadLock) { urlDownloadLock.wait(300L) }
                             }
                             if (urlDownloadCancelled || TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل التطبيق.")
+                            val readStarted = android.os.SystemClock.elapsedRealtimeNanos()
                             val count = input.read(buffer)
+                            ioReadNanos += android.os.SystemClock.elapsedRealtimeNanos() - readStarted; ioReadCalls++
                             if (count < 0) break
                             if (urlDownloadCancelled || TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء تنزيل التطبيق.")
+                            val writeStarted = android.os.SystemClock.elapsedRealtimeNanos()
                             out.write(buffer, 0, count)
+                            ioWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - writeStarted; ioWriteCalls++
                             copied += count
                             val elapsedNow = android.os.SystemClock.elapsedRealtime()
                             if (elapsedNow - lastSampleTime >= 300L) {
@@ -3313,9 +3319,11 @@ class MainActivity : Activity() {
                                 }
                             }
                         }
-                        out.flush()
+                        val flushStarted = android.os.SystemClock.elapsedRealtimeNanos(); out.flush()
+                        ioWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - flushStarted
                     }
                 }
+                ErrorLogManager.record(this@MainActivity, "catalog-download-io-metrics", null, "bytes=$copied; read_ms=${ioReadNanos / 1_000_000}; write_ms=${ioWriteNanos / 1_000_000}; read_calls=$ioReadCalls; write_calls=$ioWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - ioStartedNanos) / 1_000_000}")
                 if (copied <= 0L) throw Exception("تم استلام ملف فارغ.")
                 if (total > 0L && copied != total) throw Exception("التنزيل غير مكتمل: تم استلام " + fmt(copied) + " من " + fmt(total))
                 // Validate locally saved catalog packages too; URL downloads already validate their PKG header.
@@ -3411,6 +3419,8 @@ class MainActivity : Activity() {
             var connection: HttpURLConnection? = null
             var input: InputStream? = null
             var copied = 0L
+            var ioReadNanos = 0L; var ioWriteNanos = 0L; var ioReadCalls = 0L; var ioWriteCalls = 0L
+            val ioStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
             var completed = false
             var failure: String? = null
             val expectedSize = entry.size.takeIf { it > 0L } ?: -1L
@@ -3445,7 +3455,9 @@ class MainActivity : Activity() {
                                 }
                             }
                             if (urlDownloadCancelled || TransferRuntime.cancelRequested) break
+                            val readStarted = android.os.SystemClock.elapsedRealtimeNanos()
                             val count = source.read(buffer)
+                            ioReadNanos += android.os.SystemClock.elapsedRealtimeNanos() - readStarted; ioReadCalls++
                             if (count < 0) {
                                 completed = true
                                 break
@@ -3456,7 +3468,9 @@ class MainActivity : Activity() {
                                 System.arraycopy(buffer, 0, header, headerRead, take)
                                 headerRead += take
                             }
+                            val writeStarted = android.os.SystemClock.elapsedRealtimeNanos()
                             destination.write(buffer, 0, count)
+                            ioWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - writeStarted; ioWriteCalls++
                             copied += count
                             val percent = if (expectedSize > 0L) (copied * 100L / expectedSize).toInt().coerceIn(0, 99) else 0
                             updateTransferNotification(entry.name, percent, fmt(copied) +
@@ -3469,9 +3483,11 @@ class MainActivity : Activity() {
                                     if (expectedSize > 0L) " / " + fmt(expectedSize) else ""
                             }
                         }
-                        destination.flush()
+                        val flushStarted = android.os.SystemClock.elapsedRealtimeNanos(); destination.flush()
+                        ioWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - flushStarted
                     }
                 }
+                ErrorLogManager.record(this@MainActivity, "catalog-download-uri-io-metrics", null, "bytes=$copied; read_ms=${ioReadNanos / 1_000_000}; write_ms=${ioWriteNanos / 1_000_000}; read_calls=$ioReadCalls; write_calls=$ioWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - ioStartedNanos) / 1_000_000}")
                 if (urlDownloadCancelled || TransferRuntime.cancelRequested) {
                     try { contentResolver.delete(targetUri, null, null) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                     setStatus("تم إلغاء تنزيل " + entry.name + " وحذف الملف الجزئي إن أمكن.")
@@ -6804,16 +6820,22 @@ runOnUiThread {
                 val output = BufferedOutputStream(targetData.getOutputStream(), 128 * 1024)
                 val buffer = ByteArray(128 * 1024)
                 var copied = 0L
+                var ioReadNanos = 0L; var ioWriteNanos = 0L; var ioReadCalls = 0L; var ioWriteCalls = 0L
+                val ioStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
                 val started = android.os.SystemClock.elapsedRealtime()
                 var lastUpdate = started
                 var lastSample = started
                 var lastSampleBytes = 0L
                 var speedBytesPerSecond = 0.0
                 while (true) {
+                    val readStarted = android.os.SystemClock.elapsedRealtimeNanos()
                     val count = input.read(buffer)
+                    ioReadNanos += android.os.SystemClock.elapsedRealtimeNanos() - readStarted; ioReadCalls++
                     if (count < 0) break
                     if (count == 0) continue
+                    val writeStarted = android.os.SystemClock.elapsedRealtimeNanos()
                     output.write(buffer, 0, count)
+                    ioWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - writeStarted; ioWriteCalls++
                     copied += count
                     val now = android.os.SystemClock.elapsedRealtime()
                     if (now - lastSample >= 200L || (totalSize > 0L && copied >= totalSize)) {
@@ -6842,7 +6864,9 @@ runOnUiThread {
                 if (totalSize > 0L && copied != totalSize) {
                     throw Exception("حجم البيانات المنسوخة لا يطابق حجم الملف الأصلي؛ أُوقف النسخ لمنع حفظ ملف ناقص.")
                 }
-                output.flush()
+                val flushStarted = android.os.SystemClock.elapsedRealtimeNanos(); output.flush()
+                ioWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - flushStarted
+                ErrorLogManager.record(this@MainActivity, "ps4-remote-copy-io-metrics", null, "bytes=$copied; read_ms=${ioReadNanos / 1_000_000}; write_ms=${ioWriteNanos / 1_000_000}; read_calls=$ioReadCalls; write_calls=$ioWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - ioStartedNanos) / 1_000_000}")
                 output.close()
                 input.close()
                 targetData.close(); targetData = null
