@@ -3423,6 +3423,8 @@ class MainActivity : Activity() {
             val ioStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
             var completed = false
             var failure: String? = null
+            var ioReadNanos = 0L; var ioWriteNanos = 0L; var ioReadCalls = 0L; var ioWriteCalls = 0L
+            val ioStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
             val expectedSize = entry.size.takeIf { it > 0L } ?: -1L
             val header = ByteArray(4)
             var headerRead = 0
@@ -4218,7 +4220,9 @@ class MainActivity : Activity() {
                                         pausedDuringRead = true
                                         break
                                     }
+                                    val readStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
                                     val count = source.read(buffer)
+                                    ioReadNanos += android.os.SystemClock.elapsedRealtimeNanos() - readStartedNanos; ioReadCalls++
                                     if (count < 0) {
                                         if (urlDownloadPaused || TransferRuntime.paused) {
                                             pausedDuringRead = true
@@ -4229,7 +4233,9 @@ class MainActivity : Activity() {
                                         break
                                     }
                                     if (count == 0) continue
+                                    val writeStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
                                     destination.write(buffer, 0, count)
+                                    ioWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - writeStartedNanos; ioWriteCalls++
                                     offset += count
                                     val now = android.os.SystemClock.elapsedRealtime()
                                     if (now - lastSampleTime >= 300L) {
@@ -4252,7 +4258,9 @@ runOnUiThread {
                                         }
                                     }
                                 }
+                                val flushStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
                                 destination.flush()
+                                ioWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - flushStartedNanos
                             }
                         }
                         if (!urlDownloadPaused && !TransferRuntime.paused && !urlDownloadCancelled && !TransferRuntime.cancelRequested && !pausedDuringRead) completed = true
@@ -4322,6 +4330,8 @@ runOnUiThread {
                     }
                 }
                 synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
+                ErrorLogManager.record(this@MainActivity, "url-download-io-metrics", null,
+                    "bytes=$offset; read_ms=${ioReadNanos / 1_000_000}; write_ms=${ioWriteNanos / 1_000_000}; read_calls=$ioReadCalls; write_calls=$ioWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - ioStartedNanos) / 1_000_000}; outcome=${if (completed) "success" else if (wasCancelled) "cancelled" else "incomplete"}")
                 stopTransferKeepAlive()
             }
         }.start()
@@ -6407,6 +6417,12 @@ runOnUiThread {
     private fun downloadPhoneFile(entry: PhoneFileEntry) {
         if (entry.uri.scheme != "file") { setStatus("مصدر الملف لا يدعم النسخ المباشر إلى التنزيلات."); return }
         Thread {
+            var copiedBytes = 0L
+            var ioReadNanos = 0L
+            var ioWriteNanos = 0L
+            var ioReadCalls = 0L
+            var ioWriteCalls = 0L
+            val ioStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
             try {
                 val source = File(entry.documentId)
                 val folder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
@@ -6416,9 +6432,30 @@ runOnUiThread {
                 while (target.exists()) {
                     target = File(folder, source.nameWithoutExtension + " (" + index++ + ")." + source.extension)
                 }
-                source.inputStream().use { input -> target.outputStream().use { output -> input.copyTo(output, 256 * 1024) } }
+                source.inputStream().use { input ->
+                    target.outputStream().use { output ->
+                        val buffer = ByteArray(256 * 1024)
+                        while (true) {
+                            val readStarted = android.os.SystemClock.elapsedRealtimeNanos()
+                            val count = input.read(buffer)
+                            ioReadNanos += android.os.SystemClock.elapsedRealtimeNanos() - readStarted; ioReadCalls++
+                            if (count < 0) break
+                            if (count == 0) continue
+                            val writeStarted = android.os.SystemClock.elapsedRealtimeNanos()
+                            output.write(buffer, 0, count)
+                            ioWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - writeStarted; ioWriteCalls++
+                            copiedBytes += count
+                        }
+                        val flushStarted = android.os.SystemClock.elapsedRealtimeNanos(); output.flush()
+                        ioWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - flushStarted
+                    }
+                }
                 setStatus("تم حفظ نسخة في التنزيلات: " + target.name)
             } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e); setStatus("تعذر تنزيل الملف: " + (e.message ?: "خطأ غير معروف")) }
+            finally {
+                ErrorLogManager.record(this@MainActivity, "phone-file-copy-io-metrics", null,
+                    "bytes=$copiedBytes; read_ms=${ioReadNanos / 1_000_000}; write_ms=${ioWriteNanos / 1_000_000}; read_calls=$ioReadCalls; write_calls=$ioWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - ioStartedNanos) / 1_000_000}")
+            }
         }.start()
     }
 
