@@ -130,7 +130,7 @@ class MainActivity : Activity() {
             if (isFinishing) return
             // Do not rebuild the application list on the discovery timer; refresh is user-triggered.
             if (::ipInput.isInitialized && !discoveryRunning && !queueRunning && !urlDownloadRunning && !phoneCopyRunning && directInstallServer == null && phoneCopyDataSocket == null) discover()
-            discoveryHandler.postDelayed(this, 45000L)
+            // Discovery is manual; do not schedule background refreshes.
         }
     }
     private var sortMode = "name_asc"
@@ -7072,7 +7072,6 @@ runOnUiThread {
         if (::pages.isInitialized && pages.size > 2 && (pages[2].parent as View).visibility == View.VISIBLE && showingPhoneFiles && hasPhoneStorageAccess()) showPhoneFiles()
         // Preserve the application list and scroll position when returning from another activity.
         discoveryHandler.removeCallbacks(periodicDiscovery)
-        discoveryHandler.postDelayed(periodicDiscovery, 1500L)
     }
 
     override fun onPause() {
