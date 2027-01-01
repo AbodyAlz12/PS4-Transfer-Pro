@@ -265,6 +265,24 @@ class MainActivity : Activity() {
     private val activeRemoteCacheConnections = java.util.concurrent.ConcurrentHashMap.newKeySet<HttpURLConnection>()
     private var remotePkgCacheUrl: String = ""
     private var remotePkgCacheFile: File? = null
+    // Non-seekable SAF providers are spooled once; each PS4 HTTP range then uses a local seek.
+    private val localPkgCacheLock = java.lang.Object()
+    private var localPkgCacheUri: String = ""
+    private var localPkgCacheFile: File? = null
+
+    private fun clearLocalPkgCache() {
+        synchronized(localPkgCacheLock) {
+            try { localPkgCacheFile?.delete() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); }
+            localPkgCacheFile = null
+            localPkgCacheUri = ""
+            listOfNotNull(externalCacheDir, cacheDir).distinct().forEach { directory ->
+                try {
+                    directory.listFiles()?.filter { it.isFile && it.name.startsWith("ps4-local-pkg-") && it.name.endsWith(".cache") }
+                        ?.forEach { it.delete() }
+                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); }
+            }
+        }
+    }
 
     private fun clearRemotePkgCache() {
         // Disconnect blocked HTTP reads before waiting for the cache lock.
@@ -3302,8 +3320,16 @@ class MainActivity : Activity() {
                     }
                 }
             } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e);
-                setStatus("تعذر بدء التثبيت المباشر لـ " + entry.name + ": " + (e.message ?: "خطأ غير معروف") +
-                    ". تأكد من الإنترنت واتصال PS4 وتشغيل Remote Package Installer على المنفذ 12800.")
+                val dnsFailure = generateSequence(e as Throwable?) { it.cause }.any {
+                    it is java.net.UnknownHostException ||
+                        (it.message?.contains("Unable to resolve host", true) == true) ||
+                        (it.message?.contains("تعذر حل اسم الخادم", true) == true)
+                }
+                val reason = if (dnsFailure)
+                    "تعذّر الوصول إلى خادم تنزيل GitHub بسبب مشكلة في DNS. جرت محاولة DNS احتياطية، لكن اسم الخادم لم يُحل. تحقق من اتصال الإنترنت أو DNS ثم أعد المحاولة."
+                else (e.message ?: "خطأ غير معروف")
+                setStatus("تعذر بدء التثبيت المباشر لـ " + entry.name + ":\n" + reason +
+                    "\nتأكد أيضاً من اتصال PS4 وتشغيل Remote Package Installer على المنفذ 12800.")
             }
         }.start()
     }
@@ -3311,22 +3337,21 @@ class MainActivity : Activity() {
     private fun probeRemotePkgSize(sourceUrl: String): Long {
         var connection: HttpURLConnection? = null
         try {
-            connection = (URL(sourceUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "HEAD"; connectTimeout = 15000; readTimeout = 20000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
-            }
+            connection = DnsFallbackHttp.open(
+                URL(sourceUrl), "HEAD",
+                mapOf("User-Agent" to "PS4-Transfer-Pro/1.0"),
+                connectTimeoutMs = 15000, readTimeoutMs = 20000
+            )
             if (connection.responseCode in 200..299 && connection.contentLengthLong > 0L) return connection.contentLengthLong
         } finally { connection?.disconnect() }
 
         connection = null
         try {
-            connection = (URL(sourceUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"; connectTimeout = 15000; readTimeout = 20000
-                instanceFollowRedirects = true
-                setRequestProperty("Range", "bytes=0-0")
-                setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
-            }
+            connection = DnsFallbackHttp.open(
+                URL(sourceUrl), "GET",
+                mapOf("Range" to "bytes=0-0", "User-Agent" to "PS4-Transfer-Pro/1.0"),
+                connectTimeoutMs = 15000, readTimeoutMs = 20000
+            )
             val code = connection.responseCode
             val size = when (code) {
                 HttpURLConnection.HTTP_PARTIAL ->
@@ -3353,8 +3378,20 @@ class MainActivity : Activity() {
     }
 
     private fun openPkgRange(uri: Uri, start: Long, end: Long): InputStream {
-        // Prefer a seekable file descriptor so every HTTP byte-range request starts
-        // at its offset immediately instead of rereading and discarding earlier bytes.
+        if (start < 0L || end < start) throw IllegalArgumentException("نطاق ملف PKG غير صالح.")
+        val uriKey = uri.toString()
+        val cached = synchronized(localPkgCacheLock) {
+            if (localPkgCacheUri == uriKey) localPkgCacheFile?.takeIf { it.isFile && it.length() > end } else null
+        }
+        if (cached != null) return FileInputStream(cached).apply { channel.position(start) }
+
+        if (uri.scheme.equals("file", true)) {
+            val file = File(uri.path ?: throw IllegalArgumentException("مسار PKG غير صالح"))
+            if (!file.isFile || file.length() <= end) throw Exception("ملف PKG غير موجود أو حجمه غير كافٍ.")
+            return FileInputStream(file).apply { channel.position(start) }
+        }
+
+        // Prefer a seekable descriptor. Some cloud/SAF providers return a pipe instead.
         var descriptor: android.os.ParcelFileDescriptor? = null
         try {
             descriptor = contentResolver.openFileDescriptor(uri, "r")
@@ -3364,30 +3401,79 @@ class MainActivity : Activity() {
                 try {
                     seekable.channel.position(start)
                     return seekable
-                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
-                    try { seekable.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                } catch (caughtError: Exception) {
+                    ErrorLogManager.record(this@MainActivity, "pkg-range-not-seekable", caughtError,
+                        "uri_scheme=${uri.scheme}; start=$start; end=$end")
+                    try { seekable.close() } catch (closeError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", closeError); }
                 }
             }
-        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
-            try { descriptor?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+        } catch (caughtError: Exception) {
+            ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError)
+            try { descriptor?.close() } catch (closeError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", closeError); }
         }
-        // SAF/cloud providers may expose a pipe rather than a seekable file.
-        // Preserve compatibility with those providers using the safe stream fallback.
-        val input = openPkgInputStream(uri)
-        try { skipInputFully(input, start) } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e); input.close(); throw e }
-        return input
+
+        // Do not reopen a pipe and skip from byte zero for every HTTP range.
+        // Materialize it once on the worker thread, then serve all ranges by file seek.
+        val cacheFile = synchronized(localPkgCacheLock) {
+            val existing = if (localPkgCacheUri == uriKey) localPkgCacheFile else null
+            if (existing != null && existing.isFile && existing.length() > end) {
+                existing
+            } else {
+                val expectedSize = fileSize(uri).coerceAtLeast(0L)
+                val directory = externalCacheDir?.takeIf { it.isDirectory || it.mkdirs() } ?: cacheDir
+                val required = expectedSize.takeIf { it > 0L } ?: (end + 1L)
+                val available = try { StatFs(directory.absolutePath).availableBytes } catch (caughtError: Exception) {
+                    ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); 0L
+                }
+                if (required <= 0L || available < required + 16L * 1024L * 1024L) {
+                    throw Exception("مصدر الملف لا يدعم القراءة العشوائية، والمساحة الحرة غير كافية لإنشاء نسخة مؤقتة آمنة.")
+                }
+                val temporary = File.createTempFile("ps4-local-pkg-", ".cache", directory)
+                try {
+                    val copyStarted = android.os.SystemClock.elapsedRealtimeNanos()
+                    var bytesCopied = 0L
+                    var readCalls = 0L
+                    openPkgInputStream(uri).use { input ->
+                        FileOutputStream(temporary).use { output ->
+                            val buffer = ByteArray(1024 * 1024)
+                            while (true) {
+                                val count = input.read(buffer)
+                                readCalls++
+                                if (count < 0) break
+                                if (count == 0) continue
+                                output.write(buffer, 0, count)
+                                bytesCopied += count
+                            }
+                            output.flush()
+                        }
+                    }
+                    if (expectedSize > 0L && bytesCopied != expectedSize)
+                        throw Exception("لم تكتمل النسخة المؤقتة لملف PKG؛ الحجم المقروء لا يطابق الحجم الأصلي.")
+                    if (temporary.length() <= end) throw Exception("انتهى مصدر PKG قبل النطاق المطلوب.")
+                    ErrorLogManager.record(this@MainActivity, "pkg-range-source-cache", null,
+                        "bytes=$bytesCopied; read_calls=$readCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - copyStarted) / 1_000_000}; buffer_bytes=1048576")
+                    try { localPkgCacheFile?.delete() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); }
+                    localPkgCacheUri = uriKey
+                    localPkgCacheFile = temporary
+                    temporary
+                } catch (error: Exception) {
+                    try { temporary.delete() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); }
+                    throw error
+                }
+            }
+        }
+        if (cacheFile.length() <= end) throw Exception("النطاق المطلوب يتجاوز حجم ملف PKG.")
+        return FileInputStream(cacheFile).apply { channel.position(start) }
     }
 
     private fun openRemotePkgRange(sourceUrl: String, expectedSize: Long, start: Long, end: Long): InputStream {
         if (expectedSize <= 0L || start < 0L || end < start || end >= expectedSize)
             throw Exception("نطاق بيانات PKG أو حجمه المتوقع غير صالح.")
-        val connection = (URL(sourceUrl).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"; connectTimeout = 20000; readTimeout = 60000
-            instanceFollowRedirects = true
-            setRequestProperty("Range", "bytes=$start-$end")
-            setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
-            useCaches = false
-        }
+        val connection = DnsFallbackHttp.open(
+            URL(sourceUrl), "GET",
+            mapOf("Range" to "bytes=$start-$end", "User-Agent" to "PS4-Transfer-Pro/1.0"),
+            connectTimeoutMs = 20000, readTimeoutMs = 60000
+        )
         try {
             val code = connection.responseCode
             if (code !in 200..299) throw Exception("مصدر PKG أعاد HTTP $code أثناء الإرسال.")
@@ -4021,7 +4107,8 @@ class MainActivity : Activity() {
         }
         discoveryRunning = true
         saveAll()
-        setConnectionStatus("جارٍ البحث السريع عن خادم PS4 المتوافق عبر Wi-Fi...")
+        val savedIp = try { ps4Ip() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); "" }
+        setConnectionStatus("جارٍ البحث عن عنوان IP...")
         Thread {
             var executor: java.util.concurrent.ExecutorService? = null
             try {
@@ -4031,10 +4118,10 @@ class MainActivity : Activity() {
                 while (interfaces.hasMoreElements()) {
                     val network = interfaces.nextElement()
                     val interfaceName = network.name.lowercase(Locale.US)
-                    val isLanInterface = interfaceName.startsWith("wlan") ||
-                        interfaceName.startsWith("wifi") || interfaceName.startsWith("p2p") ||
-                        interfaceName.startsWith("eth") || interfaceName.startsWith("ap")
-                    if (!network.isUp || network.isLoopback || !isLanInterface) continue
+                    val isExcludedInterface = interfaceName.startsWith("lo") ||
+                        interfaceName.startsWith("tun") || interfaceName.startsWith("rmnet") ||
+                        interfaceName.startsWith("ccmni") || interfaceName.startsWith("pdp")
+                    if (!network.isUp || network.isLoopback || isExcludedInterface) continue
                     for (interfaceAddress in network.interfaceAddresses) {
                         val address = interfaceAddress.address
                         if (address !is Inet4Address || !address.isSiteLocalAddress ||
@@ -4066,7 +4153,6 @@ class MainActivity : Activity() {
                     }
                 }
                 if (hosts.isEmpty()) throw Exception("لم يتم العثور على شبكة Wi-Fi محلية قابلة للفحص.")
-                val savedIp = try { ps4Ip() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); "" }
                 if (savedIp.isNotBlank() && hasFtpService(savedIp, port)) {
                     runOnUiThread {
                         ipInput.setText(savedIp)
@@ -4090,7 +4176,7 @@ class MainActivity : Activity() {
                         val candidateHost = try { future.get() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
                         if (candidateHost != null) foundIp = candidateHost
                         if (completed % 24 == 0 || completed == candidates.size) {
-                            setConnectionStatus("جارٍ فحص الشبكة بدقة: $completed من ${candidates.size} عنواناً...")
+                            setConnectionStatus("جارٍ البحث عن عنوان IP...")
                         }
                     }
                 }
@@ -4118,8 +4204,8 @@ class MainActivity : Activity() {
         val socket = Socket()
         return try {
             socket.tcpNoDelay = true
-            socket.connect(InetSocketAddress(host, port), 350)
-            socket.soTimeout = 650
+            socket.connect(InetSocketAddress(host, port), 800)
+            socket.soTimeout = 1200
             val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.ISO_8859_1))
             val writer = socket.getOutputStream()
             fun readFtpReply(): String {
@@ -4672,24 +4758,24 @@ runOnUiThread {
         if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
         val host = try { ps4Ip() } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e); setStatus(e.message ?: "عنوان PS4 غير صالح"); stopTransferKeepAlive(); return }
         val localHost = try { localIpv4() } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e); setStatus(e.message ?: "تعذر تحديد عنوان الهاتف على الشبكة"); stopTransferKeepAlive(); return }
-        try {
-            openRange(0L, 3L).use { input ->
-                val magic = ByteArray(4)
-                var read = 0
-                while (read < magic.size) {
-                    val count = input.read(magic, read, magic.size - read)
-                    if (count < 0) throw Exception("مصدر PKG انتهى قبل قراءة ترويسة الحزمة.")
-                    read += count
-                }
-                if (magic[0] != 0x7f.toByte() || magic[1] != 0x43.toByte() || magic[2] != 0x4e.toByte() || magic[3] != 0x54.toByte())
-                    throw Exception("الرابط أو الملف لا يحتوي على ترويسة PS4 PKG صحيحة.")
-            }
-        } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e); setStatus("تعذر قراءة مصدر PKG: " + (e.message ?: "خطأ غير معروف")); stopTransferKeepAlive(); return }
-
+        clearLocalPkgCache()
         Thread {
             var server: LocalPkgHttpServer? = null
             var connection: HttpURLConnection? = null
             try {
+                // Validate and, when needed, spool a non-seekable SAF source before PS4 starts requesting ranges.
+                openRange(0L, 3L).use { input ->
+                    val magic = ByteArray(4)
+                    var read = 0
+                    while (read < magic.size) {
+                        val count = input.read(magic, read, magic.size - read)
+                        if (count < 0) throw Exception("مصدر PKG انتهى قبل قراءة ترويسة الحزمة.")
+                        read += count
+                    }
+                    if (magic[0] != 0x7f.toByte() || magic[1] != 0x43.toByte() ||
+                        magic[2] != 0x4e.toByte() || magic[3] != 0x54.toByte())
+                        throw Exception("الرابط أو الملف لا يحتوي على ترويسة PS4 PKG صحيحة.")
+                }
                 val previousServer = directInstallServer
                 directInstallServer = null
                 previousServer?.close()
@@ -4715,6 +4801,7 @@ runOnUiThread {
                     },
                     {
                         clearRemotePkgCache()
+                        clearLocalPkgCache()
                         runOnUiThread {
                             if (directInstallServer === server) {
                                 directInstallServer = null
@@ -4771,7 +4858,15 @@ runOnUiThread {
                 }
                 server?.close()
                 clearRemotePkgCache()
-                setStatus("فشل بدء التثبيت المباشر: " + (e.message ?: "خطأ غير معروف") + ". تأكد من تشغيل Remote Package Installer على PS4 والمنفذ 12800.")
+                clearLocalPkgCache()
+                val dnsFailure = generateSequence(e as Throwable?) { it.cause }.any {
+                    it is java.net.UnknownHostException ||
+                        (it.message?.contains("Unable to resolve host", true) == true)
+                }
+                val reason = if (dnsFailure)
+                    "تعذّر الوصول إلى خادم التنزيل بسبب مشكلة DNS، حتى بعد تجربة DNS الاحتياطي."
+                else (e.message ?: "خطأ غير معروف")
+                setStatus("فشل بدء التثبيت المباشر:\n" + reason + "\nتحقق من الإنترنت وتشغيل Remote Package Installer على PS4 والمنفذ 12800.")
             } finally {
                 connection?.disconnect()
             }
@@ -6734,7 +6829,16 @@ runOnUiThread {
                 (if (english) "Information" else "معلومات") to "عرض تفاصيل المجلد."
             )
         } else {
-            listOf(
+            val isPkg = entry.name.endsWith(".pkg", true)
+            if (isPkg) listOf(
+                (if (english) "Direct install" else "تثبيت مباشر") to "إرسال ملف PKG من الهاتف إلى Remote Package Installer على PS4.",
+                (if (english) "Move to PS4" else "نقل إلى PS4") to "إضافة الملف إلى قائمة الرفع ثم نقله إلى جهاز PS4.",
+                (if (english) "Copy to clipboard" else "نسخ") to "انسخ الملف ثم الصقه في تبويب الهاتف أو PS4.",
+                (if (english) "Download" else "تنزيل") to "حفظ نسخة في مجلد التنزيلات.",
+                (if (english) "Rename" else "إعادة تسمية") to "تغيير اسم الملف.",
+                (if (english) "Delete" else "حذف") to "حذف الملف من الهاتف.",
+                (if (english) "Information" else "معلومات") to "عرض تفاصيل الملف."
+            ) else listOf(
                 (if (english) "Move to PS4" else "نقل إلى PS4") to "إضافة الملف إلى قائمة الرفع ثم نقله إلى جهاز PS4.",
                 (if (english) "Copy to clipboard" else "نسخ") to "انسخ الملف ثم الصقه في تبويب الهاتف أو PS4.",
                 (if (english) "Download" else "تنزيل") to "حفظ نسخة في مجلد التنزيلات.",
@@ -6743,6 +6847,7 @@ runOnUiThread {
                 (if (english) "Information" else "معلومات") to "عرض تفاصيل الملف."
             )
         }
+        val isPkgFile = !entry.isDirectory && entry.name.endsWith(".pkg", true)
         showModernChoiceDialog(entry.name, subtitle, choices) { which ->
             if (entry.isDirectory) {
                 when (which) {
@@ -6754,8 +6859,16 @@ runOnUiThread {
                     2 -> requestDeletePhoneFile(entry)
                     3 -> showPhoneFileInformation(entry)
                 }
+            } else if (isPkgFile && which == 0) {
+                if (entry.size <= 0L) {
+                    setStatus("تعذر تحديد حجم ملف PKG للتثبيت المباشر.")
+                } else {
+                    setStatus("جارٍ تجهيز ملف PKG للتثبيت المباشر...")
+                    startDirectInstall(entry.uri, entry.name, entry.size)
+                }
             } else {
-                when (which) {
+                val actionIndex = which - if (isPkgFile) 1 else 0
+                when (actionIndex) {
                     0 -> {
                         try { contentResolver.takePersistableUriPermission(entry.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                         enqueueFiles(listOf(entry.uri))
