@@ -42,7 +42,7 @@ class TransferKeepAliveService : Service() {
             setReferenceCounted(false)
             acquire(6L * 60L * 60L * 1000L)
         }
-        try { acquireWifiLock() } catch (_: Exception) {}
+        try { acquireWifiLock() } catch (caughtError: Exception) { ErrorLogManager.record(this, "transfer-wifi-lock-acquire", caughtError) }
     }
 
     @Suppress("DEPRECATION")
@@ -147,8 +147,8 @@ class TransferKeepAliveService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
-        try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) {}
-        try { if (wifiLock?.isHeld == true) wifiLock?.release() } catch (_: Exception) {}
+        try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (caughtError: Exception) { ErrorLogManager.record(this, "transfer-wake-lock-release", caughtError) }
+        try { if (wifiLock?.isHeld == true) wifiLock?.release() } catch (caughtError: Exception) { ErrorLogManager.record(this, "transfer-wifi-lock-release", caughtError) }
         wakeLock = null
         wifiLock = null
         TransferRuntime.paused = false
