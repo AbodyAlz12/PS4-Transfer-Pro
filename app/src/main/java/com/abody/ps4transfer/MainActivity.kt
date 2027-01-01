@@ -4122,6 +4122,7 @@ class MainActivity : Activity() {
             var executor: java.util.concurrent.ExecutorService? = null
             try {
                 val hosts = linkedSetOf<String>()
+                val localSubnetPrefixes = linkedSetOf<String>()
                 val interfaces = NetworkInterface.getNetworkInterfaces()
                     ?: throw Exception("تعذر الوصول إلى معلومات الشبكة.")
                 while (interfaces.hasMoreElements()) {
@@ -4135,6 +4136,7 @@ class MainActivity : Activity() {
                         val address = interfaceAddress.address
                         if (address !is Inet4Address || !address.isSiteLocalAddress ||
                             address.isLoopbackAddress || address.isLinkLocalAddress) continue
+                        localSubnetPrefixes.add(address.hostAddress.substringBeforeLast('.'))
                         val prefix = interfaceAddress.networkPrefixLength.toInt().coerceIn(1, 30)
                         // Scan the actual subnet for normal home networks; cap unusually large
                         // subnets to the phone's /24 segment to avoid a 65K-host scan.
@@ -4170,7 +4172,11 @@ class MainActivity : Activity() {
                     }
                     return@Thread
                 }
-                val candidates = hosts.filter { it != savedIp }.sortedWith(compareBy<String> { if (it.substringBeforeLast('.') == savedIp.substringBeforeLast('.')) 0 else 1 }.thenBy { kotlin.math.abs((it.substringAfterLast('.').toIntOrNull() ?: 0) - (savedIp.substringAfterLast('.').toIntOrNull() ?: 1)) })
+                val candidates = hosts.filter { it != savedIp }.sortedWith(
+                    compareBy<String> { if (localSubnetPrefixes.contains(it.substringBeforeLast('.'))) 0 else 1 }
+                        .thenBy { if (it.substringBeforeLast('.') == savedIp.substringBeforeLast('.')) 0 else 1 }
+                        .thenBy { kotlin.math.abs((it.substringAfterLast('.').toIntOrNull() ?: 0) - (savedIp.substringAfterLast('.').toIntOrNull() ?: 1)) }
+                )
                 executor = Executors.newFixedThreadPool(48)
                 val completion = ExecutorCompletionService<String?>(executor)
                 candidates.forEach { host ->
