@@ -85,7 +85,7 @@ class MainActivity : Activity() {
     private var surfaceAlt = Color.parseColor("#202D43")
     private val appTypeface: Typeface by lazy {
         try { Typeface.createFromAsset(assets, "fonts/cairo.ttf") }
-        catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); Typeface.create("sans-serif", Typeface.NORMAL) }
+        catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); Typeface.create("sans-serif", Typeface.NORMAL) }
     }
 
     private lateinit var pages: MutableList<LinearLayout>
@@ -267,10 +267,10 @@ class MainActivity : Activity() {
 
     private fun clearRemotePkgCache() {
         // Disconnect blocked HTTP reads before waiting for the cache lock.
-        activeRemoteCacheConnections.toList().forEach { try { it.disconnect() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);} }
+        activeRemoteCacheConnections.toList().forEach { try { it.disconnect() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);} }
         activeRemoteCacheConnections.clear()
         synchronized(remotePkgCacheLock) {
-            try { remotePkgCacheFile?.delete() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            try { remotePkgCacheFile?.delete() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
             remotePkgCacheFile = null
             remotePkgCacheUrl = ""
             // Remove abandoned cache files left if Android killed the app mid-transfer.
@@ -279,7 +279,7 @@ class MainActivity : Activity() {
                     directory.listFiles()?.filter {
                         it.isFile && it.name.startsWith("ps4-remote-pkg-") && it.name.endsWith(".cache")
                     }?.forEach { it.delete() }
-                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
             }
         }
     }
@@ -292,7 +292,7 @@ class MainActivity : Activity() {
             input.channel.position(start)
             return input
         } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e);
-            try { input.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            try { input.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
             throw e
         }
     }
@@ -348,7 +348,7 @@ class MainActivity : Activity() {
                         phoneCopyCancelRequested = true
                         TransferRuntime.cancelRequested = true
                         phoneCopyPaused = false
-                        try { phoneCopyDataSocket?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                        try { phoneCopyDataSocket?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                         synchronized(phoneCopyPauseLock) { phoneCopyPauseLock.notifyAll() }
                     } else cancelAllTransfers()
                 }
@@ -797,7 +797,7 @@ class MainActivity : Activity() {
                 val cx = width / 2f; val cy = height / 2f; val radius = minOf(cx, cy) - dp(7)
                 ringPaint.color = Color.parseColor("#263A5B")
                 canvas.drawCircle(cx, cy, radius, ringPaint)
-                val stat = try { android.os.StatFs(Environment.getDataDirectory().absolutePath) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
+                val stat = try { android.os.StatFs(Environment.getDataDirectory().absolutePath) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
                 val total = stat?.totalBytes ?: 0L; val free = stat?.availableBytes ?: 0L
                 val percent = if (total > 0L) (total - free).coerceAtLeast(0L) * 100f / total else 0f
                 ringPaint.color = Color.parseColor("#2788FF")
@@ -1117,12 +1117,12 @@ class MainActivity : Activity() {
                 externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }
                 cacheSize.text = cacheUsageLabel()
                 setStatus("تم مسح الذاكرة المؤقتة (" + fmt(before) + ").")
-            } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); setStatus("تعذر مسح بعض ملفات الذاكرة المؤقتة.") }
+            } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); setStatus("تعذر مسح بعض ملفات الذاكرة المؤقتة.") }
         })
         cacheCard.addView(clearCacheRow); settings.addView(cacheCard)
 
         val about = settingCardNew("info", "حول التطبيق")
-        val appVersion = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "غير معروف" } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); "غير معروف" }
+        val appVersion = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "غير معروف" } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); "غير معروف" }
         about.addView(text("PS4 Transfer Pro", 15f, Color.WHITE, true).apply { gravity = Gravity.END })
         about.addView(settingCaptionNew("الإصدار: $appVersion").apply { textDirection = View.TEXT_DIRECTION_LTR; gravity = Gravity.END })
         about.addView(settingCaptionNew("نقل وإدارة الملفات عبر FTP").apply { textDirection = View.TEXT_DIRECTION_RTL; gravity = Gravity.END })
@@ -1264,7 +1264,7 @@ class MainActivity : Activity() {
             ContextCompat.registerReceiver(
                 this, transferCommandReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED
             )
-        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
         root.setOnApplyWindowInsetsListener { view, insets ->
             view.setPadding(0, insets.systemWindowInsetTop, 0, 0)
             navContainer?.setPadding(0, 0, 0, insets.systemWindowInsetBottom)
@@ -1279,7 +1279,7 @@ class MainActivity : Activity() {
         frame.addView(splashLayer, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         splashLogo.animate().alpha(0.58f).scaleX(1f).scaleY(1f).setDuration(1750L).start()
         splashLayer.animate().alpha(0f).setStartDelay(2050L).setDuration(450L).withEndAction {
-            try { frame.removeView(splashLayer) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            try { frame.removeView(splashLayer) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
         }.start()
         renderQueue()
         AppUpdateManager.checkForUpdate(this) { version, notes, apkUrl ->
@@ -1795,7 +1795,7 @@ class MainActivity : Activity() {
                     o.optString("category", "أخرى"), o.optString("version", "غير محدد"),
                     o.optLong("size", 0L), o.optString("uri"), o.optString("url"), o.optLong("updatedAt", 0L)))
             }
-        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
         if (result.removeAll { it.id == "chordwave" }) savePs4Apps(result)
         val builtInApps = listOf(
             Ps4AppEntry("apollo", "Apollo Save Tool", "إدارة وحفظ ونسخ واستعادة ملفات حفظ الألعاب. المصدر الرسمي: bucanero/apollo-ps4.", "أدوات", "v2.5.0", 23330816L, "", "https://github.com/bucanero/apollo-ps4/releases/latest/download/IV0000-APOL00004_00-APOLLO0000000PS4.pkg"),
@@ -2300,7 +2300,7 @@ class MainActivity : Activity() {
                                 updatedAt = System.currentTimeMillis()
                             )
                         }
-                    } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
+                    } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
                     } finally {
                         connection?.disconnect()
                     }
@@ -2413,7 +2413,7 @@ class MainActivity : Activity() {
                 }
                 finally { connection.disconnect() }
                 if (bitmap != null) ps4AppCoverCache[key] = bitmap!!
-            } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
+            } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
             } finally { ps4AppCoverLoading.remove(key) }
             val result = bitmap
             if (result != null) runOnUiThread { if (target.tag == key) { target.imageTintList = null; target.setImageBitmap(result) } }
@@ -2442,7 +2442,7 @@ class MainActivity : Activity() {
                         setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
                     }
                     if (connection.responseCode in 200..299) actualSize = connection.contentLengthLong
-                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
+                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
                 } finally { connection?.disconnect() }
 
                 // Some CDNs reject HEAD. A one-byte Range request is the fallback;
@@ -2466,7 +2466,7 @@ class MainActivity : Activity() {
                             HttpURLConnection.HTTP_OK -> connection.contentLengthLong
                             else -> -1L
                         }
-                    } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
+                    } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
                     } finally { connection?.disconnect() }
                 }
                 if (actualSize > 0L) {
@@ -2526,7 +2526,7 @@ class MainActivity : Activity() {
 
     private fun loadLocalPkgIconOnly(uri: Uri, target: ImageView) {
         gameCoverExecutor.execute {
-            val icon = try { extractPkgIconFromUri(uri) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
+            val icon = try { extractPkgIconFromUri(uri) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
             if (icon != null) runOnUiThread {
                 if (!isFinishing && !isDestroyed && target.isAttachedToWindow) {
                     target.setImageBitmap(icon)
@@ -2574,7 +2574,7 @@ class MainActivity : Activity() {
             setPadding(8, dp(22), 8, dp(22))
         })
         Thread {
-            val root = try { Environment.getExternalStorageDirectory().canonicalFile } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
+            val root = try { Environment.getExternalStorageDirectory().canonicalFile } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
             val found = mutableListOf<File>()
             if (root != null && root.exists()) {
                 val queue = java.util.ArrayDeque<Pair<File, Int>>()
@@ -2582,9 +2582,9 @@ class MainActivity : Activity() {
                 val visited = HashSet<String>()
                 while (queue.isNotEmpty() && found.size < 500) {
                     val (dir, depth) = queue.removeFirst()
-                    val canonical = try { dir.canonicalPath } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); continue }
+                    val canonical = try { dir.canonicalPath } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); continue }
                     if (!visited.add(canonical)) continue
-                    val children = try { dir.listFiles()?.toList().orEmpty() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); emptyList() }
+                    val children = try { dir.listFiles()?.toList().orEmpty() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); emptyList() }
                     children.forEach { child ->
                         if (child.isFile && child.extension.equals("pkg", true) && child.length() > 0L) found.add(child)
                         else if (child.isDirectory && depth < 4 && !child.name.startsWith(".")) queue.add(child to depth + 1)
@@ -2592,7 +2592,7 @@ class MainActivity : Activity() {
                 }
             }
             val entries = found.map { file ->
-                val key = try { file.canonicalPath } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); file.absolutePath }
+                val key = try { file.canonicalPath } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); file.absolutePath }
                 val stamp = file.lastModified() xor file.length()
                 localPkgMetadataCache[key]?.takeIf { it.first == stamp }?.second ?: run {
                     LocalPkgCard(file, Ps4ParamSfo.readFromPkg(file)).also { localPkgMetadataCache[key] = stamp to it }
@@ -2638,7 +2638,7 @@ class MainActivity : Activity() {
                 var gridRow: LinearLayout? = null
                 var gridCount = 0
                 visible.forEach { item ->
-                    val cacheKey = (try { item.file.canonicalPath } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); item.file.absolutePath }) +
+                    val cacheKey = (try { item.file.canonicalPath } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); item.file.absolutePath }) +
                         "|" + item.file.length() + "|" + item.file.lastModified()
                     val card = localPkgCardViewCache.getOrPut(cacheKey) { LinearLayout(this@MainActivity).apply {
                         orientation = LinearLayout.VERTICAL
@@ -2804,7 +2804,7 @@ class MainActivity : Activity() {
 
     private fun isPs4AppSourceOnly(entry: Ps4AppEntry): Boolean {
         if (entry.uri.isNotBlank()) return false
-        val path = try { URL(entry.url).path } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); "" }
+        val path = try { URL(entry.url).path } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); "" }
         return entry.id == "itemzflow" || entry.id == "ps4xplorer" ||
             entry.id == "ps4mountpayload" || !path.endsWith(".pkg", ignoreCase = true)
     }
@@ -2816,7 +2816,7 @@ class MainActivity : Activity() {
         }
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(entry.url)))
-        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
+        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
             setStatus("تعذر فتح مصدر التطبيق.")
         }
     }
@@ -2903,7 +2903,7 @@ class MainActivity : Activity() {
             .setItems(names) { _, which ->
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(urls[which])))
-                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
+                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
                     setStatus("تعذر فتح رابط المصدر.")
                 }
             }.setNegativeButton("إغلاق", null))
@@ -3001,7 +3001,7 @@ class MainActivity : Activity() {
             try {
                 if (entry.uri.isNotBlank()) {
                     val uri = Uri.parse(entry.uri)
-                    val sourceName = try { fileName(uri) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); entry.name }
+                    val sourceName = try { fileName(uri) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); entry.name }
                     val pkgName = if (sourceName.endsWith(".pkg", true)) sourceName else entry.name + ".pkg"
                     val size = fileSize(uri).takeIf { it > 0L } ?: entry.size
                     if (size <= 0L) throw Exception("تعذر تحديد حجم ملف PKG.")
@@ -3012,7 +3012,7 @@ class MainActivity : Activity() {
                 } else {
                     val parsed = URL(entry.url)
                     if (parsed.protocol != "http" && parsed.protocol != "https") throw Exception("رابط PKG غير مدعوم.")
-                    var pkgName = try { java.net.URLDecoder.decode(parsed.path.substringAfterLast('/'), "UTF-8") } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); "" }
+                    var pkgName = try { java.net.URLDecoder.decode(parsed.path.substringAfterLast('/'), "UTF-8") } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); "" }
                     if (pkgName.isBlank() || !pkgName.endsWith(".pkg", true)) pkgName = entry.id + ".pkg"
                     val size = probeRemotePkgSize(entry.url)
                     runOnUiThread {
@@ -3083,12 +3083,12 @@ class MainActivity : Activity() {
                 try {
                     seekable.channel.position(start)
                     return seekable
-                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
-                    try { seekable.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
+                    try { seekable.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                 }
             }
-        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
-            try { descriptor?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
+            try { descriptor?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
         }
         // SAF/cloud providers may expose a pipe rather than a seekable file.
         // Preserve compatibility with those providers using the safe stream fallback.
@@ -3135,13 +3135,13 @@ class MainActivity : Activity() {
                     val existing = remotePkgCacheFile
                     if (remotePkgCacheUrl == sourceUrl && existing != null &&
                         existing.isFile && existing.length() == expectedSize && existing.length() > end) {
-                        try { input.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                        try { input.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                         connection.disconnect()
                         existing
                     } else {
                         val cacheDirectory = externalCacheDir?.takeIf { it.isDirectory || it.mkdirs() } ?: cacheDir
                         val requiredBytes = expectedSize.coerceAtLeast(end + 1L)
-                        val availableBytes = try { StatFs(cacheDirectory.absolutePath).availableBytes } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); 0L }
+                        val availableBytes = try { StatFs(cacheDirectory.absolutePath).availableBytes } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); 0L }
                         if (requiredBytes <= 0L || availableBytes < requiredBytes + 16L * 1024L * 1024L) {
                             throw Exception("المساحة الحرة غير كافية لتجهيز ملف PKG مؤقتاً. يلزم توفر نحو " +
                                 fmt(requiredBytes + 16L * 1024L * 1024L) + " على الهاتف.")
@@ -3166,13 +3166,13 @@ class MainActivity : Activity() {
                             }
                             if (temp.length() != expectedSize || temp.length() <= end)
                                 throw Exception("حجم ملف PKG الذي جُهز لا يطابق الحجم المتوقع؛ أُوقف التثبيت لحماية الملف.")
-                            try { remotePkgCacheFile?.delete() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                            try { remotePkgCacheFile?.delete() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                             remotePkgCacheUrl = sourceUrl
                             remotePkgCacheFile = temp
                             connection.disconnect()
                             temp
                         } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e);
-                            try { temp.delete() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                            try { temp.delete() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                             throw e
                         }
                     }
@@ -3337,7 +3337,7 @@ class MainActivity : Activity() {
                 postDownloadCompleteNotification(entry.name)
                 setStatus("اكتمل تنزيل " + entry.name + " داخل Download/PS4 Transfer Pro.")
             } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e);
-                target?.let { try { contentResolver.delete(it, null, null) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);} }
+                target?.let { try { contentResolver.delete(it, null, null) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);} }
                 if (urlDownloadCancelled || TransferRuntime.cancelRequested || e is InterruptedException) {
                     setStatus("تم إلغاء تنزيل " + entry.name + " وحذف الملف الجزئي.")
                 } else {
@@ -3390,7 +3390,7 @@ class MainActivity : Activity() {
                 .setAutoCancel(true)
                 .setContentIntent(pending)
             manager.notify(4202, builder.build())
-        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
     }
 
     private fun downloadPs4AppToUri(entry: Ps4AppEntry, targetUri: Uri) {
@@ -3473,13 +3473,13 @@ class MainActivity : Activity() {
                     }
                 }
                 if (urlDownloadCancelled || TransferRuntime.cancelRequested) {
-                    try { contentResolver.delete(targetUri, null, null) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                    try { contentResolver.delete(targetUri, null, null) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                     setStatus("تم إلغاء تنزيل " + entry.name + " وحذف الملف الجزئي إن أمكن.")
                 } else if (completed) {
                     if (headerRead != 4 || header[0] != 0x7f.toByte() ||
                         header[1] != 0x43.toByte() || header[2] != 0x4e.toByte() ||
                         header[3] != 0x54.toByte()) {
-                        try { contentResolver.delete(targetUri, null, null) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                        try { contentResolver.delete(targetUri, null, null) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                         throw Exception("المصدر لا يحتوي على ترويسة PS4 PKG صحيحة؛ حُذف الملف غير الصالح.")
                     }
                     if (expectedSize > 0L && copied != expectedSize)
@@ -3490,12 +3490,12 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e);
                 failure = e.message ?: "خطأ غير معروف"
-                try { contentResolver.delete(targetUri, null, null) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                try { contentResolver.delete(targetUri, null, null) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                 if (!urlDownloadCancelled && !TransferRuntime.cancelRequested)
                     setStatus("فشل تنزيل PKG: " + failure)
             } finally {
                 activeLibraryDownloadInput = null
-                try { input?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                try { input?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                 connection?.disconnect()
                 urlDownloadConnection = null
                 val wasCancelled = urlDownloadCancelled || TransferRuntime.cancelRequested
@@ -3577,7 +3577,7 @@ class MainActivity : Activity() {
     }
 
     private fun openExternal(url: String) {
-        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); setStatus("تعذر فتح الرابط. تحقق من وجود متصفح أو Keeper.") }
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); setStatus("تعذر فتح الرابط. تحقق من وجود متصفح أو Keeper.") }
     }
     private fun openSupportWallet() {
         openExternal("https://app.tonkeeper.com/transfer/UQAaudGJwDeqpZrgJH0YYhk7wVX_BYqV8fojCbBE-E6eRsGp")
@@ -3769,7 +3769,7 @@ class MainActivity : Activity() {
                     }
                 }
                 if (hosts.isEmpty()) throw Exception("لم يتم العثور على شبكة Wi-Fi محلية قابلة للفحص.")
-                val savedIp = try { ps4Ip() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); "" }
+                val savedIp = try { ps4Ip() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); "" }
                 if (savedIp.isNotBlank() && hasFtpService(savedIp, port)) {
                     runOnUiThread {
                         ipInput.setText(savedIp)
@@ -3790,7 +3790,7 @@ class MainActivity : Activity() {
                     val future = completion.poll(250, TimeUnit.MILLISECONDS)
                     if (future != null) {
                         completed++
-                        val candidateHost = try { future.get() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
+                        val candidateHost = try { future.get() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
                         if (candidateHost != null) foundIp = candidateHost
                         if (completed % 24 == 0 || completed == candidates.size) {
                             setConnectionStatus("جارٍ فحص الشبكة بدقة: $completed من ${candidates.size} عنواناً...")
@@ -3850,10 +3850,10 @@ class MainActivity : Activity() {
             writer.write("PWD\r\n".toByteArray(Charsets.ISO_8859_1))
             writer.flush()
             readFtpReply().startsWith("2")
-        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
+        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
             false
         } finally {
-            try { socket.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            try { socket.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
         }
     }
 
@@ -3924,7 +3924,7 @@ class MainActivity : Activity() {
                     val flags = data?.flags ?: 0
                     val granted = flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
                     if (granted != 0) contentResolver.takePersistableUriPermission(uri, granted)
-                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); /* temporary URI grant remains usable for this session */ }
+                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); /* temporary URI grant remains usable for this session */ }
             }
             if (requestCode == 100) {
                 enqueueFiles(selected)
@@ -4014,7 +4014,7 @@ class MainActivity : Activity() {
             }.start()
         } else if (requestCode == 103 && resultCode == RESULT_OK && data?.data != null) {
             val targetUri = data.data!!
-            try { contentResolver.takePersistableUriPermission(targetUri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            try { contentResolver.takePersistableUriPermission(targetUri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
             startUrlDownload(pendingUrlDownload, targetUri, pendingUrlDownloadName)
         } else if (requestCode == 107 && resultCode == RESULT_OK && data?.data != null) {
             val entry = loadPs4Apps().firstOrNull { it.id == pendingLibraryDownloadId }
@@ -4030,7 +4030,7 @@ class MainActivity : Activity() {
                 hasWriteGrant -> Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 else -> Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             }
-            try { contentResolver.takePersistableUriPermission(treeUri, persistedFlags) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            try { contentResolver.takePersistableUriPermission(treeUri, persistedFlags) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
             val hasGrant = contentResolver.persistedUriPermissions.any { it.uri == treeUri && it.isReadPermission }
             if (!hasGrant) {
                 phoneTreeUri = null
@@ -4040,7 +4040,7 @@ class MainActivity : Activity() {
                 return
             }
             phoneTreeUri = treeUri
-            phoneCurrentDocId = try { DocumentsContract.getTreeDocumentId(treeUri) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
+            phoneCurrentDocId = try { DocumentsContract.getTreeDocumentId(treeUri) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
             phoneFolderStack.clear()
             getSharedPreferences("ps4", MODE_PRIVATE).edit().putString("phone_tree_uri", treeUri.toString()).apply()
             showingPhoneFiles = true
@@ -4059,7 +4059,7 @@ class MainActivity : Activity() {
             .setView(urlInput)
             .setPositiveButton("التالي") { _, _ ->
                 val value = urlInput.text.toString().trim()
-                val parsed = try { URL(value) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
+                val parsed = try { URL(value) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
                 if (parsed == null || (parsed.protocol != "http" && parsed.protocol != "https")) {
                     setStatus("الرابط غير صالح. استخدم رابط HTTP أو HTTPS مباشر.")
                     return@setPositiveButton
@@ -4067,7 +4067,7 @@ class MainActivity : Activity() {
                 pendingUrlDownload = value
                 pendingUrlDownloadName = try {
                     java.net.URLDecoder.decode(parsed.path.substringAfterLast('/').ifBlank { "download.bin" }, "UTF-8")
-                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); "download.bin" }
+                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); "download.bin" }
                 pendingUrlStart = true
                 setStatus("تم تجهيز الرابط: " + pendingUrlDownloadName + ". اضغط «بدء النقل» لبدء التنزيل.")
             }
@@ -4093,7 +4093,7 @@ class MainActivity : Activity() {
             put(MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/PS4 Transfer Pro")
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
-        val target = try { contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
+        val target = try { contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
         if (target == null) {
             setStatus("تعذر إنشاء الملف داخل Download/PS4 Transfer Pro.")
             return
@@ -4103,14 +4103,14 @@ class MainActivity : Activity() {
 
     private fun startUrlDownload(url: String, targetUri: Uri, name: String, saveToDownloads: Boolean = false) {
         if (urlDownloadRunning || queueRunning || phoneCopyRunning || directInstallServer != null) {
-            if (saveToDownloads) try { contentResolver.delete(targetUri, null, null) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            if (saveToDownloads) try { contentResolver.delete(targetUri, null, null) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
             setStatus("أنه عملية النقل أو التثبيت الحالية أولاً ثم حاول تنزيل الرابط.")
             return
         }
         TransferRuntime.cancelRequested = false
         TransferRuntime.paused = false
         if (!startTransferKeepAlive()) {
-            if (saveToDownloads) try { contentResolver.delete(targetUri, null, null) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            if (saveToDownloads) try { contentResolver.delete(targetUri, null, null) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
             return
         }
         urlDownloadPaused = false
@@ -4235,7 +4235,7 @@ runOnUiThread {
                     } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e);
                         if (!urlDownloadPaused && !TransferRuntime.paused && !urlDownloadCancelled && !TransferRuntime.cancelRequested) throw e
                     } finally {
-                        try { connection.disconnect() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                        try { connection.disconnect() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                         if (urlDownloadConnection === connection) urlDownloadConnection = null
                     }
                     if ((urlDownloadPaused || TransferRuntime.paused) && !urlDownloadCancelled && !TransferRuntime.cancelRequested) {
@@ -4243,9 +4243,9 @@ runOnUiThread {
                     }
                 }
                 if (urlDownloadCancelled || TransferRuntime.cancelRequested) {
-                    val deleted = try { contentResolver.delete(targetUri, null, null) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); 0 }
+                    val deleted = try { contentResolver.delete(targetUri, null, null) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); 0 }
                     if (deleted <= 0) {
-                        try { DocumentsContract.deleteDocument(contentResolver, targetUri) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                        try { DocumentsContract.deleteDocument(contentResolver, targetUri) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                     }
                     setStatus("تم إلغاء تنزيل الرابط وحذف الملف الجزئي إن سمح مزود الملفات بذلك.")
                 } else if (completed) {
@@ -4273,8 +4273,8 @@ runOnUiThread {
             } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e);
                 failure = e.message ?: "خطأ غير معروف"
                 // Remove partial files for both MediaStore downloads and user-picked documents.
-                val deleted = try { contentResolver.delete(targetUri, null, null) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); 0 }
-                if (deleted <= 0) try { DocumentsContract.deleteDocument(contentResolver, targetUri) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                val deleted = try { contentResolver.delete(targetUri, null, null) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); 0 }
+                if (deleted <= 0) try { DocumentsContract.deleteDocument(contentResolver, targetUri) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                 setStatus("فشل تنزيل الرابط: " + failure)
             } finally {
                 val wasCancelled = urlDownloadCancelled || TransferRuntime.cancelRequested
@@ -4324,7 +4324,7 @@ runOnUiThread {
         urlDownloadPaused = false
         TransferRuntime.cancelRequested = true
         urlDownloadConnection?.disconnect()
-        try { activeLibraryDownloadInput?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+        try { activeLibraryDownloadInput?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
         synchronized(urlDownloadLock) { urlDownloadLock.notifyAll() }
         setStatus("جارٍ إلغاء التنزيل...")
     }
@@ -4433,7 +4433,7 @@ runOnUiThread {
                 val response = try {
                     (if (code in 200..299) connection.inputStream else connection.errorStream)
                         ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); "" }
+                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); "" }
                 val responseLower = response.lowercase(Locale.ROOT)
                 val explicitReject = responseLower.contains("\"success\":false") ||
                     responseLower.contains("\"status\":\"error\"") ||
@@ -4600,14 +4600,14 @@ runOnUiThread {
                 if (cursor.moveToFirst() && idx >= 0) name = cursor.getString(idx)?.takeIf { it.isNotBlank() } ?: name
             }
             name
-        } catch (caughtError: SecurityException) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); uri.lastPathSegment?.substringAfterLast('/') ?: "file.bin" }
-          catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); uri.lastPathSegment?.substringAfterLast('/') ?: "file.bin" }
+        } catch (caughtError: SecurityException) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); uri.lastPathSegment?.substringAfterLast('/') ?: "file.bin" }
+          catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); uri.lastPathSegment?.substringAfterLast('/') ?: "file.bin" }
     }
 
     private fun fileSize(uri: Uri): Long {
-        if (uri.scheme == "file") return try { File(uri.path ?: "").length().coerceAtLeast(0L) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); 0L }
+        if (uri.scheme == "file") return try { File(uri.path ?: "").length().coerceAtLeast(0L) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); 0L }
         if (uri.scheme == "content") {
-            try { contentResolver.openFileDescriptor(uri, "r")?.use { descriptor -> if (descriptor.statSize > 0L) return descriptor.statSize } } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            try { contentResolver.openFileDescriptor(uri, "r")?.use { descriptor -> if (descriptor.statSize > 0L) return descriptor.statSize } } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
         }
         return try {
             var size = 0L
@@ -4616,7 +4616,7 @@ runOnUiThread {
                 if (cursor.moveToFirst() && idx >= 0 && !cursor.isNull(idx)) size = cursor.getLong(idx).coerceAtLeast(0L)
             }
             size
-        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); 0L }
+        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); 0L }
     }
 
     private fun fmt(bytes: Long): String = "\u2066" + ByteSizeFormatter.format(bytes) + "\u2069"
@@ -4664,8 +4664,8 @@ runOnUiThread {
             socket.connect(InetSocketAddress(host, port), 10000)
             socket.soTimeout = ioTimeout
             socket.tcpNoDelay = true
-            try { socket.sendBufferSize = 1024 * 1024 } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
-            try { socket.receiveBufferSize = 1024 * 1024 } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            try { socket.sendBufferSize = 1024 * 1024 } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            try { socket.receiveBufferSize = 1024 * 1024 } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
             reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.US_ASCII))
             writer = socket.getOutputStream()
             val greeting = readReply()
@@ -4719,22 +4719,22 @@ runOnUiThread {
                 throw Exception("تعذر فتح قناة بيانات FTP على $targetIp:$dataPort: ${e.message}", e)
             }
             val bufferSize = if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("max_speed", true)) 4 * 1024 * 1024 else 256 * 1024
-            try { ds.sendBufferSize = bufferSize } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
-            try { ds.receiveBufferSize = bufferSize } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            try { ds.sendBufferSize = bufferSize } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            try { ds.receiveBufferSize = bufferSize } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
             dataSockets.add(ds)
             return ds
         }
 
         fun close() {
-            dataSockets.forEach { try { it.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);} }
+            dataSockets.forEach { try { it.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);} }
             dataSockets.clear()
             try {
                 if (socket.isConnected && !socket.isClosed) {
                     writer.write("QUIT\r\n".toByteArray(Charsets.ISO_8859_1))
                     writer.flush()
                 }
-            } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
-            try { socket.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            try { socket.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
         }
     }
 
@@ -4748,7 +4748,7 @@ runOnUiThread {
                 } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e);
                     lastConnectError = e
                     if (attempt >= 2) throw e
-                    try { Thread.sleep(350L) } catch (caughtError: InterruptedException) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
+                    try { Thread.sleep(350L) } catch (caughtError: InterruptedException) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
                         Thread.currentThread().interrupt()
                         throw e
                     }
@@ -4778,7 +4778,7 @@ runOnUiThread {
                     if (!readable) throw Exception("تعذرت قراءة الملف")
                     accepted.add(TransferTask(UUID.randomUUID().toString(), uri, name, size))
                 } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e);
-                    rejected.add((try { fileName(uri) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); uri.lastPathSegment ?: "ملف" }) + ": " + (e.message ?: "تعذر الوصول"))
+                    rejected.add((try { fileName(uri) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); uri.lastPathSegment ?: "ملف" }) + ": " + (e.message ?: "تعذر الوصول"))
                 }
             }
             var added = 0
@@ -4827,11 +4827,11 @@ runOnUiThread {
                 val item = array.getJSONObject(i)
                 val uri = Uri.parse(item.getString("uri"))
                 val state = item.optString("state", "queued")
-                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                 // Older saved queue entries may not contain a usable size. Refresh it
                 // from the selected document before the transfer UI performs percentage/ETA math.
                 val restoredSize = item.optLong("size", 0L).takeIf { it > 0L }
-                    ?: try { fileSize(uri) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); 0L }
+                    ?: try { fileSize(uri) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); 0L }
                 if (restoredSize <= 0L) {
                     // restoreQueue() runs before the status view is created in onCreate.
                     // Skip inaccessible legacy entries here; never touch UI during restoration.
@@ -4845,7 +4845,7 @@ runOnUiThread {
                     item.optInt("attempts", 0), item.optString("sha256", "")
                 ))
             }
-        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
+        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
             transferQueue.clear()
         }
     }
@@ -4955,7 +4955,7 @@ runOnUiThread {
             while (bounds.outWidth / sample > 256 || bounds.outHeight / sample > 256) sample *= 2
             val options = BitmapFactory.Options().apply { inSampleSize = sample }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
+        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
     }
 
     private fun loadGameCover(titleId: String, target: ImageView, tryPs4Icon: Boolean = true) {
@@ -4998,10 +4998,10 @@ runOnUiThread {
                                 output.toByteArray()
                             }
                             bitmap = decodeCoverBitmap(bytes)
-                        } finally { try { data.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);} }
+                        } finally { try { data.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);} }
                         f.readReply()
                     }
-                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); }
+                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); }
             }
 
             // PKG files are often not installed yet, so their appmeta icon may not exist.
@@ -5093,12 +5093,12 @@ runOnUiThread {
                         }
                         val decoded = decodeCoverBitmap(bytes)
                         if (decoded != null) return decoded
-                    } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
+                    } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
                     } finally {
                         imageConnection?.disconnect()
                     }
                 }
-            } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
+            } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
             } finally {
                 jsonConnection?.disconnect()
             }
@@ -5134,7 +5134,7 @@ runOnUiThread {
                 }
             }
             null
-        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
+        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
     }
 
     private fun extractPkgIconFromPrefix(bytes: ByteArray): Bitmap? {
@@ -5166,10 +5166,10 @@ runOnUiThread {
                     val tableReply = f.send("RETR " + remotePath)
                     if (!tableReply.startsWith("1")) return null
                     val bytes = tableData.getInputStream().use { readPkgPrefix(it, tableLength) }
-                    try { f.readReply() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                    try { f.readReply() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                     if (bytes.size < tableLength) return null
                     bytes
-                } finally { try { tableData.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);} }
+                } finally { try { tableData.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);} }
             }
             val table = java.nio.ByteBuffer.wrap(tableBytes).order(java.nio.ByteOrder.BIG_ENDIAN)
             for (index in 0 until entryCount.toInt()) {
@@ -5182,7 +5182,7 @@ runOnUiThread {
                 }
             }
             null
-        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
+        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
     }
 
     // Read the original PKG icon0.png by seeking to its entry-table offset.
@@ -5228,10 +5228,10 @@ runOnUiThread {
                     val iconBytes = readAt(iconOffset, iconSize.toInt()) ?: return null
                     decodeCoverBitmap(iconBytes)
                 } finally {
-                    try { channel.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                    try { channel.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                 }
             }
-        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
+        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
     }
 
     private fun readPkgPrefix(input: InputStream, limit: Int = 512 * 1024): ByteArray {
@@ -5282,7 +5282,7 @@ runOnUiThread {
                         titleId = titleIdFromPkgHeader(readPkgPrefix(input, 0x64))
                     }
                 }
-            } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
             val waitingViews = synchronized(remoteCoverLoading) {
                 remoteCoverLoading.remove(key)
                 coverExtractionTargets.remove(key)?.toList() ?: listOf(target)
@@ -5325,8 +5325,8 @@ runOnUiThread {
                             val reply = f.send("RETR " + remotePath)
                             if (reply.startsWith("1")) {
                                 val prefix = data.getInputStream().use { readPkgPrefix(it) }
-                                try { data.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
-                                try { f.readReply() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                                try { data.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                                try { f.readReply() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                                 if (titleId == null) titleId = titleIdFromPkgHeader(prefix)
                                 pkgIcon = extractPkgIconFromPrefix(prefix)
                                 val iconLocation = pkgIconLocationFromRemote(f, remotePath, prefix)
@@ -5349,16 +5349,16 @@ runOnUiThread {
                                                     }
                                                 }
                                                 pkgIcon = decodeCoverBitmap(iconBytes)
-                                                try { f.readReply() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                                                try { f.readReply() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                                             }
                                         }
-                                    } finally { try { iconData.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);} }
+                                    } finally { try { iconData.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);} }
                                 }
                             }
-                        } finally { try { data.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);} }
+                        } finally { try { data.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);} }
                     }
                 }
-            } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
             val waitingViews = synchronized(remoteCoverLoading) {
                 remoteCoverLoading.remove(remotePath)
                 coverExtractionTargets.remove(remotePath)?.toList() ?: listOf(target)
@@ -5389,7 +5389,7 @@ runOnUiThread {
         synchronized(queueLock) {
             cancelled = transferQueue.firstOrNull { it.id == id }?.copy()
             cancelledTaskIds.add(id)
-            if (activeTaskId == id) try { activeDataSocket?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            if (activeTaskId == id) try { activeDataSocket?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
             transferQueue.removeAll { it.id == id }
             persistQueueLocked()
             queueLock.notifyAll()
@@ -5414,7 +5414,7 @@ runOnUiThread {
             phoneCopyPaused = false
             TransferRuntime.cancelRequested = true
             TransferRuntime.paused = false
-            try { phoneCopyDataSocket?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            try { phoneCopyDataSocket?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
             synchronized(phoneCopyPauseLock) { phoneCopyPauseLock.notifyAll() }
             setStatus("جارٍ إلغاء نقل الملف من الهاتف إلى PS4...")
             return
@@ -5432,7 +5432,7 @@ runOnUiThread {
         queuePaused = false
         synchronized(queueLock) {
             activeTaskId?.let { cancelledTaskIds.add(it) }
-            try { activeDataSocket?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            try { activeDataSocket?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
             transferQueue.clear()
             queuePaused = false
             TransferRuntime.cancelRequested = true
@@ -5483,7 +5483,7 @@ runOnUiThread {
     }
 
     private fun sendNotificationCommand(action: String) {
-        try { startService(Intent(this, TransferKeepAliveService::class.java).setAction(action)) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+        try { startService(Intent(this, TransferKeepAliveService::class.java).setAction(action)) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
     }
 
     private fun updateTransferNotification(name: String, percent: Int, detail: String) {
@@ -5499,7 +5499,7 @@ runOnUiThread {
                 .putExtra(TransferKeepAliveService.EXTRA_NAME, name)
                 .putExtra(TransferKeepAliveService.EXTRA_PERCENT, percent)
                 .putExtra(TransferKeepAliveService.EXTRA_TEXT, detail))
-        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
     }
 
     private fun retryFailedTasks() {
@@ -5559,7 +5559,7 @@ runOnUiThread {
     private fun stopTransferKeepAlive() {
         try {
             stopService(Intent(this, TransferKeepAliveService::class.java))
-        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
+        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
         }
     }
 
@@ -5702,7 +5702,7 @@ runOnUiThread {
                                                 val expectedMs = (((sent + count).toDouble() / (capMbps * 1024.0 * 1024.0)) * 1000.0).toLong()
                                                 val elapsedMs = android.os.SystemClock.elapsedRealtime() - startTime
                                                 val waitMs = expectedMs - elapsedMs
-                                                if (waitMs > 0L) try { Thread.sleep(waitMs.coerceAtMost(2000L)) } catch (caughtError: InterruptedException) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); Thread.currentThread().interrupt(); throw InterruptedException("تم إيقاف النقل.") }
+                                                if (waitMs > 0L) try { Thread.sleep(waitMs.coerceAtMost(2000L)) } catch (caughtError: InterruptedException) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); Thread.currentThread().interrupt(); throw InterruptedException("تم إيقاف النقل.") }
                                             }
                                             out.write(buffer, 0, count)
                                             digest?.update(buffer, 0, count)
@@ -5771,11 +5771,11 @@ runOnUiThread {
                                             throw Exception("حجم الملف المقروء لا يطابق حجمه المسجل؛ أُوقف النقل لتجنب إرسال ملف ناقص.")
                                         }
                                     } finally {
-                                        try { input.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
-                                        try { out.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                                        try { input.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                                        try { out.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                                     }
                                 } finally {
-                                    try { ds.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                                    try { ds.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                                     activeDataSocket = null
                                 }
                                 val done = f.readReply()
@@ -6010,7 +6010,7 @@ runOnUiThread {
                                 stamp = cal.timeInMillis
                             }
                             modifiedByName[name] = stamp
-                        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); modifiedByName[name] = 0L }
+                        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); modifiedByName[name] = 0L }
                     }
                     val filtered = entries.filter { it.first.contains(searchTerm, ignoreCase = true) }
                     val sorted = filtered.sortedWith(Comparator { a, b ->
@@ -6165,7 +6165,7 @@ runOnUiThread {
         if (Build.VERSION.SDK_INT >= 30) {
             if (Environment.isExternalStorageManager()) return
             try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + packageName))) }
-            catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e); setStatus("تعذر فتح إعداد صلاحية الملفات: " + (e.message ?: "")) } }
+            catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e); setStatus("تعذر فتح إعداد صلاحية الملفات: " + (e.message ?: "")) } }
         } else if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 506)
         }
@@ -6183,7 +6183,7 @@ runOnUiThread {
             val total = stat.totalBytes.coerceAtLeast(0L); val free = stat.availableBytes.coerceAtLeast(0L)
             phoneStorageSummary?.text = "المستخدم: " + fmt((total - free).coerceAtLeast(0L)) + "  •  المتاح: " + fmt(free)
             phoneStorageRing?.invalidate()
-        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); phoneStorageSummary?.text = "مساحة الهاتف غير متاحة" }
+        } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); phoneStorageSummary?.text = "مساحة الهاتف غير متاحة" }
         if (!hasPhoneStorageAccess()) {
             runOnUiThread {
                 filesBox.removeAllViews()
@@ -6192,7 +6192,7 @@ runOnUiThread {
             setStatus("يلزم تفعيل صلاحية إدارة جميع الملفات لعرض مساحة الهاتف.")
             return
         }
-        var current = try { File(phoneCurrentPath).canonicalFile } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); root }
+        var current = try { File(phoneCurrentPath).canonicalFile } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); root }
         val insidePhoneRoot = current == root || current.path.startsWith(root.path + File.separator)
         if (!insidePhoneRoot || !current.exists() || !current.isDirectory) current = root
         phoneCurrentPath = current.absolutePath
@@ -6350,7 +6350,7 @@ runOnUiThread {
             } else {
                 when (which) {
                     0 -> {
-                        try { contentResolver.takePersistableUriPermission(entry.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                        try { contentResolver.takePersistableUriPermission(entry.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                         enqueueFiles(listOf(entry.uri))
                         showPage(0)
                         setStatus("تمت إضافة الملف إلى قائمة النقل. اضغط «بدء النقل» لبدء إرساله إلى PS4.")
@@ -6434,7 +6434,7 @@ runOnUiThread {
                 setStatus("تم نسخ الملف داخل الهاتف • " + fmt(copied))
                 showPhoneFiles()
             } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e);
-                try { if (targetFile != null) targetFile!!.delete() else if (targetUri != null) DocumentsContract.deleteDocument(contentResolver, targetUri!!) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                try { if (targetFile != null) targetFile!!.delete() else if (targetUri != null) DocumentsContract.deleteDocument(contentResolver, targetUri!!) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                 setStatus("فشل نسخ الملف داخل الهاتف: " + (e.message ?: "خطأ غير معروف"))
             }
         }.start()
@@ -6568,7 +6568,7 @@ runOnUiThread {
             phoneCopyCancelRequested = true
             phoneCopyPaused = false
             TransferRuntime.cancelRequested = true
-            try { phoneCopyDataSocket?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            try { phoneCopyDataSocket?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
             synchronized(phoneCopyPauseLock) { phoneCopyPauseLock.notifyAll() }
             setStatus("جارٍ إلغاء نقل الملف من الهاتف إلى PS4...")
         }
@@ -6682,7 +6682,7 @@ runOnUiThread {
                         remoteWriteStarted = false
                     } finally {
                         phoneCopyDataSocket = null
-                        try { dataSocket.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                        try { dataSocket.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                     }
                 }
                 pendingPhoneCopyUri = null
@@ -6713,20 +6713,20 @@ runOnUiThread {
             } catch (e: InterruptedException) { ErrorLogManager.record(this@MainActivity, "handled-catch", e);
                 ErrorLogManager.record(this@MainActivity, "phone-to-ps4-transfer-cancelled", e, "bytes=$copied; read_ms=${readNanos / 1_000_000}; write_ms=${writeNanos / 1_000_000}")
                 cancelled = true
-                try { ftp { it.send("DELE " + targetPath) } } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                try { ftp { it.send("DELE " + targetPath) } } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                 remoteWriteStarted = false
                 setStatus("تم إلغاء نقل الملف من الهاتف إلى PS4.")
             } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e);
                 ErrorLogManager.record(this@MainActivity, "phone-to-ps4-transfer", e, "bytes=$copied; read_ms=${readNanos / 1_000_000}; write_ms=${writeNanos / 1_000_000}")
                 if (phoneCopyCancelRequested || TransferRuntime.cancelRequested) {
                     cancelled = true
-                    try { ftp { it.send("DELE " + targetPath) } } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                    try { ftp { it.send("DELE " + targetPath) } } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                     remoteWriteStarted = false
                     setStatus("تم إلغاء نقل الملف من الهاتف إلى PS4.")
                 } else {
                     failed = true
                     if (remoteWriteStarted) {
-                        try { ftp { it.send("DELE " + targetPath) } } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                        try { ftp { it.send("DELE " + targetPath) } } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                         remoteWriteStarted = false
                     }
                     setStatus("فشل نقل الملف إلى PS4: " + (e.message ?: "خطأ غير معروف"))
@@ -6868,8 +6868,8 @@ runOnUiThread {
                 }
                 showFiles()
             } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e);
-                try { sourceData?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
-                try { targetData?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                try { sourceData?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                try { targetData?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                 if (targetCreated) {
                     try {
                         val cleanup = Ftp(ps4Ip(), ftpPort())
@@ -6877,14 +6877,14 @@ runOnUiThread {
                         cleanup.send("DELE " + targetPath)
                         cleanup.readReply()
                         cleanup.close()
-                    } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                    } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                 }
                 setStatus("فشل نسخ الملف داخل PS4: " + (e.message ?: "خطأ غير معروف") +
                     if (targetCreated) " • حُذفت النسخة غير المكتملة إن أمكن." else "")
             }
             finally {
-                try { sourceData?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
-                try { targetData?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                try { sourceData?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+                try { targetData?.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                 sourceFtp.close()
                 targetFtp.close()
             }
@@ -7135,13 +7135,13 @@ runOnUiThread {
         discoveryHandler.removeCallbacks(periodicDiscovery)
         liveSpeedHandler.removeCallbacks(liveSpeedTicker)
         appSizeRefreshHandler.removeCallbacks(appSizeRefreshRunnable)
-        try { unregisterReceiver(transferCommandReceiver) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+        try { unregisterReceiver(transferCommandReceiver) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
         // Release image and metadata workers when the screen is destroyed.
-        try { ps4CoverExecutor.shutdownNow() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
-        try { appSizeExecutor.shutdownNow() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
-        try { gameCoverExecutor.shutdownNow() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+        try { ps4CoverExecutor.shutdownNow() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+        try { appSizeExecutor.shutdownNow() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+        try { gameCoverExecutor.shutdownNow() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
         if (!queueRunning && !phoneCopyRunning && directInstallServer == null) {
-            try { stopTransferKeepAlive() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
+            try { stopTransferKeepAlive() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
         }
         super.onDestroy()
     }
