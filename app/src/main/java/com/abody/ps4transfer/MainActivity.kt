@@ -7069,7 +7069,7 @@ runOnUiThread {
     override fun onResume() {
         super.onResume()
         AppUpdateManager.installPending(this)
-        if (::pages.isInitialized && pages.size > 2 && (pages[2].parent as View).visibility == View.VISIBLE && showingPhoneFiles && hasPhoneStorageAccess()) showPhoneFiles()
+        // File listings refresh only through the explicit «تحديث الملفات» action.
         // Preserve the application list and scroll position when returning from another activity.
         discoveryHandler.removeCallbacks(periodicDiscovery)
     }
