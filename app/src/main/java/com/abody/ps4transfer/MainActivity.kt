@@ -4486,7 +4486,7 @@ runOnUiThread {
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        col.addView(text(name, 15f, Color.WHITE, true))
+        col.addView(text(name, 15f, Color.WHITE, true).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR; gravity = Gravity.START; setPadding(dp(4), 0, 0, 0) })
         col.addView(text(sub, 12f, gray, false))
         r.addView(col)
         c.addView(r)
@@ -4811,7 +4811,7 @@ runOnUiThread {
             statItems.forEach { (label, value) ->
                 val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = rounded(surfaceAlt, 10f); setPadding(dp(3), dp(7), dp(3), dp(7)); layoutParams = LinearLayout.LayoutParams(0, dp(58), 1f).apply { setMargins(dp(3), 0, dp(3), 0) } }
                 cell.addView(text(value.toString(), 17f, Color.WHITE, true).apply { gravity = Gravity.CENTER; includeFontPadding = false })
-                cell.addView(text(label, 9f, gray, true).apply { gravity = Gravity.CENTER; maxLines = 1; autoSizeTextType = TextView.AUTO_SIZE_TEXT_TYPE_UNIFORM; setAutoSizeTextTypeUniformWithConfiguration(7, 9, 1, android.util.TypedValue.COMPLEX_UNIT_SP) })
+                cell.addView(text(label, 9f, gray, true).apply { gravity = Gravity.CENTER; maxLines = 1; includeFontPadding = false })
                 queueStatsBox.addView(cell)
             }
             val currentTask = snapshot.firstOrNull { it.state == "running" }
@@ -6204,7 +6204,7 @@ runOnUiThread {
                             }
                             item.addView(icon)
                             val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-                            details.addView(text(entry.name, 13f, Color.WHITE, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                            details.addView(text(entry.name, 13f, Color.WHITE, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR; gravity = Gravity.START; setPadding(dp(4), 0, 0, 0) })
                             val dateLabel = if (entry.modified > 0L) java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.US).format(java.util.Date(entry.modified)) else "التاريخ غير متاح"
                             details.addView(text((if (entry.isDirectory) "مجلد" else fmt(entry.size)) + "  •  " + dateLabel, 10f, gray, false).apply { maxLines = 1 })
                             item.addView(details)
@@ -6913,24 +6913,51 @@ runOnUiThread {
         historyDialog?.dismiss()
         val history = getSharedPreferences("ps4", MODE_PRIVATE).getStringSet("transfer_history", emptySet())?.toList()?.sortedDescending() ?: emptyList()
         val english = appLanguage() == "en"
-        val labels = if (english) arrayOf("All", "Upload", "Download", "Rename") else arrayOf("الكل", "رفع", "تنزيل", "إعادة تسمية")
-        AlertDialog.Builder(this).setTitle("سجل عمليات النقل")
-            .setItems(labels) { _, which ->
-                val filtered = when (which) {
+        val labels = if (english) listOf("All", "Upload", "Download", "Rename") else listOf("الكل", "رفع", "تنزيل", "إعادة تسمية")
+        val icons = listOf("list", "upload", "download", "edit")
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(4)) }
+        labels.forEachIndexed { index, label ->
+            val option = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                background = rounded(surfaceAlt, 12f)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply { bottomMargin = dp(7) }
+            }
+            option.addView(ImageView(this).apply {
+                setImageDrawable(materialIconDrawable(icons[index], Color.parseColor("#58A8FF"), 21))
+                layoutParams = LinearLayout.LayoutParams(dp(28), dp(28)).apply { marginEnd = dp(12) }
+            })
+            option.addView(text(label, 14f, Color.WHITE, true).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+            option.addView(ImageView(this).apply { setImageDrawable(materialIconDrawable("chevron-left", gray, 18)); layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)) })
+            option.setOnClickListener {
+                historyDialog?.dismiss()
+                val filtered = when (index) {
                     1 -> history.filter { it.contains("| رفع |") }
                     2 -> history.filter { it.contains("| تنزيل |") }
                     3 -> history.filter { it.contains("| إعادة تسمية |") }
                     else -> history
                 }
-                AlertDialog.Builder(this).setTitle(labels[which])
+                val detail = AlertDialog.Builder(this).setTitle(label)
                     .setMessage(if (filtered.isEmpty()) "لا توجد عمليات ضمن هذا التصنيف" else filtered.joinToString("\n"))
                     .setPositiveButton("إغلاق", null)
                     .setNeutralButton("مسح السجل") { _, _ ->
                         AlertDialog.Builder(this).setMessage("هل تريد مسح سجل العمليات بالكامل؟")
-                            .setPositiveButton("مسح") { _, _ -> getSharedPreferences("ps4", MODE_PRIVATE).edit().remove("transfer_history").apply(); setStatus("تم مسح سجل النقل") }
+                            .setPositiveButton("مسح") { _, _ -> getSharedPreferences("ps4", MODE_PRIVATE).edit().remove("transfer_history").apply(); renderHomeHistory(); setStatus("تم مسح سجل النقل") }
                             .setNegativeButton("إلغاء", null).show()
-                    }.show()
-            }.setNegativeButton("إغلاق", null).show().also { historyDialog = it }
+                    }.create()
+                detail.setOnDismissListener { if (historyDialog === detail) historyDialog = null }
+                detail.show()
+                historyDialog = detail
+            }
+            content.addView(option)
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("سجل عمليات النقل").setView(content)
+            .setNegativeButton("إغلاق", null).create()
+        dialog.setOnDismissListener { if (historyDialog === dialog) historyDialog = null }
+        dialog.show()
+        dialog.window?.setLayout(minOf(dp(360), resources.displayMetrics.widthPixels - dp(40)), android.view.WindowManager.LayoutParams.WRAP_CONTENT)
+        historyDialog = dialog
     }
 
     private fun clearCompletedTasks() {
