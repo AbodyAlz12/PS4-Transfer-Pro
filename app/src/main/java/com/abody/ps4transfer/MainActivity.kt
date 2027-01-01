@@ -364,7 +364,7 @@ class MainActivity : Activity() {
             intArrayOf(Color.parseColor("#0B1B36"), Color.parseColor("#071329"))).apply {
             cornerRadius = dp(18).toFloat(); setStroke(dp(1), Color.parseColor("#315B91"))
         }
-        setPadding(dp(14), dp(12), dp(14), dp(12))
+        setPadding(dp(16), dp(14), dp(16), dp(14))
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
     }
 
@@ -395,6 +395,9 @@ class MainActivity : Activity() {
                     "folder" -> { p.moveTo(3f,7f); p.lineTo(10f,7f); p.lineTo(12f,9f); p.lineTo(21f,9f); p.quadTo(22f,9f,22f,11f); p.lineTo(20f,19f); p.quadTo(20f,20f,18f,20f); p.lineTo(5f,20f); p.quadTo(3f,20f,3f,18f); p.close(); canvas.drawPath(p,paint) }
                     "pause" -> { canvas.drawCircle(12f,12f,9f,paint); paint.strokeWidth=2.6f; canvas.drawLine(9f,8f,9f,16f,paint); canvas.drawLine(15f,8f,15f,16f,paint) }
                     "history" -> { p.moveTo(4f,8f); p.lineTo(4f,3f); p.lineTo(9f,3f); canvas.drawPath(p,paint); canvas.drawArc(3f,3f,21f,21f,300f,300f,false,paint); canvas.drawLine(12f,7f,12f,12f,paint); canvas.drawLine(12f,12f,16f,14f,paint) }
+                    "list" -> { canvas.drawRoundRect(4f,4f,20f,20f,2f,2f,paint); for(y in listOf(8f,12f,16f)){canvas.drawCircle(8f,y,0.8f,paint);canvas.drawLine(11f,y,17f,y,paint)} }
+                    "edit" -> { p.moveTo(4f,17f);p.lineTo(15f,6f);p.lineTo(18f,9f);p.lineTo(7f,20f);p.lineTo(3f,21f);p.close();canvas.drawPath(p,paint);canvas.drawLine(13f,8f,16f,11f,paint) }
+                    "chevron-left" -> { p.moveTo(15f,5f);p.lineTo(8f,12f);p.lineTo(15f,19f);canvas.drawPath(p,paint) }
                     "settings" -> { canvas.drawCircle(12f,12f,4f,paint); for(i in 0..7){val a=Math.toRadians(i*45.0);canvas.drawLine(12+kotlin.math.cos(a).toFloat()*6,12+kotlin.math.sin(a).toFloat()*6,12+kotlin.math.cos(a).toFloat()*9,12+kotlin.math.sin(a).toFloat()*9,paint)} }
                     "apps" -> { for(x in listOf(4f,13f)) for(y in listOf(4f,13f)) canvas.drawRoundRect(x,y,x+7,y+7,1.5f,1.5f,paint) }
                     "transfer" -> { p.moveTo(4f,8f);p.lineTo(19f,8f);p.lineTo(16f,5f);canvas.drawPath(p,paint);p.reset();p.moveTo(20f,16f);p.lineTo(5f,16f);p.lineTo(8f,19f);canvas.drawPath(p,paint) }
@@ -969,15 +972,15 @@ class MainActivity : Activity() {
             target.addView(actionRow)
         }
         fun settingCard(): LinearLayout = card().apply {
-            setPadding(16, 12, 16, 12)
-            (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, 0, 0, 10)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, 0, 0, dp(12))
         }
 
         // ===== Settings screen matching IMG-20261229-WA0003 =====
         val settings = page()
         settings.addView(text("الإعدادات", 22f, Color.WHITE, true).apply { gravity = Gravity.END; setPadding(0, dp(4), 0, dp(8)) })
         fun settingCardNew(icon: String, title: String): LinearLayout {
-            val c = settingCard().apply { setPadding(dp(12), dp(10), dp(12), dp(10)) }
+            val c = settingCard().apply { setPadding(dp(16), dp(14), dp(16), dp(14)) }
             val h = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
             h.addView(ImageView(this).apply {
                 setImageDrawable(materialIconDrawable(icon, Color.parseColor("#58A8FF"), 22))
