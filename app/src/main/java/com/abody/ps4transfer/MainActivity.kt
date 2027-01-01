@@ -3423,8 +3423,6 @@ class MainActivity : Activity() {
             val ioStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
             var completed = false
             var failure: String? = null
-            var ioReadNanos = 0L; var ioWriteNanos = 0L; var ioReadCalls = 0L; var ioWriteCalls = 0L
-            val ioStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
             val expectedSize = entry.size.takeIf { it > 0L } ?: -1L
             val header = ByteArray(4)
             var headerRead = 0
@@ -4150,6 +4148,11 @@ class MainActivity : Activity() {
             var total = -1L
             var completed = false
             var failure: String? = null
+            var ioReadNanos = 0L
+            var ioWriteNanos = 0L
+            var ioReadCalls = 0L
+            var ioWriteCalls = 0L
+            val ioStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
             var speedBytes = 0.0
             var lastSampleTime = android.os.SystemClock.elapsedRealtime()
             var lastSampleBytes = 0L
