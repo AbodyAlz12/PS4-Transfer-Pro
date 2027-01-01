@@ -4865,6 +4865,7 @@ runOnUiThread {
                 if (code !in 200..299 || explicitReject) {
                     throw Exception("رفض خادم التثبيت الطلب (HTTP " + code + "): " + response.take(240))
                 }
+                activeTransferNameText?.text = "جارٍ إرسال " + name + " إلى PS4"
                 setStatus("قبل PS4 طلب التثبيت. جارٍ إرسال " + name + " من الهاتف؛ يمكنك مغادرة واجهة التطبيق وسيستمر الإرسال بالخلفية ما دامت خدمة النقل تعمل.")
                 runOnUiThread { progress.progress = 0; speedText.text = name + "\n" + fmt(0L) + " / " + fmt(size) }
                 updateTransferNotification(name, 0, fmt(0L) + " / " + fmt(size) + " • Starting")
@@ -6786,6 +6787,18 @@ runOnUiThread {
                             val dateLabel = if (entry.modified > 0L) java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.US).format(java.util.Date(entry.modified)) else "التاريخ غير متاح"
                             details.addView(text((if (entry.isDirectory) "مجلد" else fmt(entry.size)) + "  •  " + dateLabel, 10f, gray, false).apply { maxLines = 1 })
                             item.addView(details)
+                            if (!entry.isDirectory && entry.name.endsWith(".pkg", true)) {
+                                val directButton = smallBtn("تثبيت مباشر") {
+                                    selectedPhoneEntry = entry
+                                    if (entry.size > 0L) startDirectInstall(entry.uri, entry.name, entry.size)
+                                    else setStatus("تعذر تحديد حجم ملف PKG للتثبيت المباشر.")
+                                }.apply {
+                                    textSize = 9f
+                                    minHeight = dp(38); minimumHeight = dp(38)
+                                    layoutParams = LinearLayout.LayoutParams(dp(92), dp(40)).apply { marginStart = dp(4) }
+                                }
+                                item.addView(directButton)
+                            }
                             val more = android.widget.ImageButton(this).apply {
                                 setImageDrawable(materialIconDrawable("more-vert", gray, 20)); background = rounded(Color.TRANSPARENT, 8f)
                                 contentDescription = "خيارات " + entry.name; layoutParams = LinearLayout.LayoutParams(dp(34), dp(42))
