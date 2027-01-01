@@ -2595,7 +2595,7 @@ class MainActivity : Activity() {
                 val key = try { file.canonicalPath } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); file.absolutePath }
                 val stamp = file.lastModified() xor file.length()
                 localPkgMetadataCache[key]?.takeIf { it.first == stamp }?.second ?: run {
-                    LocalPkgCard(file, Ps4ParamSfo.readFromPkg(file)).also { localPkgMetadataCache[key] = stamp to it }
+                    LocalPkgCard(file, Ps4ParamSfo.readFromPkg(file) { operation, error -> ErrorLogManager.record(this@MainActivity, operation, error) }).also { localPkgMetadataCache[key] = stamp to it }
                 }
             }.filter { it.category != "غير مصنف" }
                 .groupBy { it.metadata?.title?.trim()?.lowercase(Locale.ROOT)?.takeIf(String::isNotBlank) ?: it.file.nameWithoutExtension.lowercase(Locale.ROOT) }
@@ -4433,7 +4433,8 @@ runOnUiThread {
                                 if (::pauseButton.isInitialized) pauseButton.text = tr("إيقاف مؤقت")
                             }
                         }
-                    }
+                    },
+                    { operation, error, details -> ErrorLogManager.record(this@MainActivity, operation, error, details) }
                 )
                 server = currentServer
                 if (!startTransferKeepAlive()) throw IllegalStateException("تعذر تشغيل خدمة إبقاء خادم الملف متاحاً")
@@ -4738,7 +4739,7 @@ runOnUiThread {
             val targetIp = if (advertisedIp == "0.0.0.0" || advertisedIp.startsWith("127.") ||
                 advertisedIp.startsWith("169.254.") || advertisedIp != host) host else advertisedIp
             val ds = try {
-                TransferSocketPipeline.connect(targetIp, dataPort, ioTimeout)
+                TransferSocketPipeline.connect(targetIp, dataPort, ioTimeout) { operation, error -> ErrorLogManager.record(this@MainActivity, operation, error) }
             } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e);
                 throw Exception("تعذر فتح قناة بيانات FTP على $targetIp:$dataPort: ${e.message}", e)
             }
