@@ -55,6 +55,7 @@ class TransferKeepAliveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForegroundCompat(buildNotification())
         when (intent?.action) {
             ACTION_PAUSE -> {
                 TransferRuntime.paused = true
