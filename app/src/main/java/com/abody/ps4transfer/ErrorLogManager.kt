@@ -62,8 +62,28 @@ object ErrorLogManager {
     fun show(activity: Activity) {
         if (!BuildConfig.DEBUG || activity.isFinishing) return
         val file = File(activity.filesDir, FILE_NAME)
-        val preview = try { if (file.isFile) file.readText(Charsets.UTF_8).takeLast(12000) else "لا توجد أخطاء مسجلة حتى الآن." }
-            catch (e: Exception) { record(activity, "error-log-preview-read", e); "تعذرت قراءة السجل: ${e.message}" }
+        val preview = try {
+            if (!file.isFile) "لا توجد أخطاء مسجلة حتى الآن."
+            else {
+                val grouped = linkedMapOf<String, Pair<JSONObject, Int>>()
+                file.readLines(Charsets.UTF_8).takeLast(1000).forEach { line ->
+                    try {
+                        val row = JSONObject(line)
+                        val key = row.optString("operation") + "|" + row.optString("message")
+                        val previous = grouped[key]
+                        grouped[key] = row to ((previous?.second ?: 0) + 1)
+                    } catch (_: Exception) { }
+                }
+                if (grouped.isEmpty()) "لا توجد أخطاء مسجلة حتى الآن."
+                else grouped.values.joinToString("\n\n") { (row, count) ->
+                    buildString {
+                        append(row.optString("time")).append(" • ").append(row.optString("operation"))
+                        append("\n").append(row.optString("message"))
+                        if (count > 1) append("\nتكرر ").append(count).append(" مرات")
+                    }
+                }.takeLast(12000)
+            }
+        } catch (e: Exception) { record(activity, "error-log-preview-read", e); "تعذرت قراءة السجل: " + (e.message ?: "خطأ غير معروف") }
         AlertDialog.Builder(activity)
             .setTitle("سجل أخطاء النسخة التجريبية")
             .setMessage(preview)
