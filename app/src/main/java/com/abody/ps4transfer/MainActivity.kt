@@ -602,7 +602,7 @@ class MainActivity : Activity() {
         }
         val heroTop = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
         heroTop.addView(ImageView(this).apply {
-            setImageDrawable(materialIconDrawable("gamepad-2", Color.parseColor("#65C8FF"), 29))
+            setImageDrawable(materialIconDrawable("apps", Color.parseColor("#65C8FF"), 29))
             layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(10) }
             contentDescription = tr("لوحة PS4")
         })
