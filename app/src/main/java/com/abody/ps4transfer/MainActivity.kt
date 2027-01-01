@@ -554,7 +554,7 @@ class MainActivity : Activity() {
             addView(ImageView(this@MainActivity).apply{setImageDrawable(materialIconDrawable(icon,Color.parseColor("#D9E8FF"),22));layoutParams=FrameLayout.LayoutParams(dp(26),dp(26),Gravity.CENTER);contentDescription=desc})
             setOnClickListener{action()}
         }
-        header.addView(headerIcon("more","القائمة"){showPage(3)})
+        header.addView(headerIcon("more","فتح الإعدادات"){showPage(3)})
         header.addView(headerIcon("bell","الإشعارات"){showHistory()})
         root.addView(header)
 
@@ -1162,6 +1162,7 @@ class MainActivity : Activity() {
         appsSearch.textSize = 16f
         appsSearchRow.addView(appsSearch)
         apps.addView(appsSearchRow)
+        apps.addView(smallBtn("تحديث القائمة") { renderLocalPkgApps(); refreshPs4AppCatalog(force = true) }.apply { textSize = 12f; minHeight = dp(40); minimumHeight = dp(40) }, LinearLayout.LayoutParams(-1, dp(44)).apply { setMargins(dp(12), dp(2), dp(12), dp(4)) })
         val categoryScroll = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -2611,7 +2612,7 @@ class MainActivity : Activity() {
                                 cornerRadius = dp(14).toFloat()
                                 setStroke(dp(1), if (active) Color.parseColor("#3E9BFF") else Color.parseColor("#29476B"))
                             }
-                        layoutParams = LinearLayout.LayoutParams(-2, dp(44)).apply { setMargins(dp(4), dp(2), dp(4), dp(2)) }
+                        layoutParams = LinearLayout.LayoutParams(dp(92), dp(44)).apply { setMargins(dp(4), dp(2), dp(4), dp(2)) }
                         setOnClickListener { ps4AppsCategory = category; renderLocalPkgApps() }
                     }
                     ps4AppsCategoryBar.addView(tab)
@@ -3479,6 +3480,7 @@ class MainActivity : Activity() {
 
     private fun showPage(index: Int) {
         if (index !in pages.indices) return
+        historyDialog?.dismiss(); historyDialog = null
         navigationCount++
         for (i in pages.indices) (pages[i].parent as View).visibility = if (i == index) View.VISIBLE else View.GONE
         val navIndex = navPageIndices.indexOf(index)
@@ -3503,7 +3505,7 @@ class MainActivity : Activity() {
         } else if (index == 4 && !appsVisited) {
             appsVisited = true
             if (ps4AppsBox.childCount == 0) renderPs4Apps()
-            refreshPs4AppCatalog()
+            // The cached list is shown once; refresh is available through the explicit button.
         }
     }
 
@@ -5837,6 +5839,7 @@ runOnUiThread {
         choices.add("تحديث الملفات" to "إعادة قراءة محتويات المجلد.")
         choices.add("بحث" to "البحث داخل المجلد الحالي.")
         choices.add("ترتيب" to "ترتيب الملفات بالاسم أو الحجم أو التاريخ.")
+        choices.add((if (getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("show_hidden_files", false)) "إخفاء الملفات المخفية" else "إظهار الملفات المخفية") to "إظهار أو إخفاء الملفات والمجلدات التي تبدأ أسماؤها بنقطة.")
         if (showingPhoneFiles) choices.add("صلاحية ملفات الهاتف" to "إدارة صلاحية الوصول إلى مساحة التخزين الداخلية.")
         if ((showingPhoneFiles && pendingPhoneCopyUri != null) || (!showingPhoneFiles && pendingRemoteCopyPath != null)) {
             choices.add("لصق الملف المنسوخ" to "لصق الملف في المجلد الحالي.")
@@ -5858,6 +5861,7 @@ runOnUiThread {
                 }
                 "تحديث الملفات" -> if (showingPhoneFiles) showPhoneFiles() else { remoteDirectoryCache.remove(currentPath); showFiles() }
                 "بحث" -> showFileSearchDialog()
+                "إظهار الملفات المخفية", "إخفاء الملفات المخفية" -> { val p = getSharedPreferences("ps4", MODE_PRIVATE); val next = !p.getBoolean("show_hidden_files", false); p.edit().putBoolean("show_hidden_files", next).apply(); if (showingPhoneFiles) showPhoneFiles() else { remoteDirectoryCache.remove(currentPath); showFiles() } }
                 "ترتيب" -> chooseFileSort()
                 "صلاحية ملفات الهاتف" -> requestPhoneStorageAccess()
                 "لصق الملف المنسوخ" -> if (showingPhoneFiles) pastePhoneCopy() else pasteRemoteCopy()
@@ -6110,7 +6114,7 @@ runOnUiThread {
         try {
             val stat = android.os.StatFs(Environment.getDataDirectory().absolutePath)
             val total = stat.totalBytes.coerceAtLeast(0L); val free = stat.availableBytes.coerceAtLeast(0L)
-            phoneStorageSummary?.text = "المستخدم " + fmt((total - free).coerceAtLeast(0L)) + "  •  المتاح " + fmt(free)
+            phoneStorageSummary?.text = "المستخدم: " + fmt((total - free).coerceAtLeast(0L)) + "  •  المتاح: " + fmt(free)
             phoneStorageRing?.invalidate()
         } catch (_: Exception) { phoneStorageSummary?.text = "مساحة الهاتف غير متاحة" }
         if (!hasPhoneStorageAccess()) {
@@ -6136,7 +6140,7 @@ runOnUiThread {
         setStatus("جارٍ قراءة ملفات الهاتف...")
         Thread {
             try {
-                val showHidden = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("show_hidden_files", true)
+                val showHidden = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("show_hidden_files", false)
                 val entries = current.listFiles()?.filter { showHidden || !it.name.startsWith(".") }?.map { file ->
                     val mime = if (file.isDirectory) DocumentsContract.Document.MIME_TYPE_DIR else android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase(Locale.ROOT)) ?: "application/octet-stream"
                     PhoneFileEntry(file.name, file.absolutePath, Uri.fromFile(file), file.isDirectory, if (file.isFile) file.length() else 0L, file.lastModified(), mime)
@@ -6891,7 +6895,10 @@ runOnUiThread {
         }
     }
 
+    private var historyDialog: AlertDialog? = null
+
     private fun showHistory() {
+        historyDialog?.dismiss()
         val history = getSharedPreferences("ps4", MODE_PRIVATE).getStringSet("transfer_history", emptySet())?.toList()?.sortedDescending() ?: emptyList()
         val english = appLanguage() == "en"
         val labels = if (english) arrayOf("All", "Upload", "Download", "Rename") else arrayOf("الكل", "رفع", "تنزيل", "إعادة تسمية")
@@ -6911,7 +6918,7 @@ runOnUiThread {
                             .setPositiveButton("مسح") { _, _ -> getSharedPreferences("ps4", MODE_PRIVATE).edit().remove("transfer_history").apply(); setStatus("تم مسح سجل النقل") }
                             .setNegativeButton("إلغاء", null).show()
                     }.show()
-            }.setNegativeButton("إغلاق", null).show()
+            }.setNegativeButton("إغلاق", null).show().also { historyDialog = it }
     }
 
     private fun clearCompletedTasks() {
