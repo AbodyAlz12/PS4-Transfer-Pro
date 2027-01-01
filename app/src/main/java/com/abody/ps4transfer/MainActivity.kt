@@ -5862,7 +5862,7 @@ runOnUiThread {
         content.addView(text("كل المهام", 15f, Color.WHITE, true).apply { setPadding(0, dp(12), 0, dp(6)) })
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
         content.addView(list)
-        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content, ScrollView.LayoutParams(-1, -2)) }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content, ViewGroup.LayoutParams(-1, -2)) }
         val dialog = AlertDialog.Builder(this).setTitle("إدارة التنزيلات").setView(scroll).setNegativeButton("إغلاق", null).create()
         val refresh: () -> Unit = {
             val snapshot = synchronized(queueLock) { transferQueue.map { it.copy() } }
