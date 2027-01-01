@@ -3986,6 +3986,8 @@ class MainActivity : Activity() {
                         if (!response.startsWith("1")) { ds.close(); throw Exception("تعذر بدء التنزيل: " + response) }
                         val output = contentResolver.openOutputStream(targetUri) ?: throw Exception("تعذر إنشاء الملف على الهاتف")
                         var received = 0L
+                        var ioReadNanos = 0L; var ioWriteNanos = 0L; var ioReadCalls = 0L; var ioWriteCalls = 0L
+                        val ioStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
                         var lastSampleTime = android.os.SystemClock.elapsedRealtime()
                         var lastSampleBytes = 0L
                         var speedBytes = 0.0
@@ -3994,9 +3996,13 @@ class MainActivity : Activity() {
                             BufferedOutputStream(output, 1024 * 1024).use { out ->
                                 val buffer = ByteArray(256 * 1024)
                                 while (true) {
+                                    val readStarted = android.os.SystemClock.elapsedRealtimeNanos()
                                     val count = input.read(buffer)
+                                    ioReadNanos += android.os.SystemClock.elapsedRealtimeNanos() - readStarted; ioReadCalls++
                                     if (count < 0) break
+                                    val writeStarted = android.os.SystemClock.elapsedRealtimeNanos()
                                     out.write(buffer, 0, count)
+                                    ioWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - writeStarted; ioWriteCalls++
                                     received += count
                                     val now = android.os.SystemClock.elapsedRealtime()
                                     if (now - lastSampleTime >= 300L || (total > 0L && received >= total)) {
@@ -4017,9 +4023,11 @@ class MainActivity : Activity() {
                                         }
                                     }
                                 }
-                                out.flush()
+                                val flushStarted = android.os.SystemClock.elapsedRealtimeNanos(); out.flush()
+                                ioWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - flushStarted
                             }
                         }
+                        ErrorLogManager.record(this@MainActivity, "ps4-to-phone-ftp-download-io-metrics", null, "bytes=$received; read_ms=${ioReadNanos / 1_000_000}; write_ms=${ioWriteNanos / 1_000_000}; read_calls=$ioReadCalls; write_calls=$ioWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - ioStartedNanos) / 1_000_000}")
                         ds.close()
                         val completed = f.readReply()
                         if (!completed.startsWith("2")) throw Exception("اكتمل النقل بشكل غير مؤكد: " + completed)
@@ -5686,6 +5694,8 @@ runOnUiThread {
                                     val out = BufferedOutputStream(ds.getOutputStream(), 128 * 1024)
                                     val buffer = ByteArray(128 * 1024)
                                     var sent = 0L
+                                    var ioReadNanos = 0L; var ioWriteNanos = 0L; var ioReadCalls = 0L; var ioWriteCalls = 0L
+                                    val ioStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
                                     val startTime = android.os.SystemClock.elapsedRealtime()
                                     var lastUiUpdate = 0L
                                     var lastQueueCardUpdate = 0L
@@ -5710,7 +5720,9 @@ runOnUiThread {
                                                 lastSpeedSampleBytes = sent
                                                 displayedSpeed = 0.0
                                             }
+                                            val readStarted = android.os.SystemClock.elapsedRealtimeNanos()
                                             val count = input.read(buffer)
+                                            ioReadNanos += android.os.SystemClock.elapsedRealtimeNanos() - readStarted; ioReadCalls++
                                             if (count < 0) break
                                             if (count == 0) continue
                                             val capMbps = getSharedPreferences("ps4", MODE_PRIVATE).getInt("transfer_limit_mbps", 0)
@@ -5720,7 +5732,9 @@ runOnUiThread {
                                                 val waitMs = expectedMs - elapsedMs
                                                 if (waitMs > 0L) try { Thread.sleep(waitMs.coerceAtMost(2000L)) } catch (caughtError: InterruptedException) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); Thread.currentThread().interrupt(); throw InterruptedException("تم إيقاف النقل.") }
                                             }
+                                            val writeStarted = android.os.SystemClock.elapsedRealtimeNanos()
                                             out.write(buffer, 0, count)
+                                            ioWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - writeStarted; ioWriteCalls++
                                             digest?.update(buffer, 0, count)
                                             sent += count
                                             synchronized(queueLock) { task.sent = sent }
@@ -5786,6 +5800,9 @@ runOnUiThread {
                                         if (sent != task.size) {
                                             throw Exception("حجم الملف المقروء لا يطابق حجمه المسجل؛ أُوقف النقل لتجنب إرسال ملف ناقص.")
                                         }
+                                        val flushStarted = android.os.SystemClock.elapsedRealtimeNanos(); out.flush()
+                                        ioWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - flushStarted
+                                        ErrorLogManager.record(this@MainActivity, "phone-queue-to-ps4-io-metrics", null, "bytes=$sent; read_ms=${ioReadNanos / 1_000_000}; write_ms=${ioWriteNanos / 1_000_000}; read_calls=$ioReadCalls; write_calls=$ioWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - ioStartedNanos) / 1_000_000}")
                                     } finally {
                                         try { input.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                                         try { out.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
