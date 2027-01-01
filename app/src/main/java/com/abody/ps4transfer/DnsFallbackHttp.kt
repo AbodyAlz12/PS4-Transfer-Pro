@@ -10,7 +10,6 @@ import java.net.UnknownHostException
 import java.net.URLEncoder
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SNIHostName
-import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLParameters
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
@@ -131,14 +130,13 @@ object DnsFallbackHttp {
                 if (code !in 200..299) throw IOException("DNS-over-HTTPS returned HTTP $code")
                 val json = connection.inputStream.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
                 val answers = json.optJSONArray("Answer") ?: continue
-                val result = buildList {
-                    for (index in 0 until answers.length()) {
-                        val answer = answers.optJSONObject(index) ?: continue
-                        if (answer.optInt("type") != 1) continue
-                        val ip = answer.optString("data").trim()
-                        if (ip.matches(Regex("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}"))) add(ip)
-                    }
-                }.distinct()
+                val result = mutableListOf<String>()
+                for (index in 0 until answers.length()) {
+                    val answer = answers.optJSONObject(index) ?: continue
+                    if (answer.optInt("type") != 1) continue
+                    val ip = answer.optString("data").trim()
+                    if (ip.matches(Regex("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}")) && ip !in result) result.add(ip)
+                }
                 if (result.isNotEmpty()) return result
             } catch (error: Exception) {
                 lastError = error
@@ -184,7 +182,13 @@ object DnsFallbackHttp {
         override fun getDefaultCipherSuites(): Array<String> = delegate.defaultCipherSuites
         override fun getSupportedCipherSuites(): Array<String> = delegate.supportedCipherSuites
 
-        override fun createSocket(): Socket = delegate.createSocket()
+        override fun createSocket(): Socket {
+            val ssl = delegate.createSocket() as SSLSocket
+            val parameters = ssl.sslParameters
+            parameters.serverNames = listOf(SNIHostName(tlsHost))
+            ssl.sslParameters = parameters
+            return ssl
+        }
 
         override fun createSocket(s: Socket, host: String, port: Int, autoClose: Boolean): Socket =
             secure(delegate.createSocket(s, tlsHost, port, autoClose))
