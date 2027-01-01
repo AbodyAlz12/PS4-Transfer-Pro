@@ -56,7 +56,8 @@ object AppUpdateManager {
                         onUpdate(latestTag, notes, apkUrl)
                     }
                 }
-            } catch (_: Exception) {
+            } catch (caughtError: Exception) {
+                ErrorLogManager.record(activity, "app-update-check", caughtError)
                 // Update checks are optional; keep the app usable when GitHub is unavailable.
             } finally {
                 connection?.disconnect()
@@ -134,6 +135,7 @@ object AppUpdateManager {
                     installPending(activity)
                 }
             } catch (e: Exception) {
+                ErrorLogManager.record(activity, "app-update-download-install", e)
                 activity.runOnUiThread {
                     Toast.makeText(activity, e.message ?: "تعذر تنزيل التحديث.", Toast.LENGTH_LONG).show()
                 }
@@ -157,7 +159,8 @@ object AppUpdateManager {
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + activity.packageName)
                 ))
-            } catch (_: Exception) {
+            } catch (caughtError: Exception) {
+                ErrorLogManager.record(activity, "app-update-install-permission", caughtError)
                 Toast.makeText(activity, "اسمح بتثبيت التطبيقات من هذا المصدر ثم أعد المحاولة.", Toast.LENGTH_LONG).show()
             }
             return
@@ -171,6 +174,7 @@ object AppUpdateManager {
             prefs.edit().putBoolean(PENDING_INSTALL, false).apply()
             activity.startActivity(install)
         } catch (e: Exception) {
+            ErrorLogManager.record(activity, "app-update-launch-installer", e)
             Toast.makeText(activity, e.message ?: "تعذر فتح مثبت التحديث.", Toast.LENGTH_LONG).show()
         }
     }
