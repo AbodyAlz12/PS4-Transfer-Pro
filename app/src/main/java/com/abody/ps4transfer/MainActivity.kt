@@ -3469,11 +3469,22 @@ class MainActivity : Activity() {
     private fun openRemotePkgRange(sourceUrl: String, expectedSize: Long, start: Long, end: Long): InputStream {
         if (expectedSize <= 0L || start < 0L || end < start || end >= expectedSize)
             throw Exception("نطاق بيانات PKG أو حجمه المتوقع غير صالح.")
-        val connection = DnsFallbackHttp.open(
-            URL(sourceUrl), "GET",
-            mapOf("Range" to "bytes=$start-$end", "User-Agent" to "PS4-Transfer-Pro/1.0"),
-            connectTimeoutMs = 20000, readTimeoutMs = 60000
-        )
+        val connection = try {
+            DnsFallbackHttp.open(
+                URL(sourceUrl), "GET",
+                mapOf("Range" to "bytes=$start-$end", "User-Agent" to "PS4-Transfer-Pro/1.0"),
+                connectTimeoutMs = 20000, readTimeoutMs = 60000
+            )
+        } catch (error: Exception) {
+            val dnsFailure = generateSequence(error as Throwable?) { it.cause }.any {
+                it is java.net.UnknownHostException ||
+                    (it.message?.contains("Unable to resolve host", true) == true)
+            }
+            if (dnsFailure) runOnUiThread {
+                setStatus("تعذّر الوصول إلى خادم تنزيل PKG بسبب مشكلة DNS. جرت محاولة DNS احتياطية، لكن اسم الخادم لم يُحل.")
+            }
+            throw error
+        }
         try {
             val code = connection.responseCode
             if (code !in 200..299) throw Exception("مصدر PKG أعاد HTTP $code أثناء الإرسال.")
@@ -6160,8 +6171,9 @@ runOnUiThread {
                                             ?: throw Exception("تعذر قراءة الملف من الهاتف"),
                                         4 * 1024 * 1024
                                     )
-                                    val out = BufferedOutputStream(ds.getOutputStream(), 128 * 1024)
-                                    val buffer = ByteArray(128 * 1024)
+                                    val out = BufferedOutputStream(ds.getOutputStream(), 1024 * 1024)
+                                    val buffer = ByteArray(1024 * 1024)
+                                    val capMbps = getSharedPreferences("ps4", MODE_PRIVATE).getInt("transfer_limit_mbps", 0)
                                     var sent = 0L
                                     var ioReadNanos = 0L; var ioWriteNanos = 0L; var ioReadCalls = 0L; var ioWriteCalls = 0L
                                     val ioStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
@@ -6194,7 +6206,6 @@ runOnUiThread {
                                             ioReadNanos += android.os.SystemClock.elapsedRealtimeNanos() - readStarted; ioReadCalls++
                                             if (count < 0) break
                                             if (count == 0) continue
-                                            val capMbps = getSharedPreferences("ps4", MODE_PRIVATE).getInt("transfer_limit_mbps", 0)
                                             if (capMbps > 0) {
                                                 val expectedMs = (((sent + count).toDouble() / (capMbps * 1024.0 * 1024.0)) * 1000.0).toLong()
                                                 val elapsedMs = android.os.SystemClock.elapsedRealtime() - startTime
@@ -6271,7 +6282,7 @@ runOnUiThread {
                                         }
                                         val flushStarted = android.os.SystemClock.elapsedRealtimeNanos(); out.flush()
                                         ioWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - flushStarted
-                                        ErrorLogManager.record(this@MainActivity, "phone-queue-to-ps4-io-metrics", null, "bytes=$sent; read_ms=${ioReadNanos / 1_000_000}; write_ms=${ioWriteNanos / 1_000_000}; read_calls=$ioReadCalls; write_calls=$ioWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - ioStartedNanos) / 1_000_000}")
+                                        ErrorLogManager.record(this@MainActivity, "phone-queue-to-ps4-io-metrics", null, "bytes=$sent; read_ms=${ioReadNanos / 1_000_000}; write_ms=${ioWriteNanos / 1_000_000}; read_calls=$ioReadCalls; write_calls=$ioWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - ioStartedNanos) / 1_000_000}; cap_mb_s=$capMbps; buffer_bytes=1048576; output_buffer_bytes=1048576")
                                     } finally {
                                         try { input.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
                                         try { out.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
