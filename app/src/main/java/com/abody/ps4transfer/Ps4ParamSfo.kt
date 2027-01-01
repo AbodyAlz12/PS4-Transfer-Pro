@@ -9,7 +9,7 @@ import java.nio.ByteOrder
 internal object Ps4ParamSfo {
     data class Metadata(val title: String?, val appVersion: String?, val category: String?)
 
-    fun readFromPkg(file: File): Metadata? = try {
+    fun readFromPkg(file: File, onError: ((String, Throwable) -> Unit)? = null): Metadata? = try {
         RandomAccessFile(file, "r").use { pkg ->
             if (pkg.length() < 0x64L) return null
             val header = ByteArray(0x64)
@@ -42,11 +42,11 @@ internal object Ps4ParamSfo {
             val sfo = ByteArray(sfoSize.toInt())
             pkg.seek(sfoOffset)
             pkg.readFully(sfo)
-            parse(sfo)
+            parse(sfo, onError)
         }
-    } catch (_: Exception) { null }
+    } catch (caughtError: Exception) { onError?.invoke("pkg-sfo-file-read", caughtError); null }
 
-    internal fun parse(bytes: ByteArray): Metadata? {
+    internal fun parse(bytes: ByteArray, onError: ((String, Throwable) -> Unit)? = null): Metadata? {
         return try {
         if (bytes.size < 20) return null
         val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
@@ -81,6 +81,6 @@ internal object Ps4ParamSfo {
         Metadata(values["TITLE"]?.takeIf { it.isNotBlank() },
             values["APP_VER"]?.takeIf { it.isNotBlank() },
             values["CATEGORY"]?.takeIf { it.isNotBlank() })
-        } catch (_: Exception) { null }
+        } catch (caughtError: Exception) { onError?.invoke("pkg-sfo-parse", caughtError); null }
     }
 }
