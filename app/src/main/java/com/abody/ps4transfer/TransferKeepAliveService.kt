@@ -36,7 +36,8 @@ class TransferKeepAliveService : Service() {
                 }
             )
         }
-        startForegroundCompat(buildNotification())
+        // Post a minimal notification before locks, preferences, or action setup.
+        startForegroundCompat(buildMinimalNotification())
         val powerManager = getSystemService(POWER_SERVICE) as PowerManager
         wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:Transfer").apply {
             setReferenceCounted(false)
@@ -97,6 +98,17 @@ class TransferKeepAliveService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+    }
+
+    private fun buildMinimalNotification(): Notification {
+        val builder = createNotificationBuilder()
+        builder.setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setContentTitle("PS4 Transfer Pro")
+            .setContentText("خدمة النقل تعمل")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_PROGRESS)
+        return builder.build()
     }
 
     private fun buildNotification(): Notification {
