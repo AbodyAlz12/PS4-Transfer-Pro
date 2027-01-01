@@ -11,6 +11,10 @@ on:
       - 'releases/**'
   workflow_dispatch:
 
+concurrency:
+  group: ps4-transfer-pro-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
