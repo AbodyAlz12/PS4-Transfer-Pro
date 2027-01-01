@@ -2833,10 +2833,13 @@ class MainActivity : Activity() {
         val categories = listOf("الكل") + entries.map { it.category.ifBlank { "أخرى" } }.distinct().sorted()
         categories.forEach { category ->
             val active = ps4AppsCategory == category
-            val tab = text(category, 12f, if (active) Color.WHITE else gray, active).apply {
+            val count = if (category == "الكل") entries.size else entries.count { (it.category.ifBlank { "أخرى" }) == category }
+            val tab = text("$category  $count", 12f, if (active) Color.WHITE else gray, active).apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(14), dp(8), dp(14), dp(8))
-                background = rounded(if (active) Color.parseColor("#1769D2") else surfaceAlt, 14f)
+                setPadding(dp(13), dp(8), dp(13), dp(8))
+                background = rounded(if (active) Color.parseColor("#087CC4") else Color.parseColor("#102746"), 13f).apply {
+                    if (active) setStroke(dp(1), Color.parseColor("#55C8FF")) else setStroke(dp(1), Color.parseColor("#203F66"))
+                }
                 layoutParams = LinearLayout.LayoutParams(-2, dp(42)).apply { setMargins(dp(4), dp(2), dp(4), dp(2)) }
                 setOnClickListener { ps4AppsCategory = category; renderPs4Apps() }
             }
@@ -2852,34 +2855,89 @@ class MainActivity : Activity() {
                 else -> sequence.sortedBy { it.name.lowercase(Locale.ROOT) }
             } }.toList()
         ps4AppsBox.removeAllViews()
-        ps4AppsBox.addView(text("عرض ${visible.size} من ${entries.size} تطبيقاً", 12f, gray, true).apply { gravity = Gravity.END; setPadding(dp(8), dp(6), dp(8), dp(10)) })
-        if (visible.isEmpty()) ps4AppsBox.addView(text("لا توجد تطبيقات تطابق البحث أو التصنيف.", 13f, gray, false).apply { gravity = Gravity.CENTER; setPadding(dp(12), dp(24), dp(12), dp(24)) })
-        visible.forEach { entry ->
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                background = rounded(cardColor, 14f); setPadding(dp(10), dp(10), dp(10), dp(10))
-                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(3), dp(4), dp(3), dp(4)) }
-                isClickable = true; isFocusable = true
-                setOnClickListener { showPs4AppDetails(entry) }
-                setOnLongClickListener { showPs4AppActions(entry); true }
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#123B68"), Color.parseColor("#071329"))).apply {
+                cornerRadius = dp(18).toFloat(); setStroke(dp(1), Color.parseColor("#2879B8"))
             }
-            val cover = ImageView(this).apply {
-                scaleType = ImageView.ScaleType.FIT_CENTER; background = rounded(Color.parseColor("#10233D"), 12f)
-                setImageDrawable(materialIconDrawable("apps", gray, 28))
-                layoutParams = LinearLayout.LayoutParams(dp(76), dp(76)).apply { marginEnd = dp(12) }
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(4), dp(5), dp(4), dp(8)) }
+        }
+        val heroTop = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        heroTop.addView(materialIconView("sports_esports", Color.parseColor("#72D4FF"), 30).apply { layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(10) } })
+        val heroText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        heroText.addView(text("مكتبة تطبيقات PS4", 18f, Color.WHITE, true))
+        heroText.addView(text("استعرض التطبيقات والأدوات المتاحة في الكتالوج.", 11f, Color.parseColor("#B7D2EF"), false))
+        heroTop.addView(heroText)
+        hero.addView(heroTop)
+        hero.addView(text("${entries.size} عنصر في المكتبة  •  ${visible.size} معروض حالياً", 11f, Color.parseColor("#75CFFF"), true).apply { setPadding(0, dp(10), 0, 0) })
+        ps4AppsBox.addView(hero)
+        val toolbar = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL; setPadding(dp(4), dp(2), dp(4), dp(5)) }
+        toolbar.addView(text("التطبيقات", 14f, Color.WHITE, true).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
+        toolbar.addView(smallBtn(when (ps4AppsSortMode) { "name_desc" -> "الاسم: تنازلي"; "size_desc" -> "الحجم: الأكبر"; "size_asc" -> "الحجم: الأصغر"; else -> "الاسم: تصاعدي" }) {
+            ps4AppsSortMode = when (ps4AppsSortMode) { "name_asc" -> "name_desc"; "name_desc" -> "size_desc"; "size_desc" -> "size_asc"; else -> "name_asc" }
+            renderPs4Apps()
+        }.apply { textSize = 10f; minHeight = dp(38); minimumHeight = dp(38); background = rounded(Color.parseColor("#142B4B"), 11f) })
+        ps4AppsBox.addView(toolbar)
+        if (visible.isEmpty()) {
+            val empty = outlinedCard().apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(16), dp(25), dp(16), dp(25))
+                addView(materialIconView("search_off", Color.parseColor("#65C8FF"), 34).apply { layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { bottomMargin = dp(8) } })
+                addView(text("لا توجد نتائج", 15f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+                addView(text("جرّب تغيير عبارة البحث أو اختيار تصنيف آخر.", 11f, Color.parseColor("#9DB4D4"), false).apply { gravity = Gravity.CENTER; setPadding(0, dp(5), 0, 0) })
             }
-            card.addView(cover)
-            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-            details.addView(text(entry.name, 14f, Color.WHITE, true).apply { maxLines = 2 })
-            details.addView(text(entry.category + " • " + entry.version, 11f, gray, false).apply { maxLines = 1; setPadding(0, dp(3), 0, dp(3)) })
-            details.addView(text(appSizeLabel(entry), 11f, gray, false).apply { maxLines = 1 })
-            details.addView(text(entry.description, 11f, Color.parseColor("#B8C6D9"), false).apply { maxLines = 3; setPadding(0, dp(4), 0, 0) })
-            card.addView(details); ps4AppsBox.addView(card)
-            loadPs4AppCover(entry.id, cover)
+            ps4AppsBox.addView(empty)
+        } else {
+            var gridRow: LinearLayout? = null
+            var gridCount = 0
+            visible.forEach { entry ->
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutDirection = View.LAYOUT_DIRECTION_RTL
+                    background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#122945"), Color.parseColor("#09182D"))).apply {
+                        cornerRadius = dp(15).toFloat(); setStroke(dp(1), Color.parseColor("#24486F"))
+                    }
+                    setPadding(dp(8), dp(8), dp(8), dp(9))
+                    isClickable = true; isFocusable = true
+                    setOnClickListener { showPs4AppDetails(entry) }
+                    setOnLongClickListener { showPs4AppActions(entry); true }
+                }
+                val coverFrame = FrameLayout(this).apply {
+                    background = rounded(Color.parseColor("#10233D"), 11f)
+                    clipToOutline = true
+                    layoutParams = LinearLayout.LayoutParams(-1, dp(112)).apply { bottomMargin = dp(8) }
+                }
+                val cover = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    setImageDrawable(materialIconDrawable("apps", Color.parseColor("#65C8FF"), 30))
+                    layoutParams = FrameLayout.LayoutParams(-1, -1)
+                    contentDescription = entry.name
+                }
+                coverFrame.addView(cover)
+                card.addView(coverFrame)
+                card.addView(text(entry.name, 12f, Color.WHITE, true).apply {
+                    maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER
+                    minHeight = dp(34)
+                })
+                val categoryText = entry.category.ifBlank { "أخرى" }
+                card.addView(text(categoryText, 10f, Color.parseColor("#72CFFF"), true).apply { gravity = Gravity.CENTER; setPadding(0, dp(4), 0, dp(3)) })
+                val metadata = listOf(entry.version.takeIf { it.isNotBlank() }, appSizeLabel(entry).takeIf { entry.size > 0L }).filterNotNull().joinToString("  •  ")
+                if (metadata.isNotBlank()) card.addView(text(metadata, 9.5f, Color.parseColor("#AABBD4"), false).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+                if (gridRow == null || gridCount >= 2) {
+                    gridRow = row().apply { gravity = Gravity.TOP; layoutParams = LinearLayout.LayoutParams(-1, -2) }
+                    ps4AppsBox.addView(gridRow)
+                    gridCount = 0
+                }
+                card.layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
+                gridRow?.addView(card)
+                gridCount++
+                loadPs4AppCover(entry.id, cover)
+            }
+            if (gridCount == 1) gridRow?.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
         }
         resolveUnknownAppSizes(entries)
     }
-
     private fun isPs4AppSourceOnly(entry: Ps4AppEntry): Boolean {
         if (entry.uri.isNotBlank()) return false
         val path = try { URL(entry.url).path } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); "" }
