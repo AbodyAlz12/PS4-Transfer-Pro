@@ -1056,7 +1056,39 @@ class MainActivity : Activity() {
 
         // ===== Settings screen matching IMG-20261229-WA0003 =====
         val settings = page()
-        settings.addView(text("الإعدادات", 22f, Color.WHITE, true).apply { gravity = Gravity.END; setPadding(0, dp(4), 0, dp(8)) })
+        val settingsHero = card().apply {
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#123B79"), Color.parseColor("#071A38"))).apply {
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), Color.parseColor("#3989F5"))
+            }
+            (layoutParams as? LinearLayout.LayoutParams)?.setMargins(0, 0, 0, dp(14))
+        }
+        val settingsHeroTop = row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        settingsHeroTop.addView(ImageView(this).apply {
+            setImageDrawable(materialIconDrawable("settings", Color.parseColor("#7DD3FC"), 30))
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(10) }
+            contentDescription = tr("الإعدادات")
+        })
+        settingsHeroTop.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text("الإعدادات", 22f, Color.WHITE, true).apply { gravity = Gravity.END })
+            addView(text("تحكم في الاتصال والنقل والمظهر والتخزين", 12f,
+                Color.parseColor("#C3D8F4"), false).apply { gravity = Gravity.END; setPadding(0, dp(4), 0, 0) })
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        settingsHero.addView(settingsHeroTop)
+        settingsHero.addView(text("PS4 TRANSFER PRO  •  CONTROL CENTER", 10f,
+            Color.parseColor("#7DD3FC"), true).apply {
+            gravity = Gravity.START
+            textDirection = View.TEXT_DIRECTION_LTR
+            setPadding(0, dp(14), 0, 0)
+            letterSpacing = 0.08f
+        })
+        settings.addView(settingsHero)
         fun settingCardNew(icon: String, title: String): LinearLayout {
             val c = settingCard().apply { setPadding(dp(16), dp(14), dp(16), dp(14)) }
             val h = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
