@@ -255,6 +255,7 @@ class MainActivity : Activity() {
     private lateinit var queueBox: LinearLayout
     private lateinit var queueSummary: TextView
     private lateinit var queueStatsBox: LinearLayout
+    private var queueManagerRefresh: (() -> Unit)? = null
     private lateinit var statsBytesText: TextView
     private lateinit var statsCountText: TextView
     @Volatile private var directInstallServer: LocalPkgHttpServer? = null
@@ -5079,6 +5080,7 @@ runOnUiThread {
         val snapshot = synchronized(queueLock) { transferQueue.map { it.copy() } }
         runOnUiThread {
             queueBox.removeAllViews()
+            queueManagerRefresh?.invoke()
             activeProgressBar = null
             val done = snapshot.count { it.state == "done" }
             val failed = snapshot.count { it.state == "failed" }
@@ -5752,18 +5754,82 @@ runOnUiThread {
     }
 
     private fun showQueueTools() {
-        val actions = arrayOf("إلغاء العملية الحالية", "إعادة محاولة الملفات الفاشلة", "حذف الملفات المكتملة", "مسح المهام غير النشطة")
-        showDarkDialog(AlertDialog.Builder(this).setTitle("إدارة قائمة النقل")
-            .setItems(actions) { _, which ->
-                when (which) {
-                    0 -> cancelAllTransfers()
-                    1 -> retryFailedTasks()
-                    2 -> clearCompletedTasks()
-                    3 -> confirmClearQueue()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(14), dp(8), dp(14), dp(12))
+            background = rounded(Color.parseColor("#071329"), 18f)
+        }
+        content.addView(text("تابع كل عمليات النقل وحالتها من مكان واحد.", 12f, Color.parseColor("#9DB4D4"), false))
+        val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_RTL; weightSum = 4f; setPadding(0, dp(8), 0, dp(10)) }
+        content.addView(stats)
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        content.addView(actions)
+        content.addView(text("كل المهام", 15f, Color.WHITE, true).apply { setPadding(0, dp(12), 0, dp(6)) })
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        content.addView(list)
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(content, ScrollView.LayoutParams(-1, -2)) }
+        val dialog = AlertDialog.Builder(this).setTitle("إدارة التنزيلات").setView(scroll).setNegativeButton("إغلاق", null).create()
+        val refresh: () -> Unit = {
+            val snapshot = synchronized(queueLock) { transferQueue.map { it.copy() } }
+            val done = snapshot.count { it.state == "done" }
+            val failed = snapshot.count { it.state == "failed" || it.state == "cancelled" }
+            val waiting = snapshot.count { it.state == "queued" || it.state == "paused" }
+            val running = snapshot.count { it.state == "running" }
+            stats.removeAllViews()
+            val statItems = listOf(Triple("الإجمالي", snapshot.size, Color.WHITE), Triple("قيد الانتظار", waiting + running, Color.parseColor("#58A8FF")), Triple("مكتمل", done, Color.parseColor("#31C89A")), Triple("فاشل", failed, Color.parseColor("#E47B82")))
+            statItems.forEach { (label, value, tint) ->
+                val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = rounded(Color.parseColor("#102746"), 12f); layoutParams = LinearLayout.LayoutParams(0, dp(68), 1f).apply { setMargins(dp(3), 0, dp(3), 0) }; setPadding(dp(2), dp(7), dp(2), dp(7)) }
+                cell.addView(text(value.toString(), 19f, tint, true).apply { gravity = Gravity.CENTER })
+                cell.addView(text(label, 9f, Color.parseColor("#AABBD4"), true).apply { gravity = Gravity.CENTER; maxLines = 1 })
+                stats.addView(cell)
+            }
+            actions.removeAllViews()
+            val primaryActions = row().apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            val hasQueued = snapshot.any { it.state == "queued" }
+            val hasFailed = snapshot.any { it.state == "failed" || it.state == "cancelled" }
+            val canPause = queueRunning || directInstallServer != null || phoneCopyRunning
+            primaryActions.addView(smallBtn(if (queueRunning && queuePaused) "استئناف النقل" else if (canPause) "إيقاف مؤقت" else "بدء النقل") {
+                if (canPause) pauseQueue() else if (hasQueued) upload() else setStatus("لا توجد مهام جاهزة للبدء.")
+            })
+            primaryActions.addView(smallBtn("إعادة محاولة الفاشل") { if (hasFailed) retryFailedTasks() else setStatus("لا توجد مهام فاشلة.") })
+            actions.addView(primaryActions)
+            val cleanupActions = row().apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            cleanupActions.addView(smallBtn("حذف المكتمل") { if (done > 0) clearCompletedTasks() else setStatus("لا توجد مهام مكتملة.") })
+            cleanupActions.addView(smallBtn("مسح غير النشط") { confirmClearQueue() })
+            actions.addView(cleanupActions)
+            list.removeAllViews()
+            if (snapshot.isEmpty()) {
+                val empty = outlinedCard().apply { gravity = Gravity.CENTER; addView(text("قائمة التنزيلات فارغة", 14f, Color.WHITE, true).apply { gravity = Gravity.CENTER }); addView(text("أضف ملف PKG من شاشة النقل لتظهر مهامه هنا.", 11f, Color.parseColor("#9DB4D4"), false).apply { gravity = Gravity.CENTER }) }
+                list.addView(empty)
+            } else {
+                snapshot.forEach { task ->
+                    val stateLabel = when (task.state) { "running" -> if (queuePaused) "متوقف مؤقتاً" else "جارٍ النقل"; "queued" -> "في الانتظار"; "paused" -> "متوقف مؤقتاً"; "done" -> "اكتمل"; "failed" -> "فشل"; "cancelled" -> "أُلغي"; else -> task.state }
+                    val stateColor = when (task.state) { "running" -> Color.parseColor("#58A8FF"); "done" -> Color.parseColor("#31C89A"); "failed", "cancelled" -> Color.parseColor("#E47B82"); else -> Color.parseColor("#D9A441") }
+                    val taskCard = outlinedCard().apply { background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#102746"), Color.parseColor("#091A32"))).apply { cornerRadius = dp(15).toFloat(); setStroke(dp(1), Color.parseColor("#284B78")) } }
+                    val heading = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+                    val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+                    info.addView(text(task.name, 13f, Color.WHITE, true).apply { maxLines = 2 })
+                    info.addView(text(stateLabel, 11f, stateColor, true))
+                    heading.addView(info)
+                    heading.addView(text(fmt(task.size), 10f, Color.parseColor("#AABBD4"), false).apply { textDirection = View.TEXT_DIRECTION_LTR })
+                    taskCard.addView(heading)
+                    val percent = if (task.size > 0L) (task.sent * 100L / task.size).toInt().coerceIn(0, 100) else 0
+                    taskCard.addView(text("${fmt(task.sent)} / ${fmt(task.size)}  •  $percent%", 11f, Color.parseColor("#B9CBE3"), false).apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG; setPadding(0, dp(7), 0, dp(2)) })
+                    val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = percent; progressDrawable = android.graphics.drawable.LayerDrawable(arrayOf(rounded(Color.parseColor("#1C2D4A"), 10f), android.graphics.drawable.ClipDrawable(GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#1686E8"), Color.parseColor("#16D2F2"))), Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL))).apply { setId(0, android.R.id.background); setId(1, android.R.id.progress) }; layoutParams = LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(3); bottomMargin = dp(5) } }
+                    taskCard.addView(bar)
+                    if (task.error.isNotBlank()) taskCard.addView(text(task.error, 10f, Color.parseColor("#E47B82"), false))
+                    if (task.state != "done") { val taskActions = row().apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }; taskActions.addView(smallBtn("إزالة المهمة") { confirmCancelTask(task.id, task.name) }); taskCard.addView(taskActions) }
+                    list.addView(taskCard)
                 }
-            }.setNegativeButton("إغلاق", null))
+            }
+        }
+        dialog.setOnDismissListener { queueManagerRefresh = null }
+        dialog.show()
+        dialog.window?.setLayout(minOf(dp(520), resources.displayMetrics.widthPixels - dp(20)), (resources.displayMetrics.heightPixels * 0.88f).toInt())
+        queueManagerRefresh = refresh
+        refresh()
     }
-
     private fun awaitQueueResume(task: TransferTask): Boolean {
         var waitedForResume = false
         synchronized(queueLock) {
