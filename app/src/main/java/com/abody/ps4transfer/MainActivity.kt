@@ -574,7 +574,7 @@ class MainActivity : Activity() {
             val col = LinearLayout(this)
             col.orientation = LinearLayout.VERTICAL
             col.layoutDirection = View.LAYOUT_DIRECTION_RTL
-            col.setPadding(dp(12), dp(6), dp(12), dp(24))
+            col.setPadding(dp(12), dp(6), dp(12), dp(20))
             scroll.clipToPadding = false
             scroll.isFillViewport = false
             scroll.addView(col)
