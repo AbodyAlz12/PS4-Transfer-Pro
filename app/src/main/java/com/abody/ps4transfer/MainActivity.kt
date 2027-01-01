@@ -202,9 +202,8 @@ class MainActivity : Activity() {
     private val appSizeExecutor = Executors.newFixedThreadPool(3)
     private val appSizeRefreshHandler = Handler(Looper.getMainLooper())
     private val appSizeRefreshRunnable = Runnable {
-        if (!isFinishing && !isDestroyed &&
-            (ps4AppsSortMode == "size_desc" || ps4AppsSortMode == "size_asc" ||
-                ps4AppsFilterMode == "large" || ps4AppsFilterMode == "small")) renderPs4Apps()
+        // Metadata completion must not rebuild the visible list while the user is scrolling.
+        // Updated sizes are applied on the next explicit refresh.
     }
     private data class TransferTask(
         val id: String, val uri: Uri, val name: String, val size: Long,
@@ -592,10 +591,10 @@ class MainActivity : Activity() {
         connectionHeader.addView(connectionTitleColumn)
         connectionHeader.addView(smallBtn("إعداد الاتصال"){showPage(1)}.apply {
             textSize = 10.5f
-            minHeight = dp(52)
-            minimumHeight = dp(52)
-            setPadding(dp(5), dp(8), dp(5), dp(8))
-        }, LinearLayout.LayoutParams(dp(94), -2))
+            minHeight = dp(40)
+            minimumHeight = dp(40)
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+        }, LinearLayout.LayoutParams(dp(94), dp(40)))
         connectionCard.addView(connectionHeader)
         val savedIp=prefs.getString("ip","").orEmpty().trim()
         if(savedIp.isNotBlank()){
@@ -818,33 +817,33 @@ class MainActivity : Activity() {
         }
         pathCard.addView(pathText)
         files.addView(pathCard)
-        val fileToolbar = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5)); minimumHeight = dp(68) }
+        val fileToolbar = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5)); minimumHeight = dp(58) }
         fun fileIcon(icon: String, description: String, action: () -> Unit): LinearLayout =
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                minimumHeight = dp(58)
-                setPadding(dp(5), dp(7), dp(5), dp(7))
+                minimumHeight = dp(52)
+                setPadding(dp(3), dp(4), dp(3), dp(4))
                 contentDescription = tr(description)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(3), dp(1), dp(3), dp(3)) }
+                layoutParams = LinearLayout.LayoutParams(0, dp(54), 1f).apply { setMargins(dp(3), dp(1), dp(3), dp(3)) }
                 background = rounded(surfaceAlt, 12f)
                 addView(ImageView(this@MainActivity).apply {
                     setImageDrawable(materialIconDrawable(icon, Color.WHITE, 21))
                     layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { bottomMargin = dp(3) }
                     contentDescription = tr(description)
                 })
-                addView(text(description, 10.5f, Color.WHITE, true).apply {
+                addView(text(if (description == "تغيير طريقة عرض الملفات") "العرض" else if (description == "أدوات مدير الملفات") "الأدوات" else if (description == "مجلد جديد") "مجلد" else description, 10f, Color.WHITE, true).apply {
                     gravity = Gravity.CENTER
-                    maxLines = 2
+                    maxLines = 1
                     includeFontPadding = true
                     layoutParams = LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT)
                 })
                 setOnClickListener { action() }
             }
         filesBackButton = Button(this).apply {
-            text = "←"; textSize = 25f; isAllCaps = false; setTextColor(Color.WHITE)
+            text = "رجوع"; textSize = 10f; isAllCaps = false; setTextColor(Color.WHITE)
             background = rounded(surfaceAlt, 12f); minimumWidth = 0; minimumHeight = 0; minHeight = 0
-            includeFontPadding = true; setPadding(0, 0, 0, 0); layoutParams = LinearLayout.LayoutParams(0, 56, 1f).apply { setMargins(3, 2, 3, 2) }
+            includeFontPadding = true; setPadding(0, 0, 0, 0); layoutParams = LinearLayout.LayoutParams(0, dp(54), 1f).apply { setMargins(dp(3), dp(1), dp(3), dp(3)) }
             visibility = View.GONE; contentDescription = tr("الرجوع للمجلد السابق")
             setOnClickListener { goUp() }
         }
@@ -1100,7 +1099,7 @@ class MainActivity : Activity() {
             if (file == null || !file.exists()) return 0L
             return if (file.isFile) file.length() else (file.listFiles()?.sumOf { cacheBytesNew(it) } ?: 0L)
         }
-        fun cacheUsageLabel(): String = "المستخدم: \u2066" + fmt(cacheBytesNew(cacheDir) + cacheBytesNew(externalCacheDir)) + "\u2069"
+        fun cacheUsageLabel(): String = "المستخدم: " + "\u2066" + fmt(cacheBytesNew(cacheDir) + cacheBytesNew(externalCacheDir)) + "\u2069"
         val cacheSize = text(cacheUsageLabel(), 12f, gray, false).apply { gravity = Gravity.END; textDirection = View.TEXT_DIRECTION_FIRST_STRONG }
         cacheCard.addView(cacheSize)
         val clearCacheRow = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL; minimumHeight = dp(60); setPadding(dp(8),dp(7),dp(8),dp(7)) }
@@ -1118,26 +1117,24 @@ class MainActivity : Activity() {
         val about = settingCardNew("info", "حول التطبيق")
         val appVersion = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "غير معروف" } catch (_: Exception) { "غير معروف" }
         about.addView(text("PS4 Transfer Pro", 15f, Color.WHITE, true).apply { gravity = Gravity.END })
-        about.addView(settingCaptionNew("الإصدار: \u2066$appVersion\u2069 • نقل وإدارة الملفات عبر \u2066FTP\u2069.").apply {
-            textDirection = View.TEXT_DIRECTION_FIRST_STRONG
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        })
-        val aboutRow = row()
-        aboutRow.addView(settingButtonNew("معلومات التطبيق") {
+        about.addView(settingCaptionNew("الإصدار: $appVersion").apply { textDirection = View.TEXT_DIRECTION_LTR; gravity = Gravity.END })
+        about.addView(settingCaptionNew("نقل وإدارة الملفات عبر FTP").apply { textDirection = View.TEXT_DIRECTION_RTL; gravity = Gravity.END })
+        val aboutRow = row().apply { gravity = Gravity.CENTER_VERTICAL }
+        aboutRow.addView(settingButtonNew("حول التطبيق") {
             AlertDialog.Builder(this).setTitle("حول PS4 Transfer Pro")
                 .setMessage("PS4 Transfer Pro\nالإصدار: $appVersion\nنقل الملفات وإدارة محتوى PS4 عبر FTP.")
                 .setPositiveButton("إغلاق", null).show()
         })
-        aboutRow.addView(settingButtonNew("المساعدة") { showUsageGuide() })
+        aboutRow.addView(settingButtonNew("المساعدة") { showUsageGuide() }.apply { minHeight = dp(44); minimumHeight = dp(44); maxLines = 1 })
         val walletSupportButton = Button(this).apply {
             text = "ادعمنا"; textSize = 13f; isAllCaps = false
             setTextColor(Color.WHITE); background = rounded(blue, 12f)
             minimumWidth = 0; minimumHeight = 0; minHeight = 0
             includeFontPadding = true
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
             setOnClickListener { openSupportWallet() }
         }
-        aboutRow.addView(walletSupportButton, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(3), dp(5), dp(3), dp(2)) })
+        aboutRow.addView(walletSupportButton, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(3), dp(5), dp(3), dp(2)) })
         about.addView(aboutRow); settings.addView(about)
         // ===== مكتبة تطبيقات PS4 =====
         val apps = page()
@@ -1148,6 +1145,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
             includeFontPadding = true
             setPadding(dp(16), dp(10), dp(16), dp(10))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(52))
             addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
@@ -1708,7 +1706,7 @@ class MainActivity : Activity() {
         t.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         r.addView(t)
         val s = Switch(this)
-        s.isChecked = prefs.getBoolean(key, key == "auto_connect" || key == "auto_discover_ps4" || key == "auto_retry" || key == "battery_alert" || key == "notification_controls" || key == "show_hidden_files" || key == "confirm_delete" || key == "confirm_clear_queue" || key == "max_speed" || key == "history_enabled")
+        s.isChecked = prefs.getBoolean(key, key == "auto_connect" || key == "auto_discover_ps4" || key == "auto_retry" || key == "battery_alert" || key == "notification_controls" || key == "confirm_delete" || key == "confirm_clear_queue" || key == "max_speed" || key == "history_enabled")
         if (key == "awake" && s.isChecked) {
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
@@ -2659,7 +2657,7 @@ class MainActivity : Activity() {
                         }
                         coverFrame.addView(fallback)
                         val cover = ImageView(this@MainActivity).apply {
-                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            scaleType = ImageView.ScaleType.FIT_CENTER
                             layoutParams = FrameLayout.LayoutParams(-1, -1)
                             contentDescription = item.title
                             tag = fallback
@@ -2673,10 +2671,7 @@ class MainActivity : Activity() {
                             gravity = Gravity.CENTER
                             setPadding(0, dp(7), 0, dp(3))
                         })
-                        val detail = buildList {
-                            if (item.version.isNotBlank()) add(item.version)
-                            add(fmt(item.file.length()))
-                        }.joinToString(" • ")
+                        val detail = "الإصدار " + item.version.removePrefix("v") + " • الحجم " + fmt(item.file.length())
                         addView(text(detail, 10f, gray, false).apply {
                             gravity = Gravity.CENTER
                             maxLines = 1
@@ -5922,7 +5917,7 @@ runOnUiThread {
                 }
                     val entries = mutableListOf<Triple<String, Boolean, Long>>()
                     val modifiedByName = mutableMapOf<String, Long>()
-                    val showHidden = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("show_hidden_files", true)
+                    val showHidden = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("show_hidden_files", false)
                     for (line in listing.lines()) {
                         if (line.isBlank()) continue
                         val parts = line.trim().split(Regex("\\s+"), 9)
