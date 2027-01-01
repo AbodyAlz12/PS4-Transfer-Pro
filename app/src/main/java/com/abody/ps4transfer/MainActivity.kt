@@ -585,6 +585,59 @@ class MainActivity : Activity() {
 
         // ===== شاشة النقل: إعادة بناء وفق المرجع =====
         val home = page()
+
+        // Mobile dashboard hero: reference-inspired navy/cyan styling without fabricated game artwork or metadata.
+        val homeHero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#123A70"), Color.parseColor("#071A37"), Color.parseColor("#06152D"))
+            ).apply {
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), Color.parseColor("#287BC8"))
+            }
+            setPadding(dp(17), dp(15), dp(17), dp(15))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(13) }
+        }
+        val heroTop = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        heroTop.addView(ImageView(this).apply {
+            setImageDrawable(materialIconDrawable("gamepad-2", Color.parseColor("#65C8FF"), 29))
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(10) }
+            contentDescription = tr("لوحة PS4")
+        })
+        val heroTitles = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        heroTitles.addView(text("مركز PS4", 20f, Color.WHITE, true).apply { gravity = Gravity.END })
+        heroTitles.addView(text("إدارة الاتصال والنقل والملفات وتطبيقات الجهاز", 11f, Color.parseColor("#B8D9F8"), false).apply {
+            gravity = Gravity.END
+            maxLines = 2
+        })
+        heroTop.addView(heroTitles)
+        homeHero.addView(heroTop)
+        val heroActions = row().apply {
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(11), 0, 0)
+        }
+        heroActions.addView(smallBtn("جميع الألعاب") { showPage(4) }.apply {
+            textSize = 11f
+            minHeight = dp(42); minimumHeight = dp(42)
+            background = rounded(Color.parseColor("#087CC4"), 12f)
+        })
+        heroActions.addView(smallBtn("مدير الملفات") { showPage(2) }.apply {
+            textSize = 11f
+            minHeight = dp(42); minimumHeight = dp(42)
+        })
+        heroActions.addView(smallBtn("الإعدادات") { showPage(3) }.apply {
+            textSize = 11f
+            minHeight = dp(42); minimumHeight = dp(42)
+        })
+        homeHero.addView(heroActions)
+        home.addView(homeHero)
+
         val connectionCard = outlinedCard()
         val connectionHeader = row().apply { gravity=Gravity.CENTER_VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL; setPadding(0,dp(4),0,dp(4)) }
         connectionHeader.addView(ImageView(this).apply { setImageDrawable(materialIconDrawable("wifi",Color.parseColor("#58A8FF"),24)); layoutParams=LinearLayout.LayoutParams(dp(34),dp(34)).apply{marginStart=dp(8)} })
