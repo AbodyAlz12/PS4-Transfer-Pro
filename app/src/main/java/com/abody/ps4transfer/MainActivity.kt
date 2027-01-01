@@ -5777,7 +5777,7 @@ runOnUiThread {
             val waiting = snapshot.count { it.state == "queued" || it.state == "paused" }
             val running = snapshot.count { it.state == "running" }
             stats.removeAllViews()
-            val statItems = listOf(Triple("الإجمالي", snapshot.size, Color.WHITE), Triple("قيد الانتظار", waiting + running, Color.parseColor("#58A8FF")), Triple("مكتمل", done, Color.parseColor("#31C89A")), Triple("فاشل", failed, Color.parseColor("#E47B82")))
+            val statItems = listOf(Triple("الإجمالي", snapshot.size, Color.WHITE), Triple("نشطة", waiting + running, Color.parseColor("#58A8FF")), Triple("مكتمل", done, Color.parseColor("#31C89A")), Triple("فاشل", failed, Color.parseColor("#E47B82")))
             statItems.forEach { (label, value, tint) ->
                 val cell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = rounded(Color.parseColor("#102746"), 12f); layoutParams = LinearLayout.LayoutParams(0, dp(68), 1f).apply { setMargins(dp(3), 0, dp(3), 0) }; setPadding(dp(2), dp(7), dp(2), dp(7)) }
                 cell.addView(text(value.toString(), 19f, tint, true).apply { gravity = Gravity.CENTER })
@@ -5789,8 +5789,8 @@ runOnUiThread {
             val hasQueued = snapshot.any { it.state == "queued" }
             val hasFailed = snapshot.any { it.state == "failed" || it.state == "cancelled" }
             val canPause = queueRunning || directInstallServer != null || phoneCopyRunning
-            primaryActions.addView(smallBtn(if (queueRunning && queuePaused) "استئناف النقل" else if (canPause) "إيقاف مؤقت" else "بدء النقل") {
-                if (canPause) pauseQueue() else if (hasQueued) upload() else setStatus("لا توجد مهام جاهزة للبدء.")
+            primaryActions.addView(smallBtn(if (queuePaused || phoneCopyPaused || TransferRuntime.paused) "استئناف النقل" else if (canPause) "إيقاف مؤقت" else "بدء النقل") {
+                if (canPause) { pauseQueue(); queueManagerRefresh?.invoke() } else if (hasQueued) upload() else setStatus("لا توجد مهام جاهزة للبدء.")
             })
             primaryActions.addView(smallBtn("إعادة محاولة الفاشل") { if (hasFailed) retryFailedTasks() else setStatus("لا توجد مهام فاشلة.") })
             actions.addView(primaryActions)
@@ -5798,6 +5798,7 @@ runOnUiThread {
             cleanupActions.addView(smallBtn("حذف المكتمل") { if (done > 0) clearCompletedTasks() else setStatus("لا توجد مهام مكتملة.") })
             cleanupActions.addView(smallBtn("مسح غير النشط") { confirmClearQueue() })
             actions.addView(cleanupActions)
+            actions.addView(row().apply { layoutDirection = View.LAYOUT_DIRECTION_RTL; addView(smallBtn("إلغاء العملية الحالية") { cancelAllTransfers() }) })
             list.removeAllViews()
             if (snapshot.isEmpty()) {
                 val empty = outlinedCard().apply { gravity = Gravity.CENTER; addView(text("قائمة التنزيلات فارغة", 14f, Color.WHITE, true).apply { gravity = Gravity.CENTER }); addView(text("أضف ملف PKG من شاشة النقل لتظهر مهامه هنا.", 11f, Color.parseColor("#9DB4D4"), false).apply { gravity = Gravity.CENTER }) }
