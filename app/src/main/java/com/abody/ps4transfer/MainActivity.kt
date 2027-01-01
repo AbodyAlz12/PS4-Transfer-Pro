@@ -659,7 +659,17 @@ class MainActivity : Activity() {
         }
         home.addView(connectionCard)
 
-        val transferCard=outlinedCard()
+        val transferCard=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            layoutDirection=View.LAYOUT_DIRECTION_RTL
+            background=GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#12345D"),Color.parseColor("#091B35"),Color.parseColor("#071329"))).apply {
+                cornerRadius=dp(22).toFloat()
+                setStroke(dp(1),Color.parseColor("#28649A"))
+            }
+            setPadding(dp(16),dp(17),dp(16),dp(17))
+            layoutParams=LinearLayout.LayoutParams(-1,-2).apply { setMargins(dp(2),dp(7),dp(2),dp(10)) }
+        }
         val transferHeading=row().apply{gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL}
         transferHeading.addView(ImageView(this).apply{setImageDrawable(materialIconDrawable("upload",Color.parseColor("#58A8FF"),21));layoutParams=LinearLayout.LayoutParams(dp(28),dp(28)).apply{marginEnd=dp(8)}})
         transferHeading.addView(text("النقل الجاري",16f,Color.WHITE,true).apply{maxLines=1;layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
@@ -676,8 +686,12 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(-1, -2)
         }
         transferCard.addView(statusText)
-        transferCard.setPadding(dp(16),dp(16),dp(16),dp(16))
-        activeTransferNameText=text("لا يوجد نقل جارٍ",12f,Color.parseColor("#A9BCD8"),false).apply{setPadding(0,dp(8),0,dp(4));maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
+        activeTransferNameText=text("لا يوجد نقل جارٍ",13f,Color.parseColor("#D2E5FA"),true).apply{
+            setPadding(dp(12),dp(12),dp(12),dp(12));maxLines=2
+            ellipsize=android.text.TextUtils.TruncateAt.END
+            background=rounded(Color.parseColor("#102746"),12f)
+            layoutParams=LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10);bottomMargin=dp(5) }
+        }
         transferCard.addView(activeTransferNameText)
         val progressHeader=row().apply{gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_LTR}
         transferProgressHeader = progressHeader
@@ -692,16 +706,21 @@ class MainActivity : Activity() {
             max=1000;progress=0
             progressDrawable=android.graphics.drawable.LayerDrawable(arrayOf(
                 rounded(Color.parseColor("#1C2D4A"),12f),
-                android.graphics.drawable.ClipDrawable(GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(Color.parseColor("#1557F5"),Color.parseColor("#08C8F5"))).apply{cornerRadius=dp(12).toFloat()},Gravity.START,android.graphics.drawable.ClipDrawable.HORIZONTAL)
+                android.graphics.drawable.ClipDrawable(GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(Color.parseColor("#1686E8"),Color.parseColor("#16D2F2"))).apply{cornerRadius=dp(12).toFloat()},Gravity.START,android.graphics.drawable.ClipDrawable.HORIZONTAL)
             )).apply{setId(0,android.R.id.background);setId(1,android.R.id.progress)}
-            layoutParams=LinearLayout.LayoutParams(-1,dp(10)).apply{topMargin=dp(10);bottomMargin=dp(12)}
+            layoutParams=LinearLayout.LayoutParams(-1,dp(13)).apply{topMargin=dp(13);bottomMargin=dp(15)}
         }
         transferCard.addView(progress)
         val metrics=row().apply{gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL}
         transferMetrics = metrics
         metrics.visibility = View.GONE
         fun addMetric(label:String,initial:String,icon:String,bind:(TextView)->Unit){
-            val cell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;layoutParams=LinearLayout.LayoutParams(0,-2,1f);setPadding(dp(2),dp(4),dp(2),dp(4))}
+            val cell=LinearLayout(this).apply{
+                orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
+                background=rounded(Color.parseColor("#102746"),11f)
+                layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply { setMargins(dp(3),dp(3),dp(3),dp(3)) }
+                setPadding(dp(3),dp(9),dp(3),dp(9))
+            }
             val top=row().apply{gravity=Gravity.CENTER}
             top.addView(ImageView(this@MainActivity).apply{setImageDrawable(materialIconDrawable(icon,Color.parseColor("#91B5E6"),16));layoutParams=LinearLayout.LayoutParams(dp(18),dp(18)).apply{marginEnd=dp(3)}})
             top.addView(text(label,9f,Color.parseColor("#AABBD4"),false));cell.addView(top)
@@ -712,17 +731,22 @@ class MainActivity : Activity() {
         addMetric("عدد الملفات","0","file"){transferFilesText=it}
         transferCard.addView(metrics)
         speedText=text("",1f,Color.TRANSPARENT,false).apply{visibility=View.GONE};transferCard.addView(speedText)
-        val actions=row().apply{gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL}
+        val actions=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            gravity=Gravity.CENTER
+            layoutDirection=View.LAYOUT_DIRECTION_RTL
+            setPadding(0,dp(9),0,0)
+        }
         actions.addView(Button(this).apply{
             text="اختيار ملف PKG";textSize=14f;isAllCaps=false;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE)
             background=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(Color.parseColor("#1557E8"),Color.parseColor("#087EDB"))).apply{cornerRadius=dp(13).toFloat()}
             minHeight=0;minimumHeight=0;minimumWidth=0;setPadding(dp(12),0,dp(12),0)
-            layoutParams=LinearLayout.LayoutParams(0,dp(50),1.4f).apply{marginStart=dp(8)};setOnClickListener{pickFiles()}
+            layoutParams=LinearLayout.LayoutParams(-1,dp(52)).apply{bottomMargin=dp(9)};setOnClickListener{pickFiles()}
         })
         pauseButton=Button(this).apply{
             text=if(queueRunning)"إيقاف مؤقت" else "بدء النقل إلى PS4";textSize=12f;isAllCaps=false;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE)
             background=rounded(Color.parseColor("#10233F"),13f);minHeight=0;minimumHeight=0;minimumWidth=0;setPadding(dp(8),0,dp(8),0)
-            layoutParams=LinearLayout.LayoutParams(0,dp(50),1f);isEnabled=queueRunning || transferQueue.any{it.state=="queued"};alpha=if(isEnabled)1f else 0.48f
+            layoutParams=LinearLayout.LayoutParams(-1,dp(52));isEnabled=queueRunning || transferQueue.any{it.state=="queued"};alpha=if(isEnabled)1f else 0.48f
             setOnClickListener{if(queueRunning)pauseQueue()else if(transferQueue.any{it.state=="queued"})upload()else setStatus("اختر ملفاً أولاً لإضافته إلى قائمة الانتظار.")}
         }
         actions.addView(pauseButton)
@@ -5094,15 +5118,19 @@ runOnUiThread {
             for (task in visibleTasks) {
                 val c = LinearLayout(this)
                 c.orientation = LinearLayout.VERTICAL
-                c.background = rounded(surfaceAlt, 16f)
-                c.setPadding(16, 14, 16, 14)
+                c.background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.parseColor("#102746"),Color.parseColor("#0B1C35"))).apply {
+                    cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), Color.parseColor("#203F65"))
+                }
+                c.setPadding(dp(14), dp(14), dp(14), dp(14))
                 val gameRow = row()
                 val titleId = Regex("(?i)(CUSA[0-9]{5}|PPSA[0-9]{5})").find(task.name)?.value?.uppercase(Locale.US)
                 val cover = ImageView(this)
                 cover.scaleType = ImageView.ScaleType.CENTER_CROP
                 cover.background = rounded(cardColor, 10f)
                 cover.setImageDrawable(android.graphics.drawable.ColorDrawable(cardColor))
-                val coverParams = LinearLayout.LayoutParams(76, 76)
+                val coverParams = LinearLayout.LayoutParams(dp(76), dp(76))
                 coverParams.setMargins(0, 0, 12, 6)
                 cover.layoutParams = coverParams
                 gameRow.addView(cover)
@@ -5133,6 +5161,15 @@ runOnUiThread {
                 val taskProgress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
                 taskProgress.max = 100
                 taskProgress.progress = percent
+                taskProgress.progressDrawable = android.graphics.drawable.LayerDrawable(arrayOf(
+                    rounded(Color.parseColor("#1C2D4A"),10f),
+                    android.graphics.drawable.ClipDrawable(
+                        GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                            intArrayOf(Color.parseColor("#1686E8"),Color.parseColor("#16D2F2"))).apply { cornerRadius=dp(10).toFloat() },
+                        Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL
+                    )
+                )).apply { setId(0,android.R.id.background);setId(1,android.R.id.progress) }
+                taskProgress.layoutParams = LinearLayout.LayoutParams(-1,dp(9)).apply { topMargin=dp(7);bottomMargin=dp(5) }
                 c.addView(taskProgress)
                 val cancelRow = row()
                 cancelRow.addView(smallBtn("إلغاء وإزالة من القائمة") { confirmCancelTask(task.id, task.name) })
