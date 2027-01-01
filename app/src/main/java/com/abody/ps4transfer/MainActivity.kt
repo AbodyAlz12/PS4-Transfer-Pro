@@ -672,7 +672,8 @@ class MainActivity : Activity() {
         connectionHeader.addView(connectionTitleColumn)
         connectionCard.addView(connectionHeader)
         val connectionActionRow = row().apply { layoutDirection = View.LAYOUT_DIRECTION_RTL; setPadding(0, dp(8), 0, dp(2)) }
-        connectionActionRow.addView(smallBtn("إعداد الاتصال") { showPage(1) }.apply { textSize = 11f; minHeight = dp(40); minimumHeight = dp(40) }, LinearLayout.LayoutParams(-1, dp(42)))
+        connectionActionRow.addView(smallBtn("إعداد الاتصال") { showPage(1) }.apply { textSize = 11f; minHeight = dp(40); minimumHeight = dp(40) }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        connectionActionRow.addView(smallBtn("بحث تلقائي عن PS4") { showPage(1); window.decorView.post { if (::ipInput.isInitialized) discover() } }.apply { textSize = 10f; minHeight = dp(40); minimumHeight = dp(40) }, LinearLayout.LayoutParams(0, dp(42), 1f))
         connectionCard.addView(connectionActionRow)
         val savedIp=prefs.getString("ip","").orEmpty().trim()
         if(savedIp.isNotBlank()){
@@ -824,7 +825,7 @@ class MainActivity : Activity() {
         conn.addView(resultCard)
         val r3 = row()
         r3.addView(smallBtn("اختبار الاتصال") { testConnection() })
-        r3.addView(smallBtn("البحث عن PS4") { discover() })
+        r3.addView(smallBtn("بحث تلقائي عن PS4") { discover() })
         conn.addView(r3)
         val diagnostics = card()
         diagnostics.addView(text("أدوات فحص الاتصال", 16f, Color.WHITE, true))
@@ -2559,6 +2560,9 @@ class MainActivity : Activity() {
         else -> "الحجم غير محدد"
     }
 
+    private fun isDnsResolutionFailure(error: Throwable): Boolean =
+        generateSequence(error) { it.cause }.take(12).any { it is java.net.UnknownHostException || it.message?.contains("Unable to resolve host", true) == true }
+
     private fun resolveUnknownAppSizes(entries: List<Ps4AppEntry>) {
         for (entry in entries) {
             if (entry.size > 0L || isPs4AppSourceOnly(entry) || !entry.url.startsWith("http") ||
@@ -2567,15 +2571,10 @@ class MainActivity : Activity() {
                 var actualSize = -1L
                 var connection: HttpURLConnection? = null
                 try {
-                    connection = (URL(entry.url).openConnection() as HttpURLConnection).apply {
-                        requestMethod = "HEAD"
-                        connectTimeout = 7000
-                        readTimeout = 9000
-                        instanceFollowRedirects = true
-                        setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
-                    }
+                    connection = DnsFallbackHttp.open(URL(entry.url), "HEAD", mapOf("User-Agent" to "PS4-Transfer-Pro/1.0"), 7000, 9000)
                     if (connection.responseCode in 200..299) actualSize = connection.contentLengthLong
-                } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
+                } catch (caughtError: Exception) {
+                    if (!isDnsResolutionFailure(caughtError)) ErrorLogManager.record(this@MainActivity, "app-size-head", caughtError) else appSizeLookupAttempted.add(entry.id)
                 } finally { connection?.disconnect() }
 
                 // Some CDNs reject HEAD. A one-byte Range request is the fallback;
@@ -2583,14 +2582,7 @@ class MainActivity : Activity() {
                 if (actualSize <= 0L) {
                     connection = null
                     try {
-                        connection = (URL(entry.url).openConnection() as HttpURLConnection).apply {
-                            requestMethod = "GET"
-                            connectTimeout = 7000
-                            readTimeout = 9000
-                            instanceFollowRedirects = true
-                            setRequestProperty("Range", "bytes=0-0")
-                            setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
-                        }
+                        connection = DnsFallbackHttp.open(URL(entry.url), "GET", mapOf("Range" to "bytes=0-0", "User-Agent" to "PS4-Transfer-Pro/1.0"), 7000, 9000)
                         val code = connection.responseCode
                         actualSize = when (code) {
                             HttpURLConnection.HTTP_PARTIAL ->
@@ -2599,7 +2591,8 @@ class MainActivity : Activity() {
                             HttpURLConnection.HTTP_OK -> connection.contentLengthLong
                             else -> -1L
                         }
-                    } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
+                    } catch (caughtError: Exception) {
+                        if (!isDnsResolutionFailure(caughtError)) ErrorLogManager.record(this@MainActivity, "app-size-range", caughtError) else appSizeLookupAttempted.add(entry.id)
                     } finally { connection?.disconnect() }
                 }
                 if (actualSize > 0L) {
@@ -3320,7 +3313,7 @@ class MainActivity : Activity() {
                     if (pkgName.isBlank() || !pkgName.endsWith(".pkg", true)) pkgName = entry.id + ".pkg"
                     val size = probeRemotePkgSize(entry.url)
                     runOnUiThread {
-                        setStatus("تم الاتصال بمصدر الإنترنت. سيُرسل PS4 الحزمة مباشرة من اتصال الهاتف دون انتظار تنزيلها كاملة.")
+                        setStatus("تم تحديد مصدر الحزمة. جارٍ إرسال طلب التثبيت إلى PS4 والتحقق من استجابته...")
                         startDirectInstallFromUrl(entry.url, pkgName, size)
                     }
                 }
@@ -4177,8 +4170,8 @@ class MainActivity : Activity() {
                     }
                     return@Thread
                 }
-                val candidates = hosts.filter { it != savedIp }
-                executor = Executors.newFixedThreadPool(16)
+                val candidates = hosts.filter { it != savedIp }.sortedWith(compareBy<String> { if (it.substringBeforeLast('.') == savedIp.substringBeforeLast('.')) 0 else 1 }.thenBy { kotlin.math.abs((it.substringAfterLast('.').toIntOrNull() ?: 0) - (savedIp.substringAfterLast('.').toIntOrNull() ?: 1)) })
+                executor = Executors.newFixedThreadPool(48)
                 val completion = ExecutorCompletionService<String?>(executor)
                 candidates.forEach { host ->
                     completion.submit(Callable { if (hasFtpService(host, port)) host else null })
@@ -4220,8 +4213,8 @@ class MainActivity : Activity() {
         val socket = Socket()
         return try {
             socket.tcpNoDelay = true
-            socket.connect(InetSocketAddress(host, port), 800)
-            socket.soTimeout = 1200
+            socket.connect(InetSocketAddress(host, port), 250)
+            socket.soTimeout = 350
             val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.ISO_8859_1))
             val writer = socket.getOutputStream()
             fun readFtpReply(): String {
@@ -4778,6 +4771,8 @@ runOnUiThread {
         Thread {
             var server: LocalPkgHttpServer? = null
             var connection: HttpURLConnection? = null
+            var directLastSpeedMb = 0.0
+            var directLastSpeedAt = 0L
             try {
                 // Validate and, when needed, spool a non-seekable SAF source before PS4 starts requesting ranges.
                 openRange(0L, 3L).use { input ->
@@ -4799,12 +4794,19 @@ runOnUiThread {
                     name, size,
                     openRange,
                     { sent, total, speed ->
+                        if (speed > 0.000001) { directLastSpeedMb = speed; directLastSpeedAt = android.os.SystemClock.elapsedRealtime() }
+                        val effectiveSpeed = if (android.os.SystemClock.elapsedRealtime() - directLastSpeedAt <= 2500L) directLastSpeedMb else 0.0
+                        val eta = if (effectiveSpeed > 0.000001) formatEta(kotlin.math.ceil((total - sent).coerceAtLeast(0L) / (effectiveSpeed * 1_048_576.0)).toLong()) else "بانتظار بيانات جديدة..."
                         runOnUiThread {
                             progress.max = 1000
                             progress.progress = ((sent.toDouble() / total.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
-                            val eta = if (speed > 0.000001) formatEta(kotlin.math.ceil((total - sent).coerceAtLeast(0L) / (speed * 1_048_576.0)).toLong()) else "جارٍ حساب الوقت..."
-                            speedText.text = name + "\n" + fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed) + "\n" + tr("الوقت المتبقي: ") + eta
-                            updateTransferNotification(name, ((sent * 100L) / total).toInt(), fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", speed))
+                            transferCurrentSpeedText?.text = String.format(Locale.US, "%.2f MB/s", effectiveSpeed)
+                            transferEtaText?.text = eta
+                            transferPercentText?.text = String.format(Locale.US, "%.1f%%", sent * 100.0 / total.coerceAtLeast(1L))
+                            transferProgressHeader?.visibility = View.VISIBLE
+                            transferMetrics?.visibility = View.VISIBLE
+                            speedText.text = name + "\n" + fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", effectiveSpeed) + "\n" + tr("الوقت المتبقي: ") + eta
+                            updateTransferNotification(name, ((sent * 100L) / total).toInt(), fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", effectiveSpeed))
                         }
                     },
                     {
@@ -4879,9 +4881,12 @@ runOnUiThread {
                     it is java.net.UnknownHostException ||
                         (it.message?.contains("Unable to resolve host", true) == true)
                 }
-                val reason = if (dnsFailure)
-                    "تعذّر الوصول إلى خادم التنزيل بسبب مشكلة DNS، حتى بعد تجربة DNS الاحتياطي."
-                else (e.message ?: "خطأ غير معروف")
+                val refused = generateSequence(e as Throwable?) { it.cause }.take(12).any { it is java.net.ConnectException || it.message?.contains("ECONNREFUSED", true) == true || it.message?.contains("failed to connect", true) == true }
+                val reason = when {
+                    refused -> "Remote Package Installer لا يرد على العنوان " + host + ":12800. تأكد من تشغيله على PS4 وصحة عنوان IP."
+                    dnsFailure -> "تعذّر الوصول إلى خادم التنزيل بسبب مشكلة DNS، حتى بعد تجربة DNS الاحتياطي."
+                    else -> e.message ?: "خطأ غير معروف"
+                }
                 setStatus("فشل بدء التثبيت المباشر:\n" + reason + "\nتحقق من الإنترنت وتشغيل Remote Package Installer على PS4 والمنفذ 12800.")
             } finally {
                 connection?.disconnect()
