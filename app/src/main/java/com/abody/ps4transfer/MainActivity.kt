@@ -1131,8 +1131,8 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this).setTitle("حول PS4 Transfer Pro")
                 .setMessage("PS4 Transfer Pro\nالإصدار: $appVersion\nنقل الملفات وإدارة محتوى PS4 عبر FTP.")
                 .setPositiveButton("إغلاق", null).show()
-        })
-        aboutRow.addView(settingButtonNew("المساعدة") { showUsageGuide() }.apply { minHeight = dp(44); minimumHeight = dp(44); maxLines = 1 })
+        }.apply { minHeight = dp(44); minimumHeight = dp(44); layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(4), dp(5), dp(4), dp(4)) } })
+        aboutRow.addView(settingButtonNew("المساعدة") { showUsageGuide() }.apply { minHeight = dp(44); minimumHeight = dp(44); maxLines = 1; layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(4), dp(5), dp(4), dp(4)) } })
         val walletSupportButton = Button(this).apply {
             text = "ادعمنا"; textSize = 13f; isAllCaps = false
             setTextColor(Color.WHITE); background = rounded(blue, 12f)
