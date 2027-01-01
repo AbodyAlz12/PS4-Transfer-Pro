@@ -128,7 +128,7 @@ class MainActivity : Activity() {
     private val periodicDiscovery = object : Runnable {
         override fun run() {
             if (isFinishing) return
-            if (::pages.isInitialized && pages.size > 4 && (pages[4].parent as View).visibility == View.VISIBLE) renderLocalPkgApps()
+            // Do not rebuild the application list on the discovery timer; refresh is user-triggered.
             if (::ipInput.isInitialized && !discoveryRunning && !queueRunning && !urlDownloadRunning && !phoneCopyRunning && directInstallServer == null && phoneCopyDataSocket == null) discover()
             discoveryHandler.postDelayed(this, 45000L)
         }
@@ -586,7 +586,7 @@ class MainActivity : Activity() {
         val connectionHeader = row().apply { gravity=Gravity.CENTER_VERTICAL; layoutDirection=View.LAYOUT_DIRECTION_RTL; setPadding(0,dp(4),0,dp(4)) }
         connectionHeader.addView(ImageView(this).apply { setImageDrawable(materialIconDrawable("wifi",Color.parseColor("#58A8FF"),24)); layoutParams=LinearLayout.LayoutParams(dp(34),dp(34)).apply{marginStart=dp(8)} })
         val connectionTitleColumn=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
-        connectionTitleColumn.addView(text("متصل بـ PS4",16f,Color.WHITE,true))
+        connectionTitleColumn.addView(text("حالة اتصال PS4",16f,Color.WHITE,true))
         homeConnectionStatus=text("● غير متصل",11f,Color.parseColor("#E0A84E"),true)
         connectionTitleColumn.addView(homeConnectionStatus!!)
         connectionHeader.addView(connectionTitleColumn)
@@ -688,9 +688,9 @@ class MainActivity : Activity() {
 
         val historyCard=outlinedCard()
         val historyHeader=row().apply{gravity=Gravity.CENTER_VERTICAL;layoutDirection=View.LAYOUT_DIRECTION_RTL}
-        historyHeader.addView(text("آخر عمليات النقل",15f,Color.WHITE,true).apply{maxLines=2;layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
-        val historyAll=smallBtn("عرض الكل"){showHistory()}.apply{ textSize=11f; minHeight=0; minimumHeight=dp(40); setPadding(dp(8),dp(4),dp(8),dp(4)) }
-        historyHeader.addView(historyAll,LinearLayout.LayoutParams(dp(88),dp(44)))
+        historyHeader.addView(text("آخر عمليات النقل",15f,Color.WHITE,true).apply{maxLines=1;layoutParams=LinearLayout.LayoutParams(0,-2,1f)})
+        val historyAll=smallBtn("عرض الكل"){showHistory()}.apply{ textSize=11f; minHeight=dp(40); minimumHeight=dp(40); setPadding(dp(8),dp(4),dp(8),dp(4)) }
+        historyHeader.addView(historyAll,LinearLayout.LayoutParams(dp(88),dp(40)))
         historyCard.addView(historyHeader)
         homeHistoryBox=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL};historyCard.addView(homeHistoryBox!!)
         home.addView(historyCard)
@@ -1190,7 +1190,7 @@ class MainActivity : Activity() {
         // ===== شريط القوائم تحت =====
         navContainer = FrameLayout(this).apply {
             background = GradientDrawable().apply { setColor(Color.parseColor("#071329")); cornerRadii = floatArrayOf(dp(18).toFloat(),dp(18).toFloat(),dp(18).toFloat(),dp(18).toFloat(),0f,0f,0f,0f); setStroke(dp(1),Color.parseColor("#1B3457")) }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(68))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(82))
         }
         val indicator = View(this).apply { visibility = View.GONE }
         navIndicator = indicator
@@ -1208,10 +1208,10 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
-                    setMargins(dp(3), dp(2), dp(3), dp(2))
+                    setMargins(dp(3), dp(1), dp(3), dp(1))
                 }
-                setPadding(dp(2), dp(3), dp(2), dp(4))
-                background = rounded(Color.TRANSPARENT, 12f)
+                setPadding(dp(2), dp(2), dp(2), dp(2))
+                background = rounded(Color.TRANSPARENT, 16f)
             }
             val iconView = ImageView(this).apply {
                 setImageDrawable(materialIconDrawable(icons[i], gray, 21))
@@ -1223,7 +1223,8 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 includeFontPadding = true
                 maxLines = 1
-                layoutParams = LinearLayout.LayoutParams(-1, -2)
+                minHeight = dp(20)
+                layoutParams = LinearLayout.LayoutParams(-1, dp(22))
             }
             item.addView(iconView)
             item.addView(labelView)
@@ -1265,9 +1266,7 @@ class MainActivity : Activity() {
         }
         root.requestApplyInsets()
         showPage(0)
-        // Refresh tracked upstream PS4 app releases on every app launch.
-        // This runs on a worker thread and keeps the cached catalogue available offline.
-        refreshPs4AppCatalog(force = true)
+        // Catalogue refresh is manual; opening the app must not trigger a network reload.
         val splashLayer = FrameLayout(this).apply { setBackgroundColor(bg); alpha = 1f }
         val splashLogo = createBoxLogoView().apply { alpha = 0.32f; scaleX = 0.82f; scaleY = 0.82f }
         splashLayer.addView(splashLogo, FrameLayout.LayoutParams(230, 230, Gravity.CENTER))
@@ -1773,8 +1772,10 @@ class MainActivity : Activity() {
         val phoneSelected = showingPhoneFiles
         phoneSourceTab.setTextColor(if (phoneSelected) Color.WHITE else gray)
         ps4SourceTab.setTextColor(if (!phoneSelected) Color.WHITE else gray)
-        phoneSourceTab.paintFlags = if (phoneSelected) phoneSourceTab.paintFlags or Paint.UNDERLINE_TEXT_FLAG else phoneSourceTab.paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
-        ps4SourceTab.paintFlags = if (!phoneSelected) ps4SourceTab.paintFlags or Paint.UNDERLINE_TEXT_FLAG else ps4SourceTab.paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
+        phoneSourceTab.paintFlags = phoneSourceTab.paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
+        ps4SourceTab.paintFlags = ps4SourceTab.paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
+        phoneSourceTab.background = rounded(if (phoneSelected) Color.parseColor("#075BD5") else surfaceAlt, 12f)
+        ps4SourceTab.background = rounded(if (!phoneSelected) Color.parseColor("#075BD5") else surfaceAlt, 12f)
     }
 
     private fun loadPs4Apps(): MutableList<Ps4AppEntry> {
@@ -3491,8 +3492,10 @@ class MainActivity : Activity() {
             for(i in navBtns.indices){
                 val selected=i==navIndex
                 navBtns[i].setTextColor(if(selected)Color.WHITE else Color.parseColor("#C7D2E2"))
-                navBtns[i].background=rounded(if(selected)Color.parseColor("#16345D")else Color.TRANSPARENT,12f)
-                navBtns[i].setCompoundDrawables(null,materialIconDrawable(listOf("settings","folder","apps","upload")[i],if(selected)Color.WHITE else Color.parseColor("#C7D2E2"),21),null,null)
+                navBtns[i].background=rounded(Color.TRANSPARENT,12f)
+                val item = navBtns[i].parent as? LinearLayout
+                item?.background = rounded(if(selected)Color.parseColor("#16345D")else Color.TRANSPARENT,16f)
+                (item?.getChildAt(0) as? ImageView)?.setImageDrawable(materialIconDrawable(listOf("settings","folder","apps","upload")[i],if(selected)Color.WHITE else Color.parseColor("#C7D2E2"),22))
             }
             moveNavIndicator(navIndex,true)
         }
@@ -7023,7 +7026,7 @@ runOnUiThread {
         super.onResume()
         AppUpdateManager.installPending(this)
         if (::pages.isInitialized && pages.size > 2 && (pages[2].parent as View).visibility == View.VISIBLE && showingPhoneFiles && hasPhoneStorageAccess()) showPhoneFiles()
-        if (::pages.isInitialized && pages.size > 4 && (pages[4].parent as View).visibility == View.VISIBLE) renderLocalPkgApps()
+        // Preserve the application list and scroll position when returning from another activity.
         discoveryHandler.removeCallbacks(periodicDiscovery)
         discoveryHandler.postDelayed(periodicDiscovery, 1500L)
     }
