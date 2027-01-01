@@ -2962,51 +2962,89 @@ class MainActivity : Activity() {
             }.setNegativeButton("إغلاق", null))
     }
 
+    private var ps4DetailsOverlay: View? = null
+
+    private fun closePs4AppDetails() {
+        val overlay = ps4DetailsOverlay ?: return
+        (overlay.parent as? ViewGroup)?.removeView(overlay)
+        ps4DetailsOverlay = null
+    }
+
+    override fun onBackPressed() {
+        if (ps4DetailsOverlay != null) {
+            closePs4AppDetails()
+            return
+        }
+        super.onBackPressed()
+    }
+
     private fun showPs4AppDetails(entry: Ps4AppEntry) {
+        closePs4AppDetails()
         val sourceOnly = isPs4AppSourceOnly(entry)
+        val screen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setBackgroundColor(Color.parseColor("#071329"))
+            isFocusableInTouchMode = true
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(18), dp(8), dp(18), dp(8))
+            setPadding(dp(16), dp(12), dp(16), dp(24))
         }
+        val back = smallBtn("رجوع إلى جميع التطبيقات") { closePs4AppDetails() }.apply {
+            textSize = 14f
+            minHeight = dp(48); minimumHeight = dp(48)
+            background = rounded(Color.parseColor("#142B4B"), 14f)
+            layoutParams = LinearLayout.LayoutParams(-1, dp(50)).apply { bottomMargin = dp(14) }
+        }
+        details.addView(back)
         val cover = ImageView(this).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
-            background = rounded(Color.parseColor("#10233D"), 16f)
-            setImageDrawable(materialIconDrawable("apps", Color.parseColor("#65C8FF"), 34))
-            layoutParams = LinearLayout.LayoutParams(-1, dp(164)).apply {
-                bottomMargin = dp(14)
-            }
+            background = rounded(Color.parseColor("#10233D"), 18f)
+            setImageDrawable(materialIconDrawable("apps", Color.parseColor("#65C8FF"), 42))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(260)).apply { bottomMargin = dp(18) }
             contentDescription = entry.name
         }
         details.addView(cover)
         loadPs4AppCover(entry.id, cover)
-
-        details.addView(text(entry.name, 19f, Color.WHITE, true).apply {
+        details.addView(text(entry.name, 22f, Color.WHITE, true).apply {
             gravity = Gravity.END
-            maxLines = 2
-            setPadding(0, 0, 0, dp(8))
+            maxLines = 3
+            setPadding(dp(2), 0, dp(2), dp(10))
         })
-        details.addView(text(entry.description, 13f, Color.parseColor("#C4D4E8"), false).apply {
+        details.addView(text(entry.description, 14f, Color.parseColor("#C4D4E8"), false).apply {
             gravity = Gravity.END
-            setPadding(0, 0, 0, dp(14))
+            setPadding(dp(2), 0, dp(2), dp(18))
         })
-
         val infoCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(Color.parseColor("#0B1B36"), 14f)
-            setPadding(dp(13), dp(11), dp(13), dp(11))
+            background = rounded(Color.parseColor("#0B1B36"), 16f).apply {
+                setStroke(dp(1), Color.parseColor("#244B78"))
+            }
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) }
         }
+        infoCard.addView(text("معلومات التطبيق", 15f, Color.parseColor("#65C8FF"), true).apply {
+            gravity = Gravity.END
+            setPadding(0, 0, 0, dp(7))
+        })
         fun addInfoRow(label: String, value: String) {
             if (value.isBlank()) return
             val line = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
-                setPadding(0, dp(5), 0, dp(5))
+                setPadding(0, dp(7), 0, dp(7))
             }
-            line.addView(text(label, 12f, Color.parseColor("#79BFFF"), true))
-            line.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(8), 1) })
-            line.addView(text(value, 12f, Color.WHITE, false).apply {
+            line.addView(text(label, 13f, Color.parseColor("#79BFFF"), true))
+            line.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(10), 1) })
+            line.addView(text(value, 13f, Color.WHITE, false).apply {
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
                 gravity = Gravity.END
                 textDirection = View.TEXT_DIRECTION_FIRST_STRONG
@@ -3020,23 +3058,31 @@ class MainActivity : Activity() {
         addInfoRow("المصدر", sourceLabel)
         details.addView(infoCard)
 
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("تفاصيل التطبيق")
-            .setView(details)
-            .setPositiveButton(if (sourceOnly) "فتح المصدر" else "تثبيت") { _, _ ->
-                if (sourceOnly) openPs4AppSource(entry) else showPs4AppInstallTarget(entry)
-            }
-            .setNeutralButton("خيارات") { _, _ -> showPs4AppActions(entry) }
-            .setNegativeButton("إغلاق", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.window?.setBackgroundDrawable(rounded(Color.parseColor("#071329"), 22f).apply {
-                setStroke(dp(1), Color.parseColor("#287BC8"))
+        fun actionButton(label: String, primary: Boolean, action: () -> Unit) {
+            details.addView(smallBtn(label, action).apply {
+                textSize = 15f
+                minHeight = dp(54); minimumHeight = dp(54)
+                background = rounded(if (primary) Color.parseColor("#087CC4") else Color.parseColor("#142B4B"), 15f).apply {
+                    setStroke(dp(1), if (primary) Color.parseColor("#45B8F5") else Color.parseColor("#28517C"))
+                }
+                setTextColor(Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams(-1, dp(56)).apply { bottomMargin = dp(10) }
             })
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(Color.parseColor("#65C8FF"))
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(Color.parseColor("#B8D9F8"))
         }
-        dialog.show()
+        actionButton(if (sourceOnly) "فتح المصدر الرسمي" else "تثبيت التطبيق", true) {
+            closePs4AppDetails()
+            if (sourceOnly) openPs4AppSource(entry) else showPs4AppInstallTarget(entry)
+        }
+        actionButton("خيارات التطبيق", false) {
+            closePs4AppDetails()
+            showPs4AppActions(entry)
+        }
+        scroll.addView(details)
+        screen.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val content = findViewById<ViewGroup>(android.R.id.content)
+        content.addView(screen, ViewGroup.LayoutParams(-1, -1))
+        ps4DetailsOverlay = screen
+        screen.requestFocus()
     }
 
     private fun showPs4AppInstallTarget(entry: Ps4AppEntry) {
