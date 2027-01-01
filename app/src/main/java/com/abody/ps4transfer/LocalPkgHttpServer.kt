@@ -197,7 +197,7 @@ class LocalPkgHttpServer(
                         "bytes=$rangeBytes; read_ms=${rangeReadNanos / 1_000_000}; write_ms=${rangeWriteNanos / 1_000_000}; read_calls=$rangeReadCalls; write_calls=$rangeWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - rangeStartedNanos) / 1_000_000}; range_start=$start; range_end=$end")
                 }
             } catch (caughtError: Exception) {
-                onDiagnostic("pkg-http-range-transfer", caughtError, "range_start=$start; range_end=$end; bytes=$rangeBytes")
+                onDiagnostic("pkg-http-range-transfer", caughtError, "A client may close a range request early; a later range can retry it.")
                 // A client may close a range request early; a later range can retry it.
             } finally {
                 activeSockets.remove(client)
