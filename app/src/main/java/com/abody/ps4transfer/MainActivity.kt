@@ -1066,7 +1066,7 @@ class MainActivity : Activity() {
                 }
             })
         })
-        speedCard.addView(settingCaptionNew("⁦0⁩ = بدون حد، ومن ⁦1⁩ إلى ⁦50 MB/s⁩.").apply { textDirection = View.TEXT_DIRECTION_FIRST_STRONG })
+        speedCard.addView(settingCaptionNew("0 = بدون حد، ومن 1 إلى 50 MB/s").apply { textDirection = View.TEXT_DIRECTION_LTR; gravity = Gravity.START })
         settings.addView(speedCard)
 
         val appearance = settingCardNew("palette", "المظهر")
