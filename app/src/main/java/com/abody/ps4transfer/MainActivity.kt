@@ -2964,16 +2964,79 @@ class MainActivity : Activity() {
 
     private fun showPs4AppDetails(entry: Ps4AppEntry) {
         val sourceOnly = isPs4AppSourceOnly(entry)
-        val message = entry.description + "\n\nالتصنيف: " + entry.category +
-            "\nالإصدار: " + entry.version + "\nالحجم: " +
-            appSizeLabel(entry) +
-            "\nالمصدر: " + (if (sourceOnly) "صفحة المشروع الرسمية (لا يوجد رابط PKG مباشر)" else if (entry.url.isNotBlank()) "رابط PKG مباشر" else "ملف محفوظ على الهاتف")
-        showDarkDialog(AlertDialog.Builder(this).setTitle(entry.name).setMessage(message)
+        val details = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+        }
+        val cover = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = rounded(Color.parseColor("#10233D"), 16f)
+            setImageDrawable(materialIconDrawable("apps", Color.parseColor("#65C8FF"), 34))
+            layoutParams = LinearLayout.LayoutParams(-1, dp(164)).apply {
+                bottomMargin = dp(14)
+            }
+            contentDescription = entry.name
+        }
+        details.addView(cover)
+        loadPs4AppCover(entry.id, cover)
+
+        details.addView(text(entry.name, 19f, Color.WHITE, true).apply {
+            gravity = Gravity.END
+            maxLines = 2
+            setPadding(0, 0, 0, dp(8))
+        })
+        details.addView(text(entry.description, 13f, Color.parseColor("#C4D4E8"), false).apply {
+            gravity = Gravity.END
+            setPadding(0, 0, 0, dp(14))
+        })
+
+        val infoCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Color.parseColor("#0B1B36"), 14f)
+            setPadding(dp(13), dp(11), dp(13), dp(11))
+        }
+        fun addInfoRow(label: String, value: String) {
+            if (value.isBlank()) return
+            val line = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                setPadding(0, dp(5), 0, dp(5))
+            }
+            line.addView(text(label, 12f, Color.parseColor("#79BFFF"), true))
+            line.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(dp(8), 1) })
+            line.addView(text(value, 12f, Color.WHITE, false).apply {
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                gravity = Gravity.END
+                textDirection = View.TEXT_DIRECTION_FIRST_STRONG
+            })
+            infoCard.addView(line)
+        }
+        addInfoRow("التصنيف", entry.category)
+        addInfoRow("الإصدار", entry.version)
+        addInfoRow("الحجم", appSizeLabel(entry))
+        val sourceLabel = if (sourceOnly) "صفحة المشروع الرسمية" else if (entry.url.isNotBlank()) "رابط PKG مباشر" else if (entry.uri.isNotBlank()) "ملف محفوظ على الهاتف" else ""
+        addInfoRow("المصدر", sourceLabel)
+        details.addView(infoCard)
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("تفاصيل التطبيق")
+            .setView(details)
             .setPositiveButton(if (sourceOnly) "فتح المصدر" else "تثبيت") { _, _ ->
                 if (sourceOnly) openPs4AppSource(entry) else showPs4AppInstallTarget(entry)
             }
             .setNeutralButton("خيارات") { _, _ -> showPs4AppActions(entry) }
-            .setNegativeButton("إغلاق", null))
+            .setNegativeButton("إغلاق", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(rounded(Color.parseColor("#071329"), 22f).apply {
+                setStroke(dp(1), Color.parseColor("#287BC8"))
+            })
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(Color.parseColor("#65C8FF"))
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(Color.parseColor("#B8D9F8"))
+        }
+        dialog.show()
     }
 
     private fun showPs4AppInstallTarget(entry: Ps4AppEntry) {
