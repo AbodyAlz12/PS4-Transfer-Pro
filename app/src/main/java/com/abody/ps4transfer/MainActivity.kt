@@ -553,6 +553,11 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         CrashReporter.install(applicationContext)
         val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        // Remove an old saved low-speed cap once for this performance update.
+        // Users can still choose a new cap manually from Settings afterwards.
+        if (!prefs.getBoolean("speed_limit_reset_734", false)) {
+            prefs.edit().putInt("transfer_limit_mbps", 0).putBoolean("speed_limit_reset_734", true).apply()
+        }
         fileGridMode = prefs.getBoolean("file_grid_mode", true)
         ps4AppsGridMode = prefs.getBoolean("ps4_apps_grid_mode", false)
         phoneTreeUri = null
