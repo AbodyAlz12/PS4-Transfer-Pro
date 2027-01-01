@@ -29,7 +29,8 @@ object CrashReporter {
                 }.toString()
                 File(appContext.filesDir, LOG_NAME).writeText(trace, Charsets.UTF_8)
                 ErrorLogManager.record(appContext, "uncaught-crash", error, trace)
-            } catch (_: Throwable) {
+            } catch (caughtError: Throwable) {
+                ErrorLogManager.record(appContext, "crash-report-write", caughtError)
             } finally {
                 if (previous != null) previous.uncaughtException(thread, error)
                 else {
@@ -43,7 +44,7 @@ object CrashReporter {
     fun showPending(activity: Activity) {
         val log = File(activity.filesDir, LOG_NAME)
         if (log.isFile && log.length() > 0L) {
-            val preview = try { log.readText(Charsets.UTF_8).take(3000) } catch (_: Exception) { "تعذرت قراءة سجل الانهيار." }
+            val preview = try { log.readText(Charsets.UTF_8).take(3000) } catch (caughtError: Exception) { ErrorLogManager.record(activity, "crash-report-preview-read", caughtError); "تعذرت قراءة سجل الانهيار." }
             AlertDialog.Builder(activity)
                 .setTitle("تم حفظ سجل انهيار سابق")
                 .setMessage(preview)
