@@ -6884,6 +6884,28 @@ runOnUiThread {
                     runOnUiThread {
                         if (showingPhoneFiles || currentPath != requestedPath || renderGeneration != remoteFilesRenderGeneration) return@runOnUiThread
                         filesBox.removeAllViews()
+                        val folderCount = sorted.count { it.second }
+                        val pkgEntries = sorted.filter { !it.second && it.first.endsWith(".pkg", true) }
+                        val pkgBytes = pkgEntries.sumOf { it.third.coerceAtLeast(0L) }
+                        val summary = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            layoutDirection = View.LAYOUT_DIRECTION_RTL
+                            gravity = Gravity.CENTER_VERTICAL
+                            background = rounded(Color.parseColor("#0D203A"), 13f)
+                            setPadding(dp(11), dp(10), dp(11), dp(10))
+                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) }
+                        }
+                        fun statCell(label: String, value: String): LinearLayout = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            gravity = Gravity.CENTER
+                            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                            addView(text(value, 14f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+                            addView(text(label, 9f, Color.parseColor("#8EACD0"), false).apply { gravity = Gravity.CENTER; maxLines = 1 })
+                        }
+                        summary.addView(statCell("المجلدات", folderCount.toString()))
+                        summary.addView(statCell("ملفات PKG", pkgEntries.size.toString()))
+                        summary.addView(statCell("حجم PKG", fmt(pkgBytes)))
+                        filesBox.addView(summary)
                         var gridRow: LinearLayout? = null
                         var gridCount = 0
                         var renderedCount = 0
