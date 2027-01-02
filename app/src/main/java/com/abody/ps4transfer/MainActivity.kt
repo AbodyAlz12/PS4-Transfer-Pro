@@ -4808,6 +4808,7 @@ runOnUiThread {
                         liveTransferAverageSpeed = averageSpeed
                         if (liveTransferStartedAt == 0L) liveTransferStartedAt = now
                         runOnUiThread {
+                            progress.visibility = View.VISIBLE
                             progress.max = 1000
                             progress.progress = ((sent.toDouble() / total.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
                             transferCurrentSpeedText?.text = String.format(Locale.US, "%.2f MB/s", currentSpeed / 1_048_576.0)
@@ -5420,7 +5421,7 @@ runOnUiThread {
                 queueStatsBox.addView(cell)
             }
             val currentTask = snapshot.firstOrNull { it.state == "running" }
-            val hasActiveTransfer = currentTask != null
+            val hasActiveTransfer = currentTask != null || directInstallServer != null
             transferProgressHeader?.visibility = if (hasActiveTransfer) View.VISIBLE else View.GONE
             progress.visibility = if (hasActiveTransfer) View.VISIBLE else View.GONE
             transferMetrics?.visibility = if (hasActiveTransfer) View.VISIBLE else View.GONE
