@@ -24,7 +24,8 @@ class LocalPkgHttpServer(
     private val onProgress: (Long, Long, Double, Double) -> Unit,
     private val onComplete: () -> Unit,
     private val onStopped: () -> Unit,
-    private val onDiagnostic: (String, Throwable?, String) -> Unit = { _, _, _ -> }
+    private val onDiagnostic: (String, Throwable?, String) -> Unit = { _, _, _ -> },
+    private val onFirstRange: () -> Unit = {}
 ) : Closeable {
     private val server = ServerSocket()
     private val workers = Executors.newFixedThreadPool(8) { runnable ->
@@ -39,6 +40,7 @@ class LocalPkgHttpServer(
     private val lastWireSampleBytes = java.util.concurrent.atomic.AtomicLong(0L)
     @Volatile private var lastWireSampleAt = 0L
     private val rangeRequestCount = java.util.concurrent.atomic.AtomicLong(0L)
+    private val firstRangeReported = java.util.concurrent.atomic.AtomicBoolean(false)
     private val coverage = TreeMap<Long, Long>()
     private val coverageLock = java.lang.Object()
     private val pauseLock = java.lang.Object()
@@ -162,6 +164,10 @@ class LocalPkgHttpServer(
                         break
                     }
                     val (start, end, partial) = range
+                    if (method == "GET" && partial && firstRangeReported.compareAndSet(false, true)) {
+                        try { onFirstRange() }
+                        catch (caughtError: Exception) { onDiagnostic("pkg-http-first-range-callback", caughtError, "") }
+                    }
                     val length = end - start + 1L
                     val status = if (partial) "206 Partial Content" else "200 OK"
                     val connectionHeader = if (keepAlive) "keep-alive" else "close"
