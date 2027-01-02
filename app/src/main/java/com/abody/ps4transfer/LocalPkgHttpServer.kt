@@ -118,6 +118,7 @@ class LocalPkgHttpServer(
                 client.soTimeout = 15000
                 val reader = BufferedReader(InputStreamReader(client.getInputStream(), Charsets.ISO_8859_1))
                 val output = client.getOutputStream()
+                var retainedSeekableSource: java.io.FileInputStream? = null
                 while (running && !TransferRuntime.cancelRequested) {
                     val request = try { reader.readLine() } catch (_: SocketTimeoutException) { break } ?: break
                     if (request.isBlank()) continue
@@ -186,9 +187,16 @@ class LocalPkgHttpServer(
                     var rangeBytes = 0L
                     val rangeStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
                     val sourceOpenStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
-                    val source = openFile(start, end)
+                    val source = retainedSeekableSource?.also { it.channel.position(start) } ?: openFile(start, end).also {
+                        if (it is java.io.FileInputStream) {
+                            it.channel.position(start)
+                            retainedSeekableSource = it
+                        }
+                    }
+                    val retainSource = source is java.io.FileInputStream
                     val rangeOpenNanos = android.os.SystemClock.elapsedRealtimeNanos() - sourceOpenStartedNanos
-                    source.use { input ->
+                    try {
+                        val input = source
                         val buffer = ByteArray(512 * 1024)
                         var remaining = length
                         var position = start
@@ -219,7 +227,11 @@ class LocalPkgHttpServer(
                         rangeWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - flushStartedNanos
                         if (remaining == 0L) lastActivity = System.currentTimeMillis()
                         onDiagnostic("pkg-http-range-io-metrics", null,
-                            "request=$requestNumber; bytes=$rangeBytes; requested_bytes=$length; open_ms=${rangeOpenNanos / 1_000_000}; read_ms=${rangeReadNanos / 1_000_000}; write_ms=${rangeWriteNanos / 1_000_000}; read_calls=$rangeReadCalls; write_calls=$rangeWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - rangeStartedNanos) / 1_000_000}; range_start=$start; range_end=$end; buffer_bytes=524288; keep_alive=$keepAlive")
+                            "request=$requestNumber; bytes=$rangeBytes; requested_bytes=$length; open_ms=${rangeOpenNanos / 1_000_000}; read_ms=${rangeReadNanos / 1_000_000}; write_ms=${rangeWriteNanos / 1_000_000}; read_calls=$rangeReadCalls; write_calls=$rangeWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - rangeStartedNanos) / 1_000_000}; range_start=$start; range_end=$end; buffer_bytes=524288; keep_alive=$keepAlive; source_reused=$retainSource")
+                    } finally {
+                        if (!retainSource) try { source.close() } catch (closeError: Exception) {
+                            onDiagnostic("pkg-http-source-close", closeError, "request=$requestNumber")
+                        }
                     }
                     if (!keepAlive) break
                 }
@@ -227,6 +239,9 @@ class LocalPkgHttpServer(
                 if (caughtError !is SocketTimeoutException)
                     onDiagnostic("pkg-http-range-transfer", caughtError, "A client may close a range request early; a later range can retry it.")
             } finally {
+                try { retainedSeekableSource?.close() } catch (closeError: Exception) {
+                    onDiagnostic("pkg-http-retained-source-close", closeError, "")
+                }
                 activeSockets.remove(client)
             }
         }
