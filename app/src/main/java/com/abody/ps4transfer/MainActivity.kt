@@ -2815,6 +2815,10 @@ class MainActivity : Activity() {
     }
 
     private fun renderLocalPkgApps() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            discoveryHandler.post { if (!isFinishing && !isDestroyed) renderLocalPkgApps() }
+            return
+        }
         if (!::ps4AppsBox.isInitialized || !::ps4AppsCategoryBar.isInitialized) return
         val generation = ++ps4AppsRenderGeneration
         localPkgCardViewCache.values.forEach { (it.parent as? ViewGroup)?.removeView(it) }
@@ -4114,6 +4118,10 @@ class MainActivity : Activity() {
     }
 
     private fun showPage(index: Int) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            discoveryHandler.post { if (!isFinishing && !isDestroyed) showPage(index) }
+            return
+        }
         if (index !in pages.indices) return
         historyDialog?.dismiss(); historyDialog = null
         navigationCount++
@@ -8001,6 +8009,10 @@ runOnUiThread {
     }
 
     private fun renderHomeHistory(){
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            discoveryHandler.post { if (!isFinishing && !isDestroyed) renderHomeHistory() }
+            return
+        }
         val box=homeHistoryBox?:return
         box.removeAllViews()
         val items=getSharedPreferences("ps4",MODE_PRIVATE).getStringSet("transfer_history",emptySet())?.toList()
