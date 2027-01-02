@@ -5043,7 +5043,9 @@ runOnUiThread {
                     homeConnectionStatus?.text = "● RPI استجاب"
                     homeConnectionStatus?.setTextColor(Color.parseColor("#34D399"))
                 }
-                activeTransferNameText?.text = "جارٍ إرسال " + name + " إلى PS4"
+                runOnUiThread {
+                    activeTransferNameText?.text = "جارٍ إرسال " + name + " إلى PS4"
+                }
                 setStatus("قبل PS4 طلب التثبيت. جارٍ إرسال " + name + " من الهاتف؛ يمكنك مغادرة واجهة التطبيق وسيستمر الإرسال بالخلفية ما دامت خدمة النقل تعمل.")
                 runOnUiThread { progress.progress = 0; speedText.text = name + "\n" + fmt(0L) + " / " + fmt(size) }
                 updateTransferNotification(name, 0, fmt(0L) + " / " + fmt(size) + " • Starting")
