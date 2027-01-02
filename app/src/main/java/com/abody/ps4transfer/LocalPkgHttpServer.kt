@@ -210,8 +210,7 @@ class LocalPkgHttpServer(
                     }
                     val sourceReused = !openedForThisServer
                     val rangeOpenNanos = if (sourceReused) 0L else android.os.SystemClock.elapsedRealtimeNanos() - sourceOpenStartedNanos
-                    try {
-                        val sourceChannel = source.channel
+                    val sourceChannel = source.channel
                         val buffer = ByteArray(512 * 1024)
                         var remaining = length
                         var position = start
@@ -247,7 +246,6 @@ class LocalPkgHttpServer(
                         if (remaining == 0L) lastActivity = System.currentTimeMillis()
                         onDiagnostic("pkg-http-range-io-metrics", null,
                             "request=$requestNumber; bytes=$rangeBytes; requested_bytes=$length; source_open_ms=${rangeOpenNanos / 1_000_000}; read_ms=${rangeReadNanos / 1_000_000}; write_ms=${rangeWriteNanos / 1_000_000}; read_calls=$rangeReadCalls; write_calls=$rangeWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - rangeStartedNanos) / 1_000_000}; range_start=$start; range_end=$end; buffer_bytes=524288; keep_alive=$keepAlive; source_reused=$sourceReused")
-                    }
                     if (!keepAlive) break
                 }
             } catch (caughtError: Exception) {
