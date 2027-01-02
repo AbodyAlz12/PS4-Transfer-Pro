@@ -239,7 +239,9 @@ class MainActivity : Activity() {
             val remaining = (liveTransferTotal - liveTransferSent).coerceAtLeast(0L)
             val eta = if (TransferRuntime.paused) "متوقف مؤقتاً"
                 else if (speed > 1.0 && remaining > 0L) formatEta(kotlin.math.ceil(remaining / speed).toLong())
-                else if (remaining == 0L) "0 ثانية" else "بانتظار بيانات جديدة..."
+                else if (remaining == 0L) "0 ثانية"
+                else if (liveTransferSent <= 0L) "بانتظار PS4 لطلب الملف..."
+                else "بانتظار بيانات جديدة..."
             val percent = if (liveTransferTotal > 0L) (liveTransferSent * 100L / liveTransferTotal).toInt().coerceIn(0, 100) else 0
             val elapsedSeconds = ((now - liveTransferStartedAt).coerceAtLeast(1L) / 1000.0)
             val average = if (liveTransferAverageSpeed > 0.0) liveTransferAverageSpeed
@@ -250,7 +252,7 @@ class MainActivity : Activity() {
             transferAverageText?.text = if (liveTransferStartedAt > 0L) String.format(Locale.US, "%.2f MB/s", average / 1048576.0) else "—"
             transferFilesText?.text = if (directInstallServer != null) "1" else synchronized(queueLock) { transferQueue.count { it.state == "queued" || it.state == "running" || it.state == "paused" }.toString() }
             if (::progress.isInitialized) { progress.max = 1000; progress.progress = if (liveTransferTotal > 0L) (liveTransferSent * 1000L / liveTransferTotal).toInt().coerceIn(0, 1000) else 0 }
-            speedText.text = liveTransferName
+            speedText.text = if (liveTransferSent <= 0L && speed <= 1.0) "$liveTransferName • بانتظار PS4 لطلب الملف" else liveTransferName
             transferCurrentSpeedText?.text = String.format(Locale.US, "%.2f MB/s", speed / 1048576.0)
             activeTransferNameText?.text = liveTransferName
             liveSpeedHandler.postDelayed(this, 1000L)
@@ -5009,7 +5011,7 @@ runOnUiThread {
                             progress.progress = ((sent.toDouble() / total.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
                             transferCurrentSpeedText?.text = String.format(Locale.US, "%.2f MB/s", currentSpeed / 1_048_576.0)
                             transferAverageText?.text = String.format(Locale.US, "%.2f MB/s", averageSpeed / 1_048_576.0)
-                            transferEtaText?.text = if (currentSpeed > 1.0) formatEta(kotlin.math.ceil((total - sent).coerceAtLeast(0L) / currentSpeed).toLong()) else "بانتظار بيانات من PS4..."
+                            transferEtaText?.text = if (currentSpeed > 1.0) formatEta(kotlin.math.ceil((total - sent).coerceAtLeast(0L) / currentSpeed).toLong()) else if (sent <= 0L) "بانتظار PS4 لطلب الملف..." else "بانتظار بيانات من PS4..."
                             transferPercentText?.text = String.format(Locale.US, "%.1f%%", sent * 100.0 / total.coerceAtLeast(1L))
                             transferFilesText?.text = "1"
                             transferProgressHeader?.visibility = View.VISIBLE
