@@ -163,8 +163,8 @@ object AppUpdateManager {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            prefs.edit().putBoolean("pending_app_update_install", false).apply()
             activity.startActivity(install)
+            prefs.edit().putBoolean("pending_app_update_install", false).apply()
         } catch (error: Exception) {
             ErrorLogManager.record(activity, "app-update-launch-installer", error)
             Toast.makeText(activity, error.message ?: "تعذر فتح مثبت التحديث.", Toast.LENGTH_LONG).show()
