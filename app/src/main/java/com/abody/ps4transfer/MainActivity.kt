@@ -272,6 +272,7 @@ class MainActivity : Activity() {
     private val localPkgCacheLock = java.lang.Object()
     private var localPkgCacheUri: String = ""
     private var localPkgCacheFile: File? = null
+    @Volatile private var remoteDirectInstallTemp: File? = null
 
     private fun clearLocalPkgCache() {
         synchronized(localPkgCacheLock) {
@@ -4831,6 +4832,8 @@ runOnUiThread {
                     {
                         clearRemotePkgCache()
                         clearLocalPkgCache()
+                        try { remoteDirectInstallTemp?.delete() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "remote-direct-temp-cleanup", caughtError) }
+                        remoteDirectInstallTemp = null
                         runOnUiThread {
                             if (directInstallServer === server) {
                                 directInstallServer = null
@@ -4907,6 +4910,8 @@ runOnUiThread {
                 server?.close()
                 clearRemotePkgCache()
                 clearLocalPkgCache()
+                try { remoteDirectInstallTemp?.delete() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "remote-direct-temp-cleanup", caughtError) }
+                remoteDirectInstallTemp = null
                 val dnsFailure = generateSequence(e as Throwable?) { it.cause }.any {
                     it is java.net.UnknownHostException ||
                         (it.message?.contains("Unable to resolve host", true) == true)
@@ -5037,12 +5042,59 @@ runOnUiThread {
             .show()
     }
 
+    private fun downloadRemotePkgForDirectInstall(name: String, size: Long) {
+        if (size <= 0L) { setStatus("حجم ملف PKG على PS4 غير معروف؛ تعذر التثبيت المباشر."); return }
+        if (queueRunning || directInstallServer != null || urlDownloadRunning || phoneCopyRunning) {
+            setStatus("أنه عملية النقل الحالية أولاً قبل تثبيت ملف PS4.")
+            return
+        }
+        val remotePath = currentPath.trimEnd('/') + "/" + safeRemoteName(name)
+        setStatus("جارٍ تجهيز نسخة محلية من ملف PKG الموجود على PS4 للتثبيت...")
+        Thread {
+            val temp = File(cacheDir, "ps4-remote-direct-" + UUID.randomUUID().toString() + ".pkg")
+            try {
+                ftp { f ->
+                    val data = f.data()
+                    try {
+                        val response = f.send("RETR " + remotePath)
+                        if (!response.startsWith("1")) throw Exception("رفض FTP قراءة ملف PKG من PS4: " + response)
+                        data.getInputStream().use { input ->
+                            FileOutputStream(temp).use { output ->
+                                val buffer = ByteArray(512 * 1024)
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    if (count > 0) output.write(buffer, 0, count)
+                                }
+                                output.flush()
+                            }
+                        }
+                        val completion = f.readReply()
+                        if (!completion.startsWith("2")) throw Exception("لم يكتمل تنزيل ملف PKG من PS4: " + completion)
+                    } finally { try { data.close() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "remote-pkg-data-close", caughtError) } }
+                }
+                if (!temp.isFile || temp.length() != size) throw Exception("حجم النسخة المنقولة من PS4 لا يطابق الحجم المسجل.")
+                FileInputStream(temp).use { input ->
+                    val magic = ByteArray(4)
+                    if (input.read(magic) != 4 || magic[0] != 0x7f.toByte() || magic[1] != 0x43.toByte() ||
+                        magic[2] != 0x4e.toByte() || magic[3] != 0x54.toByte())
+                        throw Exception("الملف الموجود على PS4 ليس حزمة PKG صالحة.")
+                }
+                remoteDirectInstallTemp = temp
+                runOnUiThread { startDirectInstall(Uri.fromFile(temp), name, size) }
+            } catch (error: Exception) {
+                try { temp.delete() } catch (_: Exception) { }
+                setStatus("تعذر تجهيز ملف PKG من PS4: " + (error.message ?: "خطأ غير معروف"))
+            }
+        }.start()
+    }
+
     private fun showRemoteFileActions(name: String, size: Long) {
         val path = currentPath.trimEnd('/') + "/" + name
         showModernChoiceDialog(
             name,
             "الحجم: " + fmt(size) + "\nالمسار: " + currentPath,
-            listOf(
+            (if (name.endsWith(".pkg", true)) listOf("تثبيت مباشر" to "تنزيل الملف مؤقتاً إلى الهاتف ثم إرساله إلى Remote Package Installer.") else emptyList()) + listOf(
                 "تنزيل إلى الهاتف" to "حفظ الملف في الهاتف.",
                 "نسخ داخل PS4" to "نسخ الملف إلى مجلد آخر على جهاز PS4.",
                 "إعادة تسمية" to "تغيير اسم الملف.",
@@ -5050,7 +5102,7 @@ runOnUiThread {
             )
         ) { which ->
             when (which) {
-                0 -> startDownload(name)
+                0 -> if (name.endsWith(".pkg", true)) downloadRemotePkgForDirectInstall(name, size) else startDownload(name)
                 1 -> {
                     pendingRemoteCopyPath = path
                     pendingRemoteCopyName = name
@@ -6310,6 +6362,7 @@ runOnUiThread {
                                                 liveTransferSpeed = displayedSpeed
                                             }
                                             val averageSpeed = sent / ((now - startTime).coerceAtLeast(1L) / 1000.0)
+                                            liveTransferAverageSpeed = averageSpeed
                                             val percent = (sent * 100 / task.size).toInt().coerceIn(0, 100)
                                             if (now - lastUiUpdate >= 150L || sent == task.size) {
                                                 lastUiUpdate = now
@@ -6660,6 +6713,19 @@ runOnUiThread {
                                 }
                                 true
                             }
+                            val displayItem: View = if (!isDir && name.endsWith(".pkg", true)) {
+                                LinearLayout(this@MainActivity).apply {
+                                    orientation = LinearLayout.VERTICAL
+                                    layoutDirection = View.LAYOUT_DIRECTION_RTL
+                                    addView(file, LinearLayout.LayoutParams(-1, -2))
+                                    addView(smallBtn("تثبيت مباشر") { downloadRemotePkgForDirectInstall(name, size) }.apply {
+                                        background = rounded(Color.parseColor("#087CC4"), 9f)
+                                        setTextColor(Color.WHITE)
+                                        textSize = 10f
+                                        layoutParams = LinearLayout.LayoutParams(-1, dp(40)).apply { setMargins(dp(5), dp(3), dp(5), dp(5)) }
+                                    })
+                                }
+                            } else file
                             if (fileGridMode) {
                                 if (gridRow == null || gridCount >= 2) {
                                     gridRow = row().apply {
@@ -6671,11 +6737,12 @@ runOnUiThread {
                                 }
                                 val params = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                                 params.setMargins(5, 5, 5, 5)
-                                file.layoutParams = params
-                                gridRow?.addView(file)
+                                displayItem.layoutParams = params
+                                gridRow?.addView(displayItem)
                                 gridCount++
                             } else {
-                                filesBox.addView(file)
+                                displayItem.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) }
+                                filesBox.addView(displayItem)
                             }
                             }
                             renderedCount = batchEnd
