@@ -263,6 +263,7 @@ class MainActivity : Activity() {
     private lateinit var statsBytesText: TextView
     private lateinit var statsCountText: TextView
     @Volatile private var directInstallServer: LocalPkgHttpServer? = null
+    @Volatile private var activeDirectQueueTaskId: String? = null
     // Cache a remote PKG once when its host ignores HTTP Range; otherwise every
     // PS4 range request would redownload and discard the entire preceding file.
     private val remotePkgCacheLock = java.lang.Object()
@@ -678,16 +679,20 @@ class MainActivity : Activity() {
         connectionCard.addView(connectionHeader)
         val connectionActionRow = row().apply { layoutDirection = View.LAYOUT_DIRECTION_RTL; setPadding(0, dp(8), 0, dp(2)) }
         connectionActionRow.addView(smallBtn("إعداد الاتصال") { showPage(1) }.apply { textSize = 10f; minHeight = dp(40); minimumHeight = dp(40) }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        connectionActionRow.addView(smallBtn("اختبار الاتصال") { testConnection() }.apply { textSize = 10f; minHeight = dp(40); minimumHeight = dp(40) }, LinearLayout.LayoutParams(0, dp(42), 1f))
         connectionActionRow.addView(smallBtn("بحث تلقائي عن PS4") { showPage(1); window.decorView.post { if (::ipInput.isInitialized) discover() } }.apply { textSize = 9f; minHeight = dp(40); minimumHeight = dp(40) }, LinearLayout.LayoutParams(0, dp(42), 1f))
         connectionCard.addView(connectionActionRow)
         val savedIp=prefs.getString("ip","").orEmpty().trim()
-        if(savedIp.isNotBlank()){
-            val ipCell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=rounded(Color.parseColor("#0C203D"),12f);setPadding(dp(10),dp(8),dp(10),dp(8));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)}}
-            ipCell.addView(text("عنوان IP",10f,Color.parseColor("#91A9CA"),true))
-            homeIpValue=text(savedIp,14f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR;gravity=Gravity.START;includeFontPadding=false}
-            ipCell.addView(homeIpValue!!);connectionCard.addView(ipCell)
-        }
+        val ipCell=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=rounded(Color.parseColor("#0C203D"),12f);setPadding(dp(10),dp(8),dp(10),dp(8));layoutParams=LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(12)}}
+        ipCell.addView(text("عنوان IP",10f,Color.parseColor("#91A9CA"),true))
+        val ipRow = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        homeIpValue=text(savedIp.ifBlank { "جارٍ البحث عن PS4..." },14f,Color.WHITE,true).apply{textDirection=View.TEXT_DIRECTION_LTR;gravity=Gravity.START;includeFontPadding=false;layoutParams=LinearLayout.LayoutParams(0,-2,1f)}
+        ipRow.addView(homeIpValue!!)
+        ipRow.addView(smallBtn("اختبار الاتصال") { testConnection() }.apply {
+            textSize = 10f; minHeight = dp(38); minimumHeight = dp(38)
+            layoutParams = LinearLayout.LayoutParams(dp(112), dp(40)).apply { marginStart = dp(5) }
+        })
+        ipCell.addView(ipRow)
+        connectionCard.addView(ipCell)
         home.addView(connectionCard)
 
         val transferCard=LinearLayout(this).apply {
@@ -4018,7 +4023,8 @@ class MainActivity : Activity() {
             ps4ConnectionVerified=success==true
             homeConnectionStatus?.text=if(ps4ConnectionVerified)"● FTP متصل" else if(success==false)"● FTP لا يرد" else "● غير متصل"
             homeConnectionStatus?.setTextColor(if(ps4ConnectionVerified)Color.parseColor("#34D399")else Color.parseColor("#E0A84E"))
-            if(::ipInput.isInitialized)homeIpValue?.text=ipInput.text?.toString().orEmpty()
+            if(::ipInput.isInitialized) homeIpValue?.text = if (success == true) ipInput.text?.toString().orEmpty()
+                else getSharedPreferences("ps4", MODE_PRIVATE).getString("ip", "").orEmpty().ifBlank { "لم يتم العثور على PS4 بعد" }
         }
     }
 
@@ -4828,6 +4834,15 @@ runOnUiThread {
                             progress.progress = 1000
                             updateTransferNotification(name, 100, "Package sent to PS4 • verify installation on console")
                             postDownloadCompleteNotification(name, "تم إرسال PKG إلى PS4", name + " • تحقق من شاشة التنزيلات على PS4")
+                            activeDirectQueueTaskId?.let { taskId ->
+                                synchronized(queueLock) {
+                                    transferQueue.firstOrNull { it.id == taskId }?.apply {
+                                        state = "done"; sent = size; error = ""
+                                    }
+                                    persistQueueLocked()
+                                }
+                                renderQueue()
+                            }
                             setStatus("أرسل PS4 جميع بيانات الملف. تحقق من شاشة التنزيلات على الجهاز لاكتمال التثبيت.")
                         }
                     },
@@ -4836,6 +4851,7 @@ runOnUiThread {
                         clearLocalPkgCache()
                         try { remoteDirectInstallTemp?.delete() } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "remote-direct-temp-cleanup", caughtError) }
                         remoteDirectInstallTemp = null
+                        activeDirectQueueTaskId = null
                         runOnUiThread {
                             if (directInstallServer === server) {
                                 directInstallServer = null
@@ -4927,6 +4943,14 @@ runOnUiThread {
                     refused -> "Remote Package Installer لا يرد على العنوان " + host + ":12800. افتح Remote Package Installer على PS4 ثم أعد المحاولة."
                     dnsFailure -> "تعذّر حل اسم خادم تنزيل PKG حتى بعد DNS الاحتياطي."
                     else -> e.message ?: "خطأ غير معروف"
+                }
+                activeDirectQueueTaskId?.let { taskId ->
+                    synchronized(queueLock) {
+                        transferQueue.firstOrNull { it.id == taskId }?.apply { state = "failed"; error = reason }
+                        persistQueueLocked()
+                    }
+                    activeDirectQueueTaskId = null
+                    renderQueue()
                 }
                 runOnUiThread {
                     if (refused) {
@@ -5388,15 +5412,11 @@ runOnUiThread {
             return
         }
         val task = synchronized(queueLock) {
-            val found = transferQueue.firstOrNull { it.id == taskId && it.name.endsWith(".pkg", true) }
-            if (found != null && (found.state == "queued" || found.state == "failed" || found.state == "cancelled")) {
-                transferQueue.removeAll { it.id == taskId }
-                persistQueueLocked()
-                found.copy()
-            } else null
+            transferQueue.firstOrNull { it.id == taskId && it.name.endsWith(".pkg", true) &&
+                (it.state == "queued" || it.state == "failed" || it.state == "cancelled") }?.copy()
         }
         if (task == null) { setStatus("هذه المهمة غير جاهزة للتثبيت المباشر."); return }
-        renderQueue()
+        activeDirectQueueTaskId = task.id
         startDirectInstall(task.uri, task.name, task.size)
     }
 
