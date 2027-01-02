@@ -12,8 +12,9 @@ android {
         applicationId = "com.abody.ps4transfer"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2-BETA"
+        val ciBuildNumber = project.findProperty("buildNumber")?.toString()?.toIntOrNull()
+        versionCode = (ciBuildNumber ?: 3).coerceAtLeast(3)
+        versionName = "1.2-BETA-" + (ciBuildNumber?.toString() ?: "local")
         buildConfigField("int", "BUILD_NUMBER", (project.findProperty("buildNumber")?.toString() ?: "0"))
     }
 
