@@ -6931,13 +6931,16 @@ runOnUiThread {
                     val entries = mutableListOf<Triple<String, Boolean, Long>>()
                     val modifiedByName = mutableMapOf<String, Long>()
                     val showHidden = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("show_hidden_files", false)
-                    for (line in listing.lines()) {
+                    for (rawLine in listing.lines()) {
+                        val line = rawLine.trim()
                         if (line.isBlank()) continue
-                        val parts = line.trim().split(Regex("\\s+"), 9)
+                        val parts = line.split(Regex("\\s+"), 9)
                         if (parts.size < 9) continue
                         val name = parts[8]
                         if (name == "." || name == ".." || (!showHidden && name.startsWith("."))) continue
-                        entries.add(Triple(name, line.startsWith("d"), parts[4].toLongOrNull() ?: 0L))
+                        val isDirectory = parts[0].startsWith("d", ignoreCase = true)
+                        val entrySize = if (isDirectory) 0L else parts[4].toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                        entries.add(Triple(name, isDirectory, entrySize))
                         try {
                             val token = parts[7]
                             val hasTime = token.contains(":")
@@ -6951,7 +6954,8 @@ runOnUiThread {
                                 cal.add(java.util.Calendar.YEAR, -1)
                                 stamp = cal.timeInMillis
                             }
-                            modifiedByName[name] = stamp
+                            // Some PS4 FTP servers return malformed/future LIST years.
+                            modifiedByName[name] = if (stamp > System.currentTimeMillis() + 86400000L) 0L else stamp
                         } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); modifiedByName[name] = 0L }
                     }
                     val filtered = entries.filter { entry ->
@@ -7065,13 +7069,19 @@ runOnUiThread {
                                         background = rounded(Color.parseColor("#087CC4"), 9f)
                                         setTextColor(Color.WHITE)
                                         textSize = 9f
-                                        layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(5)) }
+                                        includeFontPadding = false
+                                        minHeight = dp(46)
+                                        minimumHeight = dp(46)
+                                        layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(5)) }
                                     })
                                     actions.addView(smallBtn("تنزيل للهاتف") { startDownload(name) }.apply {
                                         background = rounded(Color.parseColor("#1558A8"), 9f)
                                         setTextColor(Color.WHITE)
                                         textSize = 9f
-                                        layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(5)) }
+                                        includeFontPadding = false
+                                        minHeight = dp(46)
+                                        minimumHeight = dp(46)
+                                        layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(5)) }
                                     })
                                     addView(actions)
                                 }
