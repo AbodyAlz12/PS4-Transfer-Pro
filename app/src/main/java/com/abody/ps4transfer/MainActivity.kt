@@ -137,7 +137,7 @@ class MainActivity : Activity() {
     private var searchTerm = ""
     private var pendingRemoteCopyPath: String? = null
     private var pendingRemoteCopyName: String? = null
-    private var fileGridMode = true
+    private var fileGridMode = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("file_grid_mode", false)
     private var phoneFilesFilter = "all"
     private var selectedPhoneEntry: PhoneFileEntry? = null
     private var phoneStorageSummary: TextView? = null
@@ -6804,7 +6804,7 @@ runOnUiThread {
             return
         }
         val renderGeneration = ++remoteFilesRenderGeneration
-        fileGridMode = true
+        fileGridMode = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("file_grid_mode", false)
         phoneStorageRing?.visibility = View.GONE
         phoneStorageSummary?.text = "مساحة PS4 غير متاحة عبر FTP؛ تُعرض ملفات PS4 فقط."
         runOnUiThread {
@@ -7060,7 +7060,7 @@ runOnUiThread {
             return
         }
         val root = Environment.getExternalStorageDirectory().canonicalFile
-        fileGridMode = true
+        fileGridMode = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("file_grid_mode", false)
         try {
             val stat = android.os.StatFs(Environment.getDataDirectory().absolutePath)
             val total = stat.totalBytes.coerceAtLeast(0L); val free = stat.availableBytes.coerceAtLeast(0L)
