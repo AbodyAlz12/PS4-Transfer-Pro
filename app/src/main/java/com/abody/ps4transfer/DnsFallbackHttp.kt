@@ -28,6 +28,7 @@ object DnsFallbackHttp {
         Resolver("1.1.1.1", "cloudflare-dns.com", "/dns-query"),
         Resolver("8.8.8.8", "dns.google", "/resolve")
     )
+    private val addressCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<String>>>()
 
     fun open(
         url: URL,
@@ -110,6 +111,8 @@ object DnsFallbackHttp {
     }
 
     private fun resolveARecords(host: String): List<String> {
+        val cached = addressCache[host]
+        if (cached != null && cached.first > System.currentTimeMillis()) return cached.second
         var lastError: Throwable? = null
         for (resolver in resolvers) {
             var connection: HttpsURLConnection? = null
@@ -137,7 +140,10 @@ object DnsFallbackHttp {
                     val ip = answer.optString("data").trim()
                     if (ip.matches(Regex("(?:[0-9]{1,3}\\.){3}[0-9]{1,3}")) && ip !in result) result.add(ip)
                 }
-                if (result.isNotEmpty()) return result
+                if (result.isNotEmpty()) {
+                    addressCache[host] = System.currentTimeMillis() + 5L * 60L * 1000L to result
+                    return result
+                }
             } catch (error: Exception) {
                 lastError = error
             } finally {
