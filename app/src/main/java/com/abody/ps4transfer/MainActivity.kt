@@ -4091,10 +4091,14 @@ class MainActivity : Activity() {
         if (index == 2) {
             updateFileSourceTabs()
             if (!filesVisited) { filesVisited = true; if (showingPhoneFiles) showPhoneFiles() else showFiles() }
-        } else if (index == 4 && !appsVisited) {
-            appsVisited = true
-            if (ps4AppsBox.childCount == 0) renderPs4Apps()
-            // The cached list is shown once; refresh is available through the explicit button.
+        } else if (index == 4) {
+            if (!appsVisited) {
+                appsVisited = true
+                renderPs4Apps()
+            }
+            // Refresh the catalogue in the background on first entry / after its six-hour TTL.
+            // Cover requests are started by renderPs4Apps immediately, without waiting for sorting.
+            refreshPs4AppCatalog()
         }
     }
 
