@@ -1921,6 +1921,10 @@ class MainActivity : Activity() {
     }
 
     private fun updateFileSourceTabs() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            discoveryHandler.post { if (!isFinishing && !isDestroyed) updateFileSourceTabs() }
+            return
+        }
         if (!::phoneSourceTab.isInitialized || !::ps4SourceTab.isInitialized) return
         val phoneSelected = showingPhoneFiles
         phoneSourceTab.setTextColor(if (phoneSelected) Color.WHITE else gray)
@@ -4093,6 +4097,10 @@ class MainActivity : Activity() {
     }
 
     private fun updateFloatingPasteButton() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            discoveryHandler.post { if (!isFinishing && !isDestroyed) updateFloatingPasteButton() }
+            return
+        }
         val visiblePage = pages.getOrNull(2)?.parent as? View
         val show = visiblePage?.visibility == View.VISIBLE && !showingPhoneFiles &&
             (pendingPhoneCopyUri != null || pendingRemoteCopyPath != null)
@@ -4994,9 +5002,11 @@ runOnUiThread {
                 val port = currentServer.start()
                 liveSpeedHandler.removeCallbacks(liveSpeedTicker)
                 liveSpeedHandler.postDelayed(liveSpeedTicker, 1000L)
-                if (::pauseButton.isInitialized) {
-                    pauseButton.isEnabled = true
-                    pauseButton.text = tr("إيقاف مؤقت")
+                runOnUiThread {
+                    if (::pauseButton.isInitialized) {
+                        pauseButton.isEnabled = true
+                        pauseButton.text = tr("إيقاف مؤقت")
+                    }
                 }
                 val packageUrl = "http://" + localHost + ":" + port + currentServer.requestPath
                 runOnUiThread {
