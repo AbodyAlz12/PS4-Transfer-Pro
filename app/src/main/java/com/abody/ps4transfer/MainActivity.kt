@@ -136,6 +136,7 @@ class MainActivity : Activity() {
     private var sortMode = "name_asc"
     private var searchTerm = ""
     private var pendingRemoteCopyPath: String? = null
+    private var selectedRemoteFileName: String? = null
     private var pendingRemoteCopyName: String? = null
     private var fileGridMode = false
     private var phoneFilesFilter = "all"
@@ -996,15 +997,19 @@ class MainActivity : Activity() {
             setOnClickListener { goUp() }
         }
         actionRow.addView(fileAction("upload", "رفع", true) { pickFiles() })
-        actionRow.addView(fileAction("edit-3", "إعادة تسمية") {
-            selectedPhoneEntry?.let { entry -> askName("الاسم الجديد") { renamePhoneFile(entry, it) } }
+        actionRow.addView(fileAction("edit", "إعادة تسمية") {
+            if (showingPhoneFiles) selectedPhoneEntry?.let { entry -> askName("الاسم الجديد") { renamePhoneFile(entry, it) } }
                 ?: setStatus("حدد ملفاً من الهاتف أولاً.")
+            else selectedRemoteFileName?.let { oldName -> askName("الاسم الجديد") { renameRemote(oldName, it) } }
+                ?: setStatus("حدد ملفاً من PS4 أولاً.")
         })
-        actionRow.addView(fileAction("trash-2", "حذف") {
-            selectedPhoneEntry?.let { requestDeletePhoneFile(it) }
+        actionRow.addView(fileAction("trash", "حذف") {
+            if (showingPhoneFiles) selectedPhoneEntry?.let { requestDeletePhoneFile(it) }
                 ?: setStatus("حدد ملفاً من الهاتف أولاً.")
+            else selectedRemoteFileName?.let { requestDeleteRemote(it) }
+                ?: setStatus("حدد ملفاً من PS4 أولاً.")
         })
-        actionRow.addView(fileAction("folder-plus", "مجلد") {
+        actionRow.addView(fileAction("folder", "مجلد") {
             askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) }
         })
         actionRow.addView(fileAction("wrench", "الأدوات") { showFileManagerTools() })
@@ -1077,13 +1082,13 @@ class MainActivity : Activity() {
             phoneFilterTabs?.addView(tab)
         }
         filterHeader.addView(phoneFilterTabs, LinearLayout.LayoutParams(0, -2, 1f))
-        fileViewModeButton = fileAction("layout-grid", "العرض") {
+        fileViewModeButton = fileAction("apps", "العرض") {
             fileGridMode = !fileGridMode
             getSharedPreferences("ps4", MODE_PRIVATE).edit().putBoolean("file_grid_mode", fileGridMode).apply()
             if (showingPhoneFiles) showPhoneFiles() else showFiles()
         }.apply { layoutParams = LinearLayout.LayoutParams(dp(58), dp(45)).apply { marginStart = dp(6) } }
         filterHeader.addView(fileViewModeButton)
-        filterHeader.addView(fileAction("arrow-down-wide-narrow", "الترتيب") { showFileSortDialog() }.apply {
+        filterHeader.addView(fileAction("list", "الترتيب") { showFileSortDialog() }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(58), dp(45))
         })
         files.addView(filterHeader)
