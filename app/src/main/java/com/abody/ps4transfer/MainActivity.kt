@@ -1089,7 +1089,7 @@ class MainActivity : Activity() {
             if (showingPhoneFiles) showPhoneFiles() else showFiles()
         }.apply { layoutParams = LinearLayout.LayoutParams(dp(58), dp(45)).apply { marginStart = dp(6) } }
         filterHeader.addView(fileViewModeButton)
-        filterHeader.addView(fileAction("list", "الترتيب") { showFileSortDialog() }.apply {
+        filterHeader.addView(fileAction("list", "الترتيب") { chooseFileSort() }.apply {
             layoutParams = LinearLayout.LayoutParams(dp(58), dp(45))
         })
         files.addView(filterHeader)
