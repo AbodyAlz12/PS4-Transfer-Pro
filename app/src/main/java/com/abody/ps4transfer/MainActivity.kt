@@ -7125,8 +7125,8 @@ runOnUiThread {
                         val batchEnd = minOf(displayed + 80, sorted.size)
                         for (entry in sorted.subList(displayed, batchEnd)) {
                             val item = LinearLayout(this).apply {
-                                orientation = LinearLayout.VERTICAL
-                                gravity = Gravity.CENTER_HORIZONTAL
+                                orientation = if (fileGridMode) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+                                gravity = if (fileGridMode) Gravity.CENTER_HORIZONTAL else Gravity.CENTER_VERTICAL
                                 layoutDirection = View.LAYOUT_DIRECTION_RTL
                                 background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                                     intArrayOf(Color.parseColor("#172B48"), Color.parseColor("#0D1B31"))).apply {
@@ -7147,17 +7147,21 @@ runOnUiThread {
                                     else -> "insert_drive_file"
                                 }
                                 setImageDrawable(materialIconDrawable(fileIconName, if (entry.isDirectory) Color.parseColor("#4B9BFF") else Color.parseColor("#8EA9D2"), 25))
-                                layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply { bottomMargin = dp(8) }
+                                layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply {
+                                    if (fileGridMode) bottomMargin = dp(8) else marginStart = dp(10)
+                                }
                             }
                             item.addView(icon)
                             val details = LinearLayout(this).apply {
                                 orientation = LinearLayout.VERTICAL
-                                gravity = Gravity.CENTER_HORIZONTAL
-                                layoutParams = LinearLayout.LayoutParams(-1, -2)
+                                gravity = if (fileGridMode) Gravity.CENTER_HORIZONTAL else Gravity.END
+                                layoutParams = if (fileGridMode) LinearLayout.LayoutParams(-1, -2)
+                                    else LinearLayout.LayoutParams(0, -2, 1f)
                             }
                             details.addView(text(entry.name, 13f, Color.WHITE, true).apply {
                                 maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
-                                textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR; gravity = Gravity.CENTER
+                                textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR
+                                gravity = if (fileGridMode) Gravity.CENTER else Gravity.END
                                 setPadding(dp(2), 0, dp(2), dp(3))
                             })
                             val dateLabel = if (entry.modified > 0L) java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.US).format(java.util.Date(entry.modified)) else "التاريخ غير متاح"
