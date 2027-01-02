@@ -5101,16 +5101,18 @@ runOnUiThread {
                 "حذف" to "حذف الملف من جهاز PS4."
             )
         ) { which ->
-            when (which) {
-                0 -> if (name.endsWith(".pkg", true)) downloadRemotePkgForDirectInstall(name, size) else startDownload(name)
-                1 -> {
+            val pkg = name.endsWith(".pkg", true)
+            when {
+                pkg && which == 0 -> downloadRemotePkgForDirectInstall(name, size)
+                pkg && which == 1 || !pkg && which == 0 -> startDownload(name)
+                pkg && which == 2 || !pkg && which == 1 -> {
                     pendingRemoteCopyPath = path
                     pendingRemoteCopyName = name
                     runOnUiThread { pasteButton?.visibility = View.VISIBLE; updateFloatingPasteButton() }
                     setStatus("تم نسخ الملف إلى الحافظة. اضغط زر لصق الظاهر أعلى الملفات.")
                 }
-                2 -> askName("الاسم الجديد") { newName -> renameRemote(name, newName) }
-                3 -> requestDeleteRemote(name)
+                pkg && which == 3 || !pkg && which == 2 -> askName("الاسم الجديد") { newName -> renameRemote(name, newName) }
+                pkg && which == 4 || !pkg && which == 3 -> requestDeleteRemote(name)
             }
         }
     }
