@@ -234,14 +234,14 @@ class MainActivity : Activity() {
         override fun run() {
             if ((!queueRunning && directInstallServer == null) || !::speedText.isInitialized) return
             val now = android.os.SystemClock.elapsedRealtime()
-            val stale = liveTransferLastDataAt > 0L && now - liveTransferLastDataAt >= 1500L
-            val speed = if (stale || TransferRuntime.paused) 0.0 else liveTransferSpeed
+            // Keep the last measured non-zero throughput between sparse HTTP Range requests.
+            // A quiet second is not proof that the transfer has stopped.
+            val speed = if (TransferRuntime.paused) 0.0 else liveTransferSpeed
             val remaining = (liveTransferTotal - liveTransferSent).coerceAtLeast(0L)
             val eta = if (TransferRuntime.paused) "متوقف مؤقتاً"
                 else if (speed > 1.0 && remaining > 0L) formatEta(kotlin.math.ceil(remaining / speed).toLong())
                 else if (remaining == 0L) "0 ثانية"
-                else if (liveTransferSent <= 0L) "بانتظار PS4 لطلب الملف..."
-                else "بانتظار بيانات جديدة..."
+                else "يُحسب حسب آخر سرعة مقاسة"
             val percent = if (liveTransferTotal > 0L) (liveTransferSent * 100L / liveTransferTotal).toInt().coerceIn(0, 100) else 0
             val elapsedSeconds = ((now - liveTransferStartedAt).coerceAtLeast(1L) / 1000.0)
             val average = if (liveTransferAverageSpeed > 0.0) liveTransferAverageSpeed
@@ -5047,7 +5047,8 @@ runOnUiThread {
                         liveTransferTotal = total
                         liveTransferSent = sent
                         if (sent > previousSent || currentSpeed > 0.0) liveTransferLastDataAt = now
-                        liveTransferSpeed = currentSpeed
+                        if (currentSpeed > 0.0) liveTransferSpeed = currentSpeed
+                        else if (TransferRuntime.paused) liveTransferSpeed = 0.0
                         liveTransferAverageSpeed = averageSpeed
                         if (liveTransferStartedAt == 0L) liveTransferStartedAt = now
                         runOnUiThread {
@@ -5102,7 +5103,14 @@ runOnUiThread {
                             }
                         }
                     },
-                    { operation, error, details -> ErrorLogManager.record(this@MainActivity, operation, error, details) }
+                    { operation, error, details -> ErrorLogManager.record(this@MainActivity, operation, error, details) },
+                    {
+                        runOnUiThread {
+                            activeTransferNameText?.text = "جارٍ إرسال " + name + " إلى PS4"
+                            setStatus("بدأ PS4 طلب Range الفعلي للحزمة. جارٍ إرسال " + name + "؛ سيُحدّث التقدم مع وصول البيانات.")
+                        }
+                        updateTransferNotification(name, 0, "PS4 requested first byte range")
+                    }
                 )
                 server = currentServer
                 if (!startTransferKeepAlive()) throw IllegalStateException("تعذر تشغيل خدمة إبقاء خادم الملف متاحاً")
@@ -5162,10 +5170,9 @@ runOnUiThread {
                 runOnUiThread {
                     activeTransferNameText?.text = "جارٍ إرسال " + name + " إلى PS4"
                 }
-                setStatus("قبل PS4 طلب التثبيت. جارٍ إرسال " + name + " من الهاتف؛ يمكنك مغادرة واجهة التطبيق وسيستمر الإرسال بالخلفية ما دامت خدمة النقل تعمل.")
+                setStatus("استجاب Remote Package Installer لطلب البدء. بانتظار أول طلب Range من PS4 قبل إعلان بدء التثبيت.")
                 runOnUiThread { progress.progress = 0; speedText.text = name + "\n" + fmt(0L) + " / " + fmt(size) }
-                updateTransferNotification(name, 0, fmt(0L) + " / " + fmt(size) + " • Starting")
-                updateTransferNotification(name, 0, "Starting direct install")
+                updateTransferNotification(name, 0, fmt(0L) + " / " + fmt(size) + " • Waiting for PS4 Range")
             } catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e);
                 if (directInstallServer === server || server == null) {
                     directInstallServer = null
