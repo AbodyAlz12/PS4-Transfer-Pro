@@ -38,9 +38,12 @@ class LocalPkgHttpServer(
     @Volatile private var wireBytesTransferred = 0L
     @Volatile private var lastWireSampleBytes = 0L
     @Volatile private var lastWireSampleAt = 0L
-    @Volatile private var rangeRequestCount = 0L
+    private val rangeRequestCount = java.util.concurrent.atomic.AtomicLong(0L)
     private val coverage = TreeMap<Long, Long>()
     private val coverageLock = java.lang.Object()
+    private val pauseLock = java.lang.Object()
+    private val sourceInitLock = Any()
+    @Volatile private var sharedSource: java.io.FileInputStream? = null
     private val activeSockets = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
     @Volatile private var running = false
     @Volatile private var paused = false
@@ -118,7 +121,6 @@ class LocalPkgHttpServer(
 
     private fun handle(socket: Socket) {
         socket.use { client ->
-            var retainedSeekableSource: java.io.FileInputStream? = null
             try {
                 client.soTimeout = 15000
                 val reader = BufferedReader(InputStreamReader(client.getInputStream(), Charsets.ISO_8859_1))
@@ -181,7 +183,7 @@ class LocalPkgHttpServer(
                         if (!keepAlive) break
                         continue
                     }
-                    val requestNumber = synchronized(coverageLock) { ++rangeRequestCount }
+                    val requestNumber = rangeRequestCount.incrementAndGet()
                     onDiagnostic("pkg-http-range-request", null,
                         "request=$requestNumber; method=$method; range_start=$start; range_end=$end; requested_bytes=$length; keep_alive=$keepAlive")
                     var rangeReadNanos = 0L
@@ -191,27 +193,37 @@ class LocalPkgHttpServer(
                     var rangeBytes = 0L
                     val rangeStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
                     val sourceOpenStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
-                    val source = retainedSeekableSource?.also { it.channel.position(start) } ?: openFile(start, end).also {
-                        if (it is java.io.FileInputStream) {
-                            it.channel.position(start)
-                            retainedSeekableSource = it
+                    val existingSource = sharedSource
+                    val source = existingSource ?: synchronized(sourceInitLock) {
+                        sharedSource ?: run {
+                            val opened = openFile(start, end)
+                            val seekable = opened as? java.io.FileInputStream
+                            if (seekable == null) {
+                                try { opened.close() } catch (caughtError: Exception) { onDiagnostic("pkg-http-nonseekable-close", caughtError, "") }
+                                throw IllegalStateException("PKG source must be staged as a seekable local file before serving ranges")
+                            }
+                            sharedSource = seekable
+                            seekable
                         }
                     }
-                    val retainSource = source is java.io.FileInputStream
-                    val rangeOpenNanos = android.os.SystemClock.elapsedRealtimeNanos() - sourceOpenStartedNanos
+                    val sourceReused = existingSource != null
+                    val rangeOpenNanos = if (sourceReused) 0L else android.os.SystemClock.elapsedRealtimeNanos() - sourceOpenStartedNanos
                     try {
-                        val input = source
+                        val sourceChannel = source.channel
                         val buffer = ByteArray(512 * 1024)
                         var remaining = length
                         var position = start
                         while (remaining > 0L && running) {
-                            synchronized(coverageLock) {
-                                while ((paused || TransferRuntime.paused) && running && !TransferRuntime.cancelRequested)
-                                    coverageLock.wait(500L)
+                            if (paused || TransferRuntime.paused) {
+                                synchronized(pauseLock) {
+                                    while ((paused || TransferRuntime.paused) && running && !TransferRuntime.cancelRequested)
+                                        pauseLock.wait()
+                                }
                             }
                             if (!running || TransferRuntime.cancelRequested) break
+                            val readLimit = minOf(buffer.size.toLong(), remaining).toInt()
                             val readStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
-                            val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                            val count = sourceChannel.read(java.nio.ByteBuffer.wrap(buffer, 0, readLimit), position)
                             rangeReadNanos += android.os.SystemClock.elapsedRealtimeNanos() - readStartedNanos
                             rangeReadCalls++
                             if (count < 0) throw IllegalStateException("Source PKG ended before expected size")
@@ -234,11 +246,7 @@ class LocalPkgHttpServer(
                         rangeWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - flushStartedNanos
                         if (remaining == 0L) lastActivity = System.currentTimeMillis()
                         onDiagnostic("pkg-http-range-io-metrics", null,
-                            "request=$requestNumber; bytes=$rangeBytes; requested_bytes=$length; open_ms=${rangeOpenNanos / 1_000_000}; read_ms=${rangeReadNanos / 1_000_000}; write_ms=${rangeWriteNanos / 1_000_000}; read_calls=$rangeReadCalls; write_calls=$rangeWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - rangeStartedNanos) / 1_000_000}; range_start=$start; range_end=$end; buffer_bytes=524288; keep_alive=$keepAlive; source_reused=$retainSource")
-                    } finally {
-                        if (!retainSource) try { source.close() } catch (closeError: Exception) {
-                            onDiagnostic("pkg-http-source-close", closeError, "request=$requestNumber")
-                        }
+                            "request=$requestNumber; bytes=$rangeBytes; requested_bytes=$length; source_open_ms=${rangeOpenNanos / 1_000_000}; read_ms=${rangeReadNanos / 1_000_000}; write_ms=${rangeWriteNanos / 1_000_000}; read_calls=$rangeReadCalls; write_calls=$rangeWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - rangeStartedNanos) / 1_000_000}; range_start=$start; range_end=$end; buffer_bytes=524288; keep_alive=$keepAlive; source_reused=$sourceReused")
                     }
                     if (!keepAlive) break
                 }
@@ -246,9 +254,6 @@ class LocalPkgHttpServer(
                 if (caughtError !is SocketTimeoutException)
                     onDiagnostic("pkg-http-range-transfer", caughtError, "A client may close a range request early; a later range can retry it.")
             } finally {
-                try { retainedSeekableSource?.close() } catch (closeError: Exception) {
-                    onDiagnostic("pkg-http-retained-source-close", closeError, "")
-                }
                 activeSockets.remove(client)
             }
         }
@@ -326,21 +331,20 @@ class LocalPkgHttpServer(
     }
 
     fun setPaused(value: Boolean) {
-        synchronized(coverageLock) {
-            if (paused && !value) {
-                // Exclude paused time from the next throughput sample and ETA.
-            }
+        synchronized(pauseLock) {
             paused = value
-            coverageLock.notifyAll()
+            if (!value) pauseLock.notifyAll()
         }
     }
 
     override fun close() {
         running = false
-        synchronized(coverageLock) { paused = false; coverageLock.notifyAll() }
+        synchronized(pauseLock) { paused = false; pauseLock.notifyAll() }
         activeSockets.forEach { try { it.close() } catch (caughtError: Exception) { onDiagnostic("pkg-http-active-socket-close", caughtError, "") } }
         activeSockets.clear()
         try { server.close() } catch (caughtError: Exception) { onDiagnostic("pkg-http-server-close", caughtError, "") }
+        try { sharedSource?.close() } catch (caughtError: Exception) { onDiagnostic("pkg-http-shared-source-close", caughtError, "") }
+        sharedSource = null
         workers.shutdownNow()
         progressTicker.shutdownNow()
         if (!stoppedReported) {

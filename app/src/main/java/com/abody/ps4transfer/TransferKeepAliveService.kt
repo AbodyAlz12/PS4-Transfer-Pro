@@ -1,7 +1,6 @@
 package com.abody.ps4transfer
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -27,17 +26,14 @@ class TransferKeepAliveService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "PS4 Transfer", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Transfer status and controls"
-                    setShowBadge(false)
-                }
-            )
-        }
-        // Post a minimal notification before locks, preferences, or action setup.
+        // Notification channel is created by PS4TransferApplication before service startup.
+        // This must remain the first service operation after super.onCreate().
         startForegroundCompat(buildMinimalNotification())
+        manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+    }
+
+    private fun acquireTransferLocks() {
+        if (wakeLock?.isHeld == true) return
         val powerManager = getSystemService(POWER_SERVICE) as PowerManager
         wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:Transfer").apply {
             setReferenceCounted(false)
@@ -56,8 +52,12 @@ class TransferKeepAliveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForegroundCompat(buildNotification())
         when (intent?.action) {
+            ACTION_BOOTSTRAP -> updateNotification()
+            ACTION_START -> {
+                acquireTransferLocks()
+                updateNotification()
+            }
             ACTION_PAUSE -> {
                 TransferRuntime.paused = true
                 TransferRuntime.progressText = "Paused"
@@ -169,6 +169,8 @@ class TransferKeepAliveService : Service() {
     }
 
     companion object {
+        const val ACTION_BOOTSTRAP = "com.abody.ps4transfer.BOOTSTRAP"
+        const val ACTION_START = "com.abody.ps4transfer.START"
         const val ACTION_PAUSE = "com.abody.ps4transfer.PAUSE"
         const val ACTION_RESUME = "com.abody.ps4transfer.RESUME"
         const val ACTION_CANCEL = "com.abody.ps4transfer.CANCEL"
