@@ -411,6 +411,7 @@ class MainActivity : Activity() {
                     "palette" -> { p.moveTo(12f,3f); p.cubicTo(5f,3f,3f,8f,3f,12f); p.cubicTo(3f,18f,8f,21f,13f,21f); p.cubicTo(16f,21f,16f,18f,15f,16f); p.cubicTo(14f,14f,17f,14f,19f,13f); p.cubicTo(23f,11f,20f,3f,12f,3f); canvas.drawPath(p,paint); canvas.drawCircle(8f,9f,1f,paint); canvas.drawCircle(12f,7f,1f,paint); canvas.drawCircle(16f,9f,1f,paint) }
                     "info" -> { canvas.drawCircle(12f,12f,9f,paint); canvas.drawLine(12f,11f,12f,17f,paint); paint.style=Paint.Style.FILL; canvas.drawCircle(12f,7f,1f,paint); paint.style=Paint.Style.STROKE }
                     "archive" -> { canvas.drawRoundRect(3f,5f,21f,20f,2f,2f,paint); canvas.drawLine(3f,9f,21f,9f,paint); canvas.drawLine(10f,12f,14f,12f,paint) }
+                    "trash", "trash-2" -> { canvas.drawRoundRect(6f,8f,18f,21f,2f,2f,paint); canvas.drawLine(4f,6f,20f,6f,paint); canvas.drawLine(9f,3f,15f,3f,paint); canvas.drawLine(10f,11f,10f,18f,paint); canvas.drawLine(14f,11f,14f,18f,paint) }
                     "pkg" -> { canvas.drawRoundRect(3f,5f,21f,20f,2f,2f,paint); canvas.drawLine(3f,9f,21f,9f,paint); canvas.drawLine(8f,13f,16f,13f,paint); canvas.drawLine(8f,16f,16f,16f,paint) }
                     "prx" -> { p.moveTo(6f,3f);p.lineTo(14f,3f);p.lineTo(19f,8f);p.lineTo(19f,21f);p.lineTo(6f,21f);p.close();canvas.drawPath(p,paint);canvas.drawLine(9f,12f,16f,12f,paint);canvas.drawLine(9f,16f,14f,16f,paint) }
                     "extension" -> { p.moveTo(4f,8f);p.lineTo(9f,8f);p.cubicTo(8f,3f,16f,3f,15f,8f);p.lineTo(20f,8f);p.lineTo(20f,16f);p.lineTo(15f,16f);p.cubicTo(16f,21f,8f,21f,9f,16f);p.lineTo(4f,16f);p.close();canvas.drawPath(p,paint) }
@@ -1012,7 +1013,7 @@ class MainActivity : Activity() {
         actionRow.addView(fileAction("folder", "مجلد") {
             askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) }
         })
-        actionRow.addView(fileAction("wrench", "الأدوات") { showFileManagerTools() })
+        actionRow.addView(fileAction("settings", "الأدوات") { showFileManagerTools() })
         actionCard.addView(actionRow)
 
         val searchField = EditText(this).apply {
