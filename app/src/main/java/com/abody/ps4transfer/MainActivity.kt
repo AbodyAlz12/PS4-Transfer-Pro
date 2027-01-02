@@ -6471,7 +6471,7 @@ runOnUiThread {
                                     var displayedSpeed = 0.0
                                     liveTransferName = task.name
                                     liveTransferStartedAt = android.os.SystemClock.elapsedRealtime()
-                                    activeTransferNameText?.text = task.name
+                                    runOnUiThread { activeTransferNameText?.text = task.name }
                                     liveTransferSent = 0L
                                     liveTransferTotal = task.size
                                     liveTransferSpeed = 0.0
