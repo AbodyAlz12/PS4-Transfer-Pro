@@ -198,6 +198,7 @@ class MainActivity : Activity() {
     private val ps4AppCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
     private val ps4CoverExecutor = Executors.newFixedThreadPool(4)
     private val ps4AppCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val ps4CoverRetryCount = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val ps4CoverTargets = java.util.concurrent.ConcurrentHashMap<String, MutableSet<ImageView>>()
     private val appSizeLookupAttempted = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val appSizeExecutor = Executors.newFixedThreadPool(3)
@@ -2600,8 +2601,27 @@ class MainActivity : Activity() {
             } finally { ps4AppCoverLoading.remove(key) }
             val result = bitmap
             val waitingViews = ps4CoverTargets.remove(key)?.toList() ?: listOf(target)
-            if (result != null) runOnUiThread {
-                waitingViews.forEach { view -> if (view.tag == key) { view.imageTintList = null; view.setImageBitmap(result) } }
+            if (result != null) {
+                ps4CoverRetryCount.remove(key)
+                runOnUiThread {
+                    waitingViews.forEach { view ->
+                        if (view.tag == key && view.isAttachedToWindow) {
+                            view.imageTintList = null
+                            view.setImageBitmap(result)
+                        }
+                    }
+                }
+            } else {
+                val retry = (ps4CoverRetryCount[key] ?: 0) + 1
+                if (retry <= 2) {
+                    ps4CoverRetryCount[key] = retry
+                    discoveryHandler.postDelayed({
+                        val visibleTarget = waitingViews.firstOrNull { it.tag == key && it.isAttachedToWindow }
+                        if (visibleTarget != null && !isFinishing && !isDestroyed) loadPs4AppCover(appId, visibleTarget)
+                    }, 1200L)
+                } else {
+                    ps4CoverRetryCount.remove(key)
+                }
             }
         }
     }
@@ -2926,6 +2946,10 @@ class MainActivity : Activity() {
     }
 
     private fun renderPs4Apps() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            discoveryHandler.post { if (!isFinishing && !isDestroyed) renderPs4Apps() }
+            return
+        }
         if (!::ps4AppsBox.isInitialized || !::ps4AppsCategoryBar.isInitialized) return
         ++ps4AppsRenderGeneration
         val entries = loadPs4Apps()
@@ -4013,6 +4037,10 @@ class MainActivity : Activity() {
     }
 
     private fun moveNavIndicator(index: Int, animated: Boolean) {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            discoveryHandler.post { if (!isFinishing && !isDestroyed) moveNavIndicator(index, animated) }
+            return
+        }
         val container = navContainer ?: return
         val indicator = navIndicator ?: return
         if (!::navBtns.isInitialized || index !in navBtns.indices) return
@@ -6118,6 +6146,10 @@ runOnUiThread {
     }
 
     private fun pauseQueue() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            discoveryHandler.post { if (!isFinishing && !isDestroyed) pauseQueue() }
+            return
+        }
         if (phoneCopyRunning) {
             phoneCopyPaused = !phoneCopyPaused
             TransferRuntime.paused = phoneCopyPaused
@@ -6706,6 +6738,10 @@ runOnUiThread {
     }
 
     private fun showFiles() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            discoveryHandler.post { if (!isFinishing && !isDestroyed) showFiles() }
+            return
+        }
         if (showingPhoneFiles) {
             showPhoneFiles()
             return
@@ -6962,6 +6998,10 @@ runOnUiThread {
         else Build.VERSION.SDK_INT < 23 || checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
     private fun showPhoneFiles() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            discoveryHandler.post { if (!isFinishing && !isDestroyed) showPhoneFiles() }
+            return
+        }
         val root = Environment.getExternalStorageDirectory().canonicalFile
         fileGridMode = true
         try {
