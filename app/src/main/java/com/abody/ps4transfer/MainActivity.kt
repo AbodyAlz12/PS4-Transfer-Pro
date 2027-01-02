@@ -223,31 +223,33 @@ class MainActivity : Activity() {
     @Volatile private var liveTransferSent = 0L
     @Volatile private var liveTransferTotal = 0L
     @Volatile private var liveTransferSpeed = 0.0
+    @Volatile private var liveTransferAverageSpeed = 0.0
     @Volatile private var liveTransferLastDataAt = 0L
     @Volatile private var liveTransferStartedAt = 0L
     private val liveSpeedHandler = Handler(Looper.getMainLooper())
     private val liveSpeedTicker = object : Runnable {
         override fun run() {
-            if (!queueRunning || !::speedText.isInitialized) return
+            if ((!queueRunning && directInstallServer == null) || !::speedText.isInitialized) return
             val now = android.os.SystemClock.elapsedRealtime()
-            val stale = liveTransferLastDataAt > 0L && now - liveTransferLastDataAt >= 650L
-            val speed = if (stale) 0.0 else liveTransferSpeed
+            val stale = liveTransferLastDataAt > 0L && now - liveTransferLastDataAt >= 1500L
+            val speed = if (stale || TransferRuntime.paused) 0.0 else liveTransferSpeed
             val remaining = (liveTransferTotal - liveTransferSent).coerceAtLeast(0L)
             val eta = if (speed > 1.0 && remaining > 0L) formatEta(kotlin.math.ceil(remaining / speed).toLong())
                 else if (remaining == 0L) "0 ثانية" else "جارٍ انتظار البيانات..."
             val percent = if (liveTransferTotal > 0L) (liveTransferSent * 100L / liveTransferTotal).toInt().coerceIn(0, 100) else 0
             val elapsedSeconds = ((now - liveTransferStartedAt).coerceAtLeast(1L) / 1000.0)
-            val average = if (liveTransferStartedAt > 0L) liveTransferSent / elapsedSeconds else 0.0
+            val average = if (liveTransferAverageSpeed > 0.0) liveTransferAverageSpeed
+                else if (liveTransferStartedAt > 0L) liveTransferSent / elapsedSeconds else 0.0
             transferPercentText?.text = "$percent%"
             transferCurrentSpeedText?.text = String.format(Locale.US, "%.2f MB/s", speed / 1048576.0)
             transferEtaText?.text = if (liveTransferTotal > 0L) eta else "غير متاح"
             transferAverageText?.text = if (liveTransferStartedAt > 0L) String.format(Locale.US, "%.2f MB/s", average / 1048576.0) else "—"
-            transferFilesText?.text = synchronized(queueLock) { transferQueue.count { it.state == "queued" || it.state == "running" || it.state == "paused" }.toString() }
+            transferFilesText?.text = if (directInstallServer != null) "1" else synchronized(queueLock) { transferQueue.count { it.state == "queued" || it.state == "running" || it.state == "paused" }.toString() }
             if (::progress.isInitialized) { progress.max = 1000; progress.progress = if (liveTransferTotal > 0L) (liveTransferSent * 1000L / liveTransferTotal).toInt().coerceIn(0, 1000) else 0 }
             speedText.text = liveTransferName
             transferCurrentSpeedText?.text = String.format(Locale.US, "%.2f MB/s", speed / 1048576.0)
             activeTransferNameText?.text = liveTransferName
-            liveSpeedHandler.postDelayed(this, 200L)
+            liveSpeedHandler.postDelayed(this, 1000L)
         }
     }
     @Volatile private var activeDataSocket: Socket? = null
@@ -672,8 +674,9 @@ class MainActivity : Activity() {
         connectionHeader.addView(connectionTitleColumn)
         connectionCard.addView(connectionHeader)
         val connectionActionRow = row().apply { layoutDirection = View.LAYOUT_DIRECTION_RTL; setPadding(0, dp(8), 0, dp(2)) }
-        connectionActionRow.addView(smallBtn("إعداد الاتصال") { showPage(1) }.apply { textSize = 11f; minHeight = dp(40); minimumHeight = dp(40) }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        connectionActionRow.addView(smallBtn("بحث تلقائي عن PS4") { showPage(1); window.decorView.post { if (::ipInput.isInitialized) discover() } }.apply { textSize = 10f; minHeight = dp(40); minimumHeight = dp(40) }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        connectionActionRow.addView(smallBtn("إعداد الاتصال") { showPage(1) }.apply { textSize = 10f; minHeight = dp(40); minimumHeight = dp(40) }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        connectionActionRow.addView(smallBtn("اختبار الاتصال") { testConnection() }.apply { textSize = 10f; minHeight = dp(40); minimumHeight = dp(40) }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        connectionActionRow.addView(smallBtn("بحث تلقائي عن PS4") { showPage(1); window.decorView.post { if (::ipInput.isInitialized) discover() } }.apply { textSize = 9f; minHeight = dp(40); minimumHeight = dp(40) }, LinearLayout.LayoutParams(0, dp(42), 1f))
         connectionCard.addView(connectionActionRow)
         val savedIp=prefs.getString("ip","").orEmpty().trim()
         if(savedIp.isNotBlank()){
@@ -743,8 +746,8 @@ class MainActivity : Activity() {
             val cell=LinearLayout(this).apply{
                 orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
                 background=rounded(Color.parseColor("#102746"),11f)
-                layoutParams=LinearLayout.LayoutParams(0,-2,1f).apply { setMargins(dp(3),dp(3),dp(3),dp(3)) }
-                setPadding(dp(3),dp(9),dp(3),dp(9))
+                layoutParams=LinearLayout.LayoutParams(0,dp(76),1f).apply { setMargins(dp(3),dp(3),dp(3),dp(3)) }
+                setPadding(dp(3),dp(8),dp(3),dp(8))
             }
             val top=row().apply{gravity=Gravity.CENTER}
             top.addView(ImageView(this@MainActivity).apply{setImageDrawable(materialIconDrawable(icon,Color.parseColor("#91B5E6"),16));layoutParams=LinearLayout.LayoutParams(dp(18),dp(18)).apply{marginEnd=dp(3)}})
@@ -772,7 +775,7 @@ class MainActivity : Activity() {
             text=if(queueRunning)"إيقاف مؤقت" else "بدء النقل إلى PS4";textSize=12f;isAllCaps=false;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.WHITE)
             background=rounded(Color.parseColor("#10233F"),13f);minHeight=0;minimumHeight=0;minimumWidth=0;setPadding(dp(8),0,dp(8),0)
             layoutParams=LinearLayout.LayoutParams(-1,dp(52));isEnabled=queueRunning || transferQueue.any{it.state=="queued"};alpha=if(isEnabled)1f else 0.48f
-            setOnClickListener{if(queueRunning)pauseQueue()else if(transferQueue.any{it.state=="queued"})upload()else setStatus("اختر ملفاً أولاً لإضافته إلى قائمة الانتظار.")}
+            setOnClickListener{if(queueRunning || directInstallServer != null)pauseQueue()else if(transferQueue.any{it.state=="queued"})upload()else setStatus("اختر ملفاً أولاً لإضافته إلى قائمة الانتظار.")}
         }
         actions.addView(pauseButton)
         transferCard.addView(actions)
@@ -1174,7 +1177,6 @@ class MainActivity : Activity() {
             try { ps4Ip(); ftpPort(); saveAll(); setConnectionStatus("تم حفظ عنوان IP والمنفذ.", true) }
             catch (e: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", e); setConnectionStatus(e.message ?: "بيانات الاتصال غير صالحة.", false) }
         })
-        connectionRow.addView(settingButtonNew("اختبار الاتصال") { saveAll(); testConnection() })
         connectionSettings.addView(connectionRow)
         connectionSettings.addView(Switch(this).apply {
             text = "الاتصال تلقائياً عند فتح التطبيق"; textSize = 13f; setTextColor(Color.WHITE)
@@ -1377,7 +1379,7 @@ class MainActivity : Activity() {
         nav.elevation = 2f
         navContainer!!.addView(nav, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         navContainer!!.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            moveNavIndicator(selectedPageIndex, false)
+            moveNavIndicator(selectedPageIndex, true)
         }
         root.addView(navContainer)
 
@@ -1431,12 +1433,9 @@ class MainActivity : Activity() {
                 .setNegativeButton("لاحقاً", null)
                 .show()
         }
-        // Automatic LAN discovery starts on launch; no need to open the connection tab.
-        if (prefs.getBoolean("auto_discover_ps4", false)) {
-            window.decorView.postDelayed({ if (!isFinishing && !discoveryRunning) discover() }, 900L)
-        } else if (prefs.getBoolean("auto_connect", true) && prefs.getString("ip", "").orEmpty().isNotBlank()) {
-            window.decorView.postDelayed({ if (!isFinishing) testConnection() }, 450L)
-        }
+        // Always discover the PS4 on the active LAN as soon as the home screen is ready.
+        prefs.edit().putBoolean("auto_discover_ps4", true).apply()
+        window.decorView.postDelayed({ if (!isFinishing && !discoveryRunning) discover() }, 250L)
     }
 
     private fun applyTheme(theme: String) {
@@ -3002,6 +3001,9 @@ class MainActivity : Activity() {
             setStatus("رابط المصدر غير متوفر لهذا التطبيق.")
             return
         }
+        if (isPs4AppSourceOnly(entry)) {
+            setStatus("هذا التطبيق يفتح صفحة المشروع وليس ملف PKG مباشراً. افتح المصدر واختر ملف PKG أولاً.")
+        }
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(entry.url)))
         } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
@@ -4003,7 +4005,7 @@ class MainActivity : Activity() {
             connStatusText.text="\u2068" + tr(message) + "\u2069"
             connStatusText.setTextColor(if(success==true)Color.parseColor("#4CAF50")else if(success==false)Color.parseColor("#FF6B6B")else Color.WHITE)
             ps4ConnectionVerified=success==true
-            homeConnectionStatus?.text=if(ps4ConnectionVerified)"● متصل" else if(success==false)"● تعذر الاتصال" else "● غير متصل"
+            homeConnectionStatus?.text=if(ps4ConnectionVerified)"● FTP متصل" else if(success==false)"● FTP لا يرد" else "● غير متصل"
             homeConnectionStatus?.setTextColor(if(ps4ConnectionVerified)Color.parseColor("#34D399")else Color.parseColor("#E0A84E"))
             if(::ipInput.isInitialized)homeIpValue?.text=ipInput.text?.toString().orEmpty()
         }
@@ -4235,19 +4237,9 @@ class MainActivity : Activity() {
                 }
                 return line
             }
-            if (!readFtpReply().startsWith("220")) return false
-            writer.write("USER anonymous\r\n".toByteArray(Charsets.ISO_8859_1))
-            writer.flush()
-            var reply = readFtpReply()
-            if (reply.startsWith("331")) {
-                writer.write("PASS anonymous@\r\n".toByteArray(Charsets.ISO_8859_1))
-                writer.flush()
-                reply = readFtpReply()
-            }
-            if (!reply.startsWith("2")) return false
-            writer.write("PWD\r\n".toByteArray(Charsets.ISO_8859_1))
-            writer.flush()
-            readFtpReply().startsWith("2")
+            // A valid FTP 220 banner is sufficient to identify the console service.
+            // Avoid USER/PASS/PWD round-trips for every candidate on the subnet.
+            readFtpReply().startsWith("220")
         } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
             false
         } finally {
@@ -4799,20 +4791,29 @@ runOnUiThread {
                 val currentServer = LocalPkgHttpServer(
                     name, size,
                     openRange,
-                    { sent, total, speed ->
-                        if (speed > 0.000001) { directLastSpeedMb = speed; directLastSpeedAt = android.os.SystemClock.elapsedRealtime() }
-                        val effectiveSpeed = if (android.os.SystemClock.elapsedRealtime() - directLastSpeedAt <= 2500L) directLastSpeedMb else 0.0
-                        val eta = if (effectiveSpeed > 0.000001) formatEta(kotlin.math.ceil((total - sent).coerceAtLeast(0L) / (effectiveSpeed * 1_048_576.0)).toLong()) else "بانتظار بيانات جديدة..."
+                    { sent, total, currentSpeed, averageSpeed ->
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        val previousSent = liveTransferSent
+                        liveTransferName = name
+                        liveTransferTotal = total
+                        liveTransferSent = sent
+                        if (sent > previousSent) liveTransferLastDataAt = now
+                        liveTransferSpeed = currentSpeed
+                        liveTransferAverageSpeed = averageSpeed
+                        if (liveTransferStartedAt == 0L) liveTransferStartedAt = now
                         runOnUiThread {
                             progress.max = 1000
                             progress.progress = ((sent.toDouble() / total.toDouble()) * 1000.0).toInt().coerceIn(0, 1000)
-                            transferCurrentSpeedText?.text = String.format(Locale.US, "%.2f MB/s", effectiveSpeed)
-                            transferEtaText?.text = eta
+                            transferCurrentSpeedText?.text = String.format(Locale.US, "%.2f MB/s", currentSpeed / 1_048_576.0)
+                            transferAverageText?.text = String.format(Locale.US, "%.2f MB/s", averageSpeed / 1_048_576.0)
+                            transferEtaText?.text = if (currentSpeed > 1.0) formatEta(kotlin.math.ceil((total - sent).coerceAtLeast(0L) / currentSpeed).toLong()) else "بانتظار بيانات من PS4..."
                             transferPercentText?.text = String.format(Locale.US, "%.1f%%", sent * 100.0 / total.coerceAtLeast(1L))
+                            transferFilesText?.text = "1"
                             transferProgressHeader?.visibility = View.VISIBLE
                             transferMetrics?.visibility = View.VISIBLE
-                            speedText.text = name + "\n" + fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", effectiveSpeed) + "\n" + tr("الوقت المتبقي: ") + eta
-                            updateTransferNotification(name, ((sent * 100L) / total).toInt(), fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", effectiveSpeed))
+                            speedText.text = name
+                            activeTransferNameText?.text = name
+                            updateTransferNotification(name, ((sent * 100L) / total).toInt(), fmt(sent) + " / " + fmt(total) + " • " + String.format(Locale.US, "%.2f MB/s", currentSpeed / 1_048_576.0))
                         }
                     },
                     {
@@ -4843,8 +4844,21 @@ runOnUiThread {
                 )
                 server = currentServer
                 if (!startTransferKeepAlive()) throw IllegalStateException("تعذر تشغيل خدمة إبقاء خادم الملف متاحاً")
+                liveTransferName = name
+                liveTransferSent = 0L
+                liveTransferTotal = size
+                liveTransferSpeed = 0.0
+                liveTransferAverageSpeed = 0.0
+                liveTransferLastDataAt = android.os.SystemClock.elapsedRealtime()
+                liveTransferStartedAt = liveTransferLastDataAt
                 directInstallServer = currentServer
                 val port = currentServer.start()
+                liveSpeedHandler.removeCallbacks(liveSpeedTicker)
+                liveSpeedHandler.postDelayed(liveSpeedTicker, 1000L)
+                if (::pauseButton.isInitialized) {
+                    pauseButton.isEnabled = true
+                    pauseButton.text = tr("إيقاف مؤقت")
+                }
                 val packageUrl = "http://" + localHost + ":" + port + currentServer.requestPath
                 setStatus("تم تجهيز خادم الملف. جارٍ إرسال أمر التثبيت إلى PS4...")
                 val endpoint = URL("http://" + host + ":12800/api/install")
@@ -4871,6 +4885,11 @@ runOnUiThread {
                 if (code !in 200..299 || explicitReject) {
                     throw Exception("رفض خادم التثبيت الطلب (HTTP " + code + "): " + response.take(240))
                 }
+                runOnUiThread {
+                    ps4ConnectionVerified = true
+                    homeConnectionStatus?.text = "● RPI استجاب"
+                    homeConnectionStatus?.setTextColor(Color.parseColor("#34D399"))
+                }
                 activeTransferNameText?.text = "جارٍ إرسال " + name + " إلى PS4"
                 setStatus("قبل PS4 طلب التثبيت. جارٍ إرسال " + name + " من الهاتف؛ يمكنك مغادرة واجهة التطبيق وسيستمر الإرسال بالخلفية ما دامت خدمة النقل تعمل.")
                 runOnUiThread { progress.progress = 0; speedText.text = name + "\n" + fmt(0L) + " / " + fmt(size) }
@@ -4890,11 +4909,18 @@ runOnUiThread {
                 }
                 val refused = generateSequence(e as Throwable?) { it.cause }.take(12).any { it is java.net.ConnectException || it.message?.contains("ECONNREFUSED", true) == true || it.message?.contains("failed to connect", true) == true }
                 val reason = when {
-                    refused -> "Remote Package Installer لا يرد على العنوان " + host + ":12800. تأكد من تشغيله على PS4 وصحة عنوان IP."
-                    dnsFailure -> "تعذّر الوصول إلى خادم التنزيل بسبب مشكلة DNS، حتى بعد تجربة DNS الاحتياطي."
+                    refused -> "Remote Package Installer لا يرد على العنوان " + host + ":12800. افتح Remote Package Installer على PS4 ثم أعد المحاولة."
+                    dnsFailure -> "تعذّر حل اسم خادم تنزيل PKG حتى بعد DNS الاحتياطي."
                     else -> e.message ?: "خطأ غير معروف"
                 }
-                setStatus("فشل بدء التثبيت المباشر:\n" + reason + "\nتحقق من الإنترنت وتشغيل Remote Package Installer على PS4 والمنفذ 12800.")
+                runOnUiThread {
+                    if (refused) {
+                        ps4ConnectionVerified = false
+                        homeConnectionStatus?.text = "● RPI لا يرد"
+                        homeConnectionStatus?.setTextColor(Color.parseColor("#FF6B6B"))
+                    }
+                }
+                setStatus("فشل بدء التثبيت المباشر:\n" + reason)
             } finally {
                 connection?.disconnect()
             }
@@ -5233,7 +5259,7 @@ runOnUiThread {
             }
             runOnUiThread {
                 renderQueue()
-                setStatus("أُضيف " + added + " ملف إلى قائمة الانتظار." +
+                setStatus((if (startImmediately && added > 0) "أُضيف " + added + " ملف وبدأ النقل." else "أُضيف " + added + " ملف إلى قائمة الانتظار.") +
                     if (rejected.isEmpty()) "" else " تعذر إضافة " + rejected.size + " ملف: " + rejected.take(2).joinToString("؛ "))
                 if (startImmediately && added > 0) {
                     showPage(0)
@@ -5324,10 +5350,10 @@ runOnUiThread {
                 transferAverageText?.text = "—"
             }
             if (::pauseButton.isInitialized) {
-                val canStart = queueRunning || snapshot.any { it.state == "queued" }
+                val canStart = queueRunning || directInstallServer != null || snapshot.any { it.state == "queued" }
                 pauseButton.isEnabled = canStart
                 pauseButton.alpha = if (canStart) 1f else 0.48f
-                pauseButton.text = if (queueRunning) tr("إيقاف مؤقت") else tr("بدء النقل إلى PS4")
+                pauseButton.text = if (queueRunning || directInstallServer != null) tr(if (TransferRuntime.paused) "استئناف النقل" else "إيقاف مؤقت") else tr("بدء النقل إلى PS4")
             }
             val visibleTasks = snapshot.filter { it.state == "running" || it.state == "queued" || it.state == "failed" }
                 .take(5)
