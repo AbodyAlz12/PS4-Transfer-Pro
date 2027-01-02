@@ -2608,8 +2608,10 @@ class MainActivity : Activity() {
             if (result != null) {
                 ps4CoverRetryCount.remove(key)
                 runOnUiThread {
+                    // A fast response can arrive before the newly-created card is attached.
+                    // The tag guards against stale/reused views; attachment is not required.
                     waitingViews.forEach { view ->
-                        if (view.tag == key && view.isAttachedToWindow) {
+                        if (view.tag == key) {
                             view.imageTintList = null
                             view.setImageBitmap(result)
                         }
@@ -2620,8 +2622,8 @@ class MainActivity : Activity() {
                 if (retry <= 2) {
                     ps4CoverRetryCount[key] = retry
                     discoveryHandler.postDelayed({
-                        val visibleTarget = waitingViews.firstOrNull { it.tag == key && it.isAttachedToWindow }
-                        if (visibleTarget != null && !isFinishing && !isDestroyed) loadPs4AppCover(appId, visibleTarget)
+                        val waitingTarget = waitingViews.firstOrNull { it.tag == key }
+                        if (waitingTarget != null && !isFinishing && !isDestroyed) loadPs4AppCover(appId, waitingTarget)
                     }, 1200L)
                 } else {
                     ps4CoverRetryCount.remove(key)
