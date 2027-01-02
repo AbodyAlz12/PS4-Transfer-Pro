@@ -198,6 +198,7 @@ class MainActivity : Activity() {
     private val ps4AppCoverCache = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
     private val ps4CoverExecutor = Executors.newFixedThreadPool(4)
     private val ps4AppCoverLoading = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val ps4CoverTargets = java.util.concurrent.ConcurrentHashMap<String, MutableSet<ImageView>>()
     private val appSizeLookupAttempted = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val appSizeExecutor = Executors.newFixedThreadPool(3)
     private val appSizeRefreshHandler = Handler(Looper.getMainLooper())
@@ -2396,13 +2397,10 @@ class MainActivity : Activity() {
                 for ((id, repository) in repos) {
                     var connection: HttpURLConnection? = null
                     try {
-                        connection = (URL("https://api.github.com/repos/" + repository + "/releases?per_page=20").openConnection() as HttpURLConnection).apply {
-                            connectTimeout = 7000
-                            readTimeout = 9000
-                            instanceFollowRedirects = true
-                            setRequestProperty("Accept", "application/vnd.github+json")
-                            setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
-                        }
+                        connection = DnsFallbackHttp.open(
+                            URL("https://api.github.com/repos/" + repository + "/releases?per_page=20"), "GET",
+                            mapOf("Accept" to "application/vnd.github+json", "User-Agent" to "PS4-Transfer-Pro/1.0"), 7000, 9000
+                        )
                         if (connection.responseCode !in 200..299) continue
                         val releases = connection.inputStream.bufferedReader(Charsets.UTF_8).use { JSONArray(it.readText()) }
                         var chosenRelease: JSONObject? = null
@@ -2530,26 +2528,48 @@ class MainActivity : Activity() {
         val key = urls[appId] ?: return
         target.tag = key
         ps4AppCoverCache[key]?.let { target.imageTintList = null; target.setImageBitmap(it); return }
+        val targets = ps4CoverTargets.computeIfAbsent(key) { java.util.concurrent.ConcurrentHashMap.newKeySet<ImageView>() }
+        targets.add(target)
         if (!ps4AppCoverLoading.add(key)) return
         ps4CoverExecutor.execute {
             var bitmap: Bitmap? = null
             try {
-                val connection = (URL(key).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5000
-                    readTimeout = 8000
-                    setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
-                    useCaches = true
+                val directory = File(cacheDir, "ps4-app-covers").apply { if (!exists()) mkdirs() }
+                val digest = MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8))
+                    .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                val cachedFile = File(directory, "$digest.img")
+                if (cachedFile.isFile && cachedFile.length() in 1L..(4L * 1024L * 1024L)) {
+                    bitmap = BitmapFactory.decodeFile(cachedFile.absolutePath, BitmapFactory.Options().apply { inSampleSize = 2 })
                 }
-                try {
-                    val options = BitmapFactory.Options().apply { inSampleSize = 2 }
-                    connection.inputStream.use { bitmap = BitmapFactory.decodeStream(it, null, options) }
+                if (bitmap == null) {
+                    val connection = DnsFallbackHttp.open(URL(key), "GET", mapOf("User-Agent" to "PS4-Transfer-Pro/1.0"), 5000, 8000)
+                    try {
+                        val bytes = connection.inputStream.use { input ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(16 * 1024)
+                            var total = 0
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                if (total > 4 * 1024 * 1024) throw Exception("Cover too large")
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        }
+                        try { cachedFile.writeBytes(bytes) } catch (_: Exception) { }
+                        bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = 2 })
+                    } finally { connection.disconnect() }
                 }
-                finally { connection.disconnect() }
                 if (bitmap != null) ps4AppCoverCache[key] = bitmap!!
-            } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);
+            } catch (caughtError: Exception) {
+                if (!isDnsResolutionFailure(caughtError)) ErrorLogManager.record(this@MainActivity, "ps4-app-cover", caughtError)
             } finally { ps4AppCoverLoading.remove(key) }
             val result = bitmap
-            if (result != null) runOnUiThread { if (target.tag == key) { target.imageTintList = null; target.setImageBitmap(result) } }
+            val waitingViews = ps4CoverTargets.remove(key)?.toList() ?: listOf(target)
+            if (result != null) runOnUiThread {
+                waitingViews.forEach { view -> if (view.tag == key) { view.imageTintList = null; view.setImageBitmap(result) } }
+            }
         }
     }
 
@@ -3637,12 +3657,7 @@ class MainActivity : Activity() {
                 val source: InputStream = if (entry.uri.isNotBlank()) {
                     openPkgInputStream(Uri.parse(entry.uri))
                 } else {
-                    connection = (URL(entry.url).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 15000
-                        readTimeout = 30000
-                        setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
-                    }
-                    connection!!.connect()
+                    connection = DnsFallbackHttp.open(URL(entry.url), "GET", mapOf("User-Agent" to "PS4-Transfer-Pro/1.0"), 15000, 30000)
                     if (connection!!.responseCode !in 200..299) throw Exception("HTTP " + connection!!.responseCode)
                     connection!!.inputStream
                 }
@@ -3809,13 +3824,7 @@ class MainActivity : Activity() {
                     input = contentResolver.openInputStream(Uri.parse(entry.uri))
                         ?: throw Exception("تعذر فتح ملف PKG.")
                 } else {
-                    connection = (URL(entry.url).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 15000
-                        readTimeout = 30000
-                        useCaches = false
-                        setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
-                    }
-                    connection!!.connect()
+                    connection = DnsFallbackHttp.open(URL(entry.url), "GET", mapOf("User-Agent" to "PS4-Transfer-Pro/1.0"), 15000, 30000)
                     if (connection!!.responseCode !in 200..299) throw Exception("HTTP " + connection!!.responseCode)
                     input = connection!!.inputStream
                 }
@@ -4550,14 +4559,9 @@ class MainActivity : Activity() {
                         completed = true
                         break
                     }
-                    val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                        requestMethod = "GET"
-                        connectTimeout = 15000
-                        readTimeout = 30000
-                        useCaches = false
-                        setRequestProperty("User-Agent", "PS4-Transfer-Pro/1.0")
-                        if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
-                    }
+                    val requestHeaders = mutableMapOf("User-Agent" to "PS4-Transfer-Pro/1.0")
+                    if (offset > 0L) requestHeaders["Range"] = "bytes=$offset-"
+                    val connection = DnsFallbackHttp.open(URL(url), "GET", requestHeaders, 15000, 30000)
                     urlDownloadConnection = connection
                     try {
                         connection.connect()
@@ -5318,6 +5322,24 @@ runOnUiThread {
         }
     }
 
+    private fun installQueuedPkgDirect(taskId: String) {
+        if (queueRunning || directInstallServer != null || urlDownloadRunning || phoneCopyRunning) {
+            setStatus("أنه عملية النقل الحالية أولاً قبل بدء التثبيت المباشر.")
+            return
+        }
+        val task = synchronized(queueLock) {
+            val found = transferQueue.firstOrNull { it.id == taskId && it.name.endsWith(".pkg", true) }
+            if (found != null && (found.state == "queued" || found.state == "failed" || found.state == "cancelled")) {
+                transferQueue.removeAll { it.id == taskId }
+                persistQueueLocked()
+                found.copy()
+            } else null
+        }
+        if (task == null) { setStatus("هذه المهمة غير جاهزة للتثبيت المباشر."); return }
+        renderQueue()
+        startDirectInstall(task.uri, task.name, task.size)
+    }
+
     private fun renderQueue() {
         if (!::queueBox.isInitialized) return
         val snapshot = synchronized(queueLock) { transferQueue.map { it.copy() } }
@@ -5416,8 +5438,13 @@ runOnUiThread {
                 )).apply { setId(0,android.R.id.background);setId(1,android.R.id.progress) }
                 taskProgress.layoutParams = LinearLayout.LayoutParams(-1,dp(9)).apply { topMargin=dp(7);bottomMargin=dp(5) }
                 c.addView(taskProgress)
-                val cancelRow = row()
-                cancelRow.addView(smallBtn("إلغاء وإزالة من القائمة") { confirmCancelTask(task.id, task.name) })
+                val cancelRow = row().apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+                if (task.name.endsWith(".pkg", true) && task.state != "running") {
+                    cancelRow.addView(smallBtn("تثبيت مباشر") { installQueuedPkgDirect(task.id) }.apply {
+                        background = rounded(Color.parseColor("#087CC4"), 9f); setTextColor(Color.WHITE); textSize = 10f
+                    })
+                }
+                cancelRow.addView(smallBtn("إزالة من القائمة") { confirmCancelTask(task.id, task.name) })
                 c.addView(cancelRow)
                 if (task.error.isNotBlank()) c.addView(text(task.error, 11f, danger, false))
                 val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -5521,13 +5548,8 @@ runOnUiThread {
             try {
                 val endpoint = "https://store.playstation.com/store/api/chihiro/00_09_000/titlecontainer/" +
                     region + "/999/" + normalizedId
-                jsonConnection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 2500
-                    readTimeout = 3000
-                    setRequestProperty("User-Agent", "Mozilla/5.0")
-                    setRequestProperty("Accept", "application/json")
-                }
+                jsonConnection = DnsFallbackHttp.open(URL(endpoint), "GET",
+                    mapOf("User-Agent" to "Mozilla/5.0", "Accept" to "application/json"), 2500, 3000)
                 if (jsonConnection.responseCode !in 200..299) continue
                 val jsonText = jsonConnection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 val images = JSONObject(jsonText).optJSONArray("images") ?: continue
@@ -5554,11 +5576,8 @@ runOnUiThread {
                 for ((_, imageUrl) in ordered.take(2)) {
                     var imageConnection: HttpURLConnection? = null
                     try {
-                        imageConnection = (URL(imageUrl).openConnection() as HttpURLConnection).apply {
-                            connectTimeout = 2500
-                            readTimeout = 3000
-                            setRequestProperty("User-Agent", "Mozilla/5.0")
-                        }
+                        imageConnection = DnsFallbackHttp.open(URL(imageUrl), "GET",
+                            mapOf("User-Agent" to "Mozilla/5.0"), 2500, 3000)
                         if (imageConnection.responseCode !in 200..299) continue
                         val bytes = imageConnection.inputStream.use { input ->
                             val output = java.io.ByteArrayOutputStream()
@@ -6063,7 +6082,12 @@ runOnUiThread {
                     val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = percent; progressDrawable = android.graphics.drawable.LayerDrawable(arrayOf(rounded(Color.parseColor("#1C2D4A"), 10f), android.graphics.drawable.ClipDrawable(GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(Color.parseColor("#1686E8"), Color.parseColor("#16D2F2"))), Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL))).apply { setId(0, android.R.id.background); setId(1, android.R.id.progress) }; layoutParams = LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(3); bottomMargin = dp(5) } }
                     taskCard.addView(bar)
                     if (task.error.isNotBlank()) taskCard.addView(text(task.error, 10f, Color.parseColor("#E47B82"), false))
-                    if (task.state != "done") { val taskActions = row().apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }; taskActions.addView(smallBtn("إزالة المهمة") { confirmCancelTask(task.id, task.name) }); taskCard.addView(taskActions) }
+                    if (task.state != "done") {
+                        val taskActions = row().apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+                        if (task.name.endsWith(".pkg", true) && task.state != "running") taskActions.addView(smallBtn("تثبيت مباشر") { installQueuedPkgDirect(task.id) }.apply { background = rounded(Color.parseColor("#087CC4"), 9f); setTextColor(Color.WHITE) })
+                        taskActions.addView(smallBtn("إزالة المهمة") { confirmCancelTask(task.id, task.name) })
+                        taskCard.addView(taskActions)
+                    }
                     list.addView(taskCard)
                 }
             }
@@ -6820,14 +6844,16 @@ runOnUiThread {
                             details.addView(text((if (entry.isDirectory) "مجلد" else fmt(entry.size)) + "  •  " + dateLabel, 10f, gray, false).apply { maxLines = 1 })
                             item.addView(details)
                             if (!entry.isDirectory && entry.name.endsWith(".pkg", true)) {
-                                val directButton = smallBtn("تثبيت مباشر") {
+                                val directButton = smallBtn("⬇ تثبيت مباشر") {
                                     selectedPhoneEntry = entry
                                     if (entry.size > 0L) startDirectInstall(entry.uri, entry.name, entry.size)
                                     else setStatus("تعذر تحديد حجم ملف PKG للتثبيت المباشر.")
                                 }.apply {
-                                    textSize = 9f
-                                    minHeight = dp(38); minimumHeight = dp(38)
-                                    layoutParams = LinearLayout.LayoutParams(dp(92), dp(40)).apply { marginStart = dp(4) }
+                                    textSize = 10f
+                                    setTextColor(Color.WHITE)
+                                    background = rounded(Color.parseColor("#087CC4"), 9f)
+                                    minHeight = dp(40); minimumHeight = dp(40)
+                                    layoutParams = LinearLayout.LayoutParams(dp(112), dp(42)).apply { marginStart = dp(4) }
                                 }
                                 item.addView(directButton)
                             }
