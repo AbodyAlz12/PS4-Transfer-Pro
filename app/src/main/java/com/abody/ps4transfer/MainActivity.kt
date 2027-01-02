@@ -569,7 +569,7 @@ class MainActivity : Activity() {
         if (!prefs.getBoolean("speed_limit_reset_734", false)) {
             prefs.edit().putInt("transfer_limit_mbps", 0).putBoolean("speed_limit_reset_734", true).apply()
         }
-        fileGridMode = prefs.getBoolean("file_grid_mode", true)
+        fileGridMode = prefs.getBoolean("file_grid_mode", false)
         ps4AppsGridMode = prefs.getBoolean("ps4_apps_grid_mode", false)
         phoneTreeUri = null
         phoneCurrentDocId = null
