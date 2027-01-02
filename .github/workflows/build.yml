@@ -64,6 +64,46 @@ jobs:
           echo "$BADGING" | grep -F "package: name='com.abody.ps4transfer'"
           echo "APK integrity, Android signature and package ID checks passed."
 
+      - name: Publish release and update manifest on main
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_PATH: app/build/outputs/apk/debug/app-debug.apk
+          BUILD_NUMBER: ${{ github.run_number }}
+          BUILD_VERSION: 1.2-BETA-${{ github.run_number }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="build-${BUILD_NUMBER}"
+          ASSET="PS4-Transfer-Pro-${TAG}.apk"
+          SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
+          cp "$APK_PATH" "$ASSET"
+          gh release create "$TAG" "$ASSET" --title "PS4 Transfer Pro ${BUILD_VERSION}" --notes "Automated, validated Android build ${BUILD_NUMBER}."
+          mkdir -p releases
+          python3 - <<'PY'
+          import json, os
+          tag = "build-" + os.environ["BUILD_NUMBER"]
+          manifest = {
+              "versionCode": int(os.environ["BUILD_NUMBER"]),
+              "versionName": os.environ["BUILD_VERSION"],
+              "apkUrl": f"https://github.com/{os.environ['REPOSITORY']}/releases/download/{tag}/PS4-Transfer-Pro-{tag}.apk",
+              "sha256": os.environ["SHA256"],
+              "notes": f"إصدار آلي {os.environ['BUILD_VERSION']} مع إصلاحات وتحسينات."
+          }
+          with open("releases/update.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, ensure_ascii=False, indent=2)
+              f.write("\\n")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add releases/update.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Publish update manifest for ${TAG}"
+            git push origin HEAD:main
+          fi
+          echo "Published ${TAG}; SHA-256=${SHA256}"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
