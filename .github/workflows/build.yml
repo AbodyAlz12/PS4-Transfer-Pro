@@ -78,6 +78,7 @@ jobs:
           TAG="build-${BUILD_NUMBER}"
           ASSET="PS4-Transfer-Pro-${TAG}.apk"
           SHA256="$(sha256sum "$APK_PATH" | awk '{print $1}')"
+          export SHA256
           cp "$APK_PATH" "$ASSET"
           gh release create "$TAG" "$ASSET" --title "PS4 Transfer Pro ${BUILD_VERSION}" --notes "Automated, validated Android build ${BUILD_NUMBER}."
           mkdir -p releases
