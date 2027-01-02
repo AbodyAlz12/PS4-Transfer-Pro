@@ -118,11 +118,11 @@ class LocalPkgHttpServer(
 
     private fun handle(socket: Socket) {
         socket.use { client ->
+            var retainedSeekableSource: java.io.FileInputStream? = null
             try {
                 client.soTimeout = 15000
                 val reader = BufferedReader(InputStreamReader(client.getInputStream(), Charsets.ISO_8859_1))
                 val output = client.getOutputStream()
-                var retainedSeekableSource: java.io.FileInputStream? = null
                 while (running && !TransferRuntime.cancelRequested) {
                     val request = try { reader.readLine() } catch (_: SocketTimeoutException) { break } ?: break
                     if (request.isBlank()) continue
