@@ -235,8 +235,9 @@ class MainActivity : Activity() {
             val stale = liveTransferLastDataAt > 0L && now - liveTransferLastDataAt >= 1500L
             val speed = if (stale || TransferRuntime.paused) 0.0 else liveTransferSpeed
             val remaining = (liveTransferTotal - liveTransferSent).coerceAtLeast(0L)
-            val eta = if (speed > 1.0 && remaining > 0L) formatEta(kotlin.math.ceil(remaining / speed).toLong())
-                else if (remaining == 0L) "0 ثانية" else "جارٍ انتظار البيانات..."
+            val eta = if (TransferRuntime.paused) "متوقف مؤقتاً"
+                else if (speed > 1.0 && remaining > 0L) formatEta(kotlin.math.ceil(remaining / speed).toLong())
+                else if (remaining == 0L) "0 ثانية" else "بانتظار بيانات جديدة..."
             val percent = if (liveTransferTotal > 0L) (liveTransferSent * 100L / liveTransferTotal).toInt().coerceIn(0, 100) else 0
             val elapsedSeconds = ((now - liveTransferStartedAt).coerceAtLeast(1L) / 1000.0)
             val average = if (liveTransferAverageSpeed > 0.0) liveTransferAverageSpeed
@@ -4802,7 +4803,7 @@ runOnUiThread {
                         liveTransferName = name
                         liveTransferTotal = total
                         liveTransferSent = sent
-                        if (sent > previousSent) liveTransferLastDataAt = now
+                        if (sent > previousSent || currentSpeed > 0.0) liveTransferLastDataAt = now
                         liveTransferSpeed = currentSpeed
                         liveTransferAverageSpeed = averageSpeed
                         if (liveTransferStartedAt == 0L) liveTransferStartedAt = now
@@ -4867,7 +4868,11 @@ runOnUiThread {
                     pauseButton.text = tr("إيقاف مؤقت")
                 }
                 val packageUrl = "http://" + localHost + ":" + port + currentServer.requestPath
-                setStatus("تم تجهيز خادم الملف. جارٍ إرسال أمر التثبيت إلى PS4...")
+                runOnUiThread {
+                    homeConnectionStatus?.text = "● RPI جارٍ الاتصال"
+                    homeConnectionStatus?.setTextColor(Color.parseColor("#D9A441"))
+                }
+                setStatus("جارٍ الاتصال بـ Remote Package Installer على PS4. يجب أن تكون خدمته تعمل على المنفذ 12800...")
                 val endpoint = URL("http://" + host + ":12800/api/install")
                 connection = (endpoint.openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
