@@ -853,16 +853,25 @@ class MainActivity : Activity() {
         savedCard.addView(text("يُحفظ عنوان IP والمنفذ ومسار الوجهة تلقائياً بعد كل عملية.", 13f, gray, false))
         conn.addView(savedCard)
 
-        // ===== الملفات =====
+        // ===== مدير الملفات: تصميم جديد مبني على المرجع المعتمد =====
         val files = page()
-        files.addView(text("مدير الملفات", 19f, Color.WHITE, true))
-        val sourceTabs = row().apply { gravity = Gravity.CENTER; minimumHeight = dp(64) }
-        phoneSourceTab = text("الهاتف", 15f, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
-            minHeight = dp(58)
-            setPadding(dp(8), dp(10), dp(8), dp(10))
+        val filesHeader = row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(2), dp(3), dp(2), dp(9))
+        }
+        filesHeader.addView(text("مدير الملفات", 21f, Color.WHITE, true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            includeFontPadding = true
+        })
+        val sourceTabs = row().apply {
+            gravity = Gravity.CENTER
+            background = rounded(Color.parseColor("#102542"), 13f)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        phoneSourceTab = text("الهاتف", 12f, gray, true).apply {
+            gravity = Gravity.CENTER
+            minHeight = dp(39)
+            setPadding(dp(13), 0, dp(13), 0)
             setOnClickListener {
                 showingPhoneFiles = true
                 phoneStorageRing?.visibility = View.VISIBLE
@@ -870,123 +879,166 @@ class MainActivity : Activity() {
                 updateFloatingPasteButton()
                 updateFileSourceTabs()
                 pasteButton?.visibility = if (pendingPhoneCopyUri != null || pendingRemoteCopyPath != null) View.VISIBLE else View.GONE
-                filesBox.removeAllViews()
-                filesBox.addView(text("جارٍ فتح ملفات الهاتف...", 14f, gray, false))
                 showPhoneFiles()
             }
         }
-        ps4SourceTab = text("PS4", 15f, gray, false).apply {
+        ps4SourceTab = text("PS4", 12f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
-            minHeight = dp(58)
-            setPadding(dp(8), dp(10), dp(8), dp(10))
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            includeFontPadding = true
+            minHeight = dp(39)
+            setPadding(dp(13), 0, dp(13), 0)
             setOnClickListener {
                 showingPhoneFiles = false
                 phoneStorageRing?.visibility = View.GONE
-                phoneStorageSummary?.text = "جارٍ جلب مساحة PS4 من الخادم..."
+                phoneStorageSummary?.text = "سعة PS4 غير متاحة عبر FTP"
                 pasteButton?.visibility = View.GONE
                 updateFloatingPasteButton()
                 updateFileSourceTabs()
-                filesBox.removeAllViews()
-                filesBox.addView(text("جارٍ الاتصال بملفات PS4...", 14f, gray, false))
                 showFiles()
             }
         }
         sourceTabs.addView(phoneSourceTab)
         sourceTabs.addView(ps4SourceTab)
-        sourceTabs.background = rounded(surfaceAlt, 14f)
-        sourceTabs.setPadding(dp(5), dp(6), dp(5), dp(6))
-        files.addView(sourceTabs)
-        val phoneStorageCard = card().apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(12, 9, 12, 9) }
-        val storageInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        storageInfo.addView(text("المسار الحالي", 11f, gray, false))
-        storageInfo.addView(text("مساحة الهاتف الداخلية", 14f, Color.WHITE, true))
-        phoneStorageSummary = text("جارٍ حساب المساحة...", 11f, gray, false)
-        storageInfo.addView(phoneStorageSummary)
-        phoneStorageCard.addView(storageInfo)
+        filesHeader.addView(sourceTabs)
+        files.addView(filesHeader)
+
+        val pathCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#102C55"), Color.parseColor("#081A33"))).apply {
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), Color.parseColor("#285B96"))
+            }
+            setPadding(dp(13), dp(13), dp(13), dp(13))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) }
+        }
+        val pathInfo = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        pathInfo.addView(text("المسار الحالي", 11f, Color.parseColor("#9DB8D8"), false))
+        pathText = text("PS4  ›  " + (if (currentPath == "/") "الرئيسية" else currentPath), 15f, Color.WHITE, true).apply {
+            maxLines = 2
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            setPadding(0, dp(5), 0, dp(5))
+        }
+        pathInfo.addView(pathText)
+        phoneStorageSummary = text("سعة PS4 غير متاحة عبر FTP", 11f, Color.parseColor("#76C9FF"), true)
+        pathInfo.addView(phoneStorageSummary)
+        pathCard.addView(pathInfo)
         phoneStorageRing = object : View(this) {
-            private val ringPaint = android.graphics.Paint(3).apply { style = android.graphics.Paint.Style.STROKE; strokeWidth = dp(5).toFloat(); strokeCap = android.graphics.Paint.Cap.ROUND }
+            private val ringPaint = android.graphics.Paint(3).apply {
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = dp(5).toFloat()
+                strokeCap = android.graphics.Paint.Cap.ROUND
+            }
             override fun onDraw(canvas: android.graphics.Canvas) {
                 super.onDraw(canvas)
-                val cx = width / 2f; val cy = height / 2f; val radius = minOf(cx, cy) - dp(7)
+                val cx = width / 2f
+                val cy = height / 2f
+                val radius = minOf(cx, cy) - dp(7)
                 ringPaint.color = Color.parseColor("#263A5B")
                 canvas.drawCircle(cx, cy, radius, ringPaint)
-                val stat = try { android.os.StatFs(Environment.getDataDirectory().absolutePath) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
-                val total = stat?.totalBytes ?: 0L; val free = stat?.availableBytes ?: 0L
+                val stat = try { android.os.StatFs(Environment.getDataDirectory().absolutePath) }
+                    catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); null }
+                val total = stat?.totalBytes ?: 0L
+                val free = stat?.availableBytes ?: 0L
                 val percent = if (total > 0L) (total - free).coerceAtLeast(0L) * 100f / total else 0f
                 ringPaint.color = Color.parseColor("#2788FF")
                 canvas.drawArc(cx-radius, cy-radius, cx+radius, cy+radius, -90f, percent * 3.6f, false, ringPaint)
-                ringPaint.style = android.graphics.Paint.Style.FILL; ringPaint.color = Color.WHITE
-                ringPaint.textAlign = android.graphics.Paint.Align.CENTER; ringPaint.textSize = dp(12).toFloat()
+                ringPaint.style = android.graphics.Paint.Style.FILL
+                ringPaint.color = Color.WHITE
+                ringPaint.textAlign = android.graphics.Paint.Align.CENTER
+                ringPaint.textSize = dp(12).toFloat()
                 canvas.drawText(if (total > 0L) "${percent.toInt()}%" else "—", cx, cy + dp(4), ringPaint)
                 ringPaint.style = android.graphics.Paint.Style.STROKE
             }
-        }.apply { layoutParams = LinearLayout.LayoutParams(dp(66), dp(66)) }
-        phoneStorageCard.addView(phoneStorageRing)
-        files.addView(phoneStorageCard)
-        // PS4_TRANSFER_PRO_FILE_TOOLBAR: local file actions and filters.
-        val pathCard = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(6, 2, 6, 2)
-        }
-        pathText = text("📁 " + (if (currentPath == "/") "المجلد الرئيسي (/)" else currentPath), 12f, Color.WHITE, true).apply {
-            maxLines = 2; includeFontPadding = true; gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-            layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f)
-        }
-        pathCard.addView(pathText)
+        }.apply { layoutParams = LinearLayout.LayoutParams(dp(66), dp(66)).apply { marginStart = dp(12) } }
+        pathCard.addView(phoneStorageRing)
+        phoneStorageRing?.visibility = if (showingPhoneFiles) View.VISIBLE else View.GONE
         files.addView(pathCard)
-        val fileToolbar = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(5), 0, dp(5)); minimumHeight = dp(58) }
-        fun fileIcon(icon: String, description: String, action: () -> Unit): LinearLayout =
+
+        val actionCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(Color.parseColor("#0B1B32"), 15f)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) }
+        }
+        val actionRow = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        fun fileAction(icon: String, label: String, primary: Boolean = false, action: () -> Unit): LinearLayout =
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                minimumHeight = dp(52)
-                setPadding(dp(3), dp(4), dp(3), dp(4))
-                contentDescription = tr(description)
-                layoutParams = LinearLayout.LayoutParams(0, dp(54), 1f).apply { setMargins(dp(3), dp(1), dp(3), dp(3)) }
-                background = rounded(surfaceAlt, 12f)
+                background = rounded(if (primary) Color.parseColor("#0759C8") else Color.parseColor("#102642"), 11f)
+                layoutParams = LinearLayout.LayoutParams(0, dp(58), 1f).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) }
+                setPadding(dp(3), dp(5), dp(3), dp(5))
                 addView(ImageView(this@MainActivity).apply {
-                    setImageDrawable(materialIconDrawable(icon, Color.WHITE, 21))
-                    layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { bottomMargin = dp(3) }
-                    contentDescription = tr(description)
+                    setImageDrawable(materialIconDrawable(icon, if (primary) Color.WHITE else Color.parseColor("#B8D2F2"), 21))
+                    layoutParams = LinearLayout.LayoutParams(dp(23), dp(23)).apply { bottomMargin = dp(3) }
+                    contentDescription = tr(label)
                 })
-                addView(text(if (description == "تغيير طريقة عرض الملفات") "العرض" else if (description == "أدوات مدير الملفات") "الأدوات" else if (description == "مجلد جديد") "مجلد" else description, 10f, Color.WHITE, true).apply {
+                addView(text(label, 10f, if (primary) Color.WHITE else Color.parseColor("#D7E6FA"), true).apply {
                     gravity = Gravity.CENTER
                     maxLines = 1
-                    includeFontPadding = true
-                    layoutParams = LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT)
                 })
                 setOnClickListener { action() }
             }
         filesBackButton = Button(this).apply {
             text = "رجوع"; textSize = 10f; isAllCaps = false; setTextColor(Color.WHITE)
-            background = rounded(surfaceAlt, 12f); minimumWidth = 0; minimumHeight = 0; minHeight = 0
-            includeFontPadding = true; setPadding(0, 0, 0, 0); layoutParams = LinearLayout.LayoutParams(0, dp(54), 1f).apply { setMargins(dp(3), dp(1), dp(3), dp(3)) }
-            visibility = View.GONE; contentDescription = tr("الرجوع للمجلد السابق")
+            background = rounded(Color.parseColor("#102642"), 11f)
+            minimumWidth = 0; minimumHeight = 0; minHeight = 0
+            layoutParams = LinearLayout.LayoutParams(0, dp(58), 1f).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) }
+            visibility = View.GONE
             setOnClickListener { goUp() }
         }
-        filesBackButton.visibility = View.GONE
-        fileToolbar.addView(filesBackButton)
-        fileToolbar.addView(fileIcon("folder-plus", "مجلد جديد") {
+        actionRow.addView(fileAction("upload", "رفع", true) { pickFiles() })
+        actionRow.addView(fileAction("edit-3", "إعادة تسمية") {
+            selectedPhoneEntry?.let { entry -> askName("الاسم الجديد") { renamePhoneFile(entry, it) } }
+                ?: setStatus("حدد ملفاً من الهاتف أولاً.")
+        })
+        actionRow.addView(fileAction("trash-2", "حذف") {
+            selectedPhoneEntry?.let { requestDeletePhoneFile(it) }
+                ?: setStatus("حدد ملفاً من الهاتف أولاً.")
+        })
+        actionRow.addView(fileAction("folder-plus", "مجلد") {
             askName("اسم المجلد الجديد") { if (showingPhoneFiles) makePhoneFolder(it) else makeFolder(it) }
         })
-        fileViewModeButton = fileIcon("layout-grid", "تغيير طريقة عرض الملفات") {
-            fileGridMode = !fileGridMode
-            getSharedPreferences("ps4", MODE_PRIVATE).edit().putBoolean("file_grid_mode", fileGridMode).apply()
-            if (showingPhoneFiles) showPhoneFiles() else showFiles()
+        actionRow.addView(fileAction("wrench", "الأدوات") { showFileManagerTools() })
+        actionCard.addView(actionRow)
+
+        val searchField = EditText(this).apply {
+            hint = "ابحث عن ملف أو مجلد..."
+            textSize = 13f
+            maxLines = 1
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#829DBD"))
+            background = rounded(Color.parseColor("#102642"), 11f)
+            setPadding(dp(13), 0, dp(13), 0)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    searchTerm = s?.toString().orEmpty()
+                    if (showingPhoneFiles) showPhoneFiles() else showFiles()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
+            })
         }
-        fileToolbar.addView(fileViewModeButton)
-        fileToolbar.addView(fileIcon("wrench", "أدوات مدير الملفات") { showFileManagerTools() })
+        actionCard.addView(searchField, LinearLayout.LayoutParams(-1, dp(45)).apply {
+            topMargin = dp(7)
+        })
         pasteButton = Button(this).apply {
-            text = "لصق في PS4"; textSize = 11f; isAllCaps = false
-            setTextColor(Color.WHITE); background = rounded(blue, 12f)
-            gravity = Gravity.CENTER; includeFontPadding = true
+            text = "لصق في PS4"
+            textSize = 11f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(Color.parseColor("#0759C8"), 11f)
+            gravity = Gravity.CENTER
             minimumWidth = 0; minimumHeight = 0; minHeight = 0
-            layoutParams = LinearLayout.LayoutParams(0, dp(58), 1.1f).apply { setMargins(dp(3), dp(1), dp(3), dp(3)) }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(7) }
             visibility = View.GONE
             setOnClickListener {
                 when {
@@ -997,39 +1049,24 @@ class MainActivity : Activity() {
                 }
             }
         }
-        // Keep the paste action in the same scrollable toolbar, never as an overlapping floating button.
-        fileToolbar.addView(pasteButton)
-        files.addView(fileToolbar)
-        val phoneActions = row().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(3), 0, dp(3)) }
-        phoneActions.addView(smallBtn("حذف") { selectedPhoneEntry?.let { requestDeletePhoneFile(it) } ?: setStatus("حدد عنصراً أولاً.") })
-        phoneActions.addView(smallBtn("إعادة تسمية") { selectedPhoneEntry?.let { entry -> askName("الاسم الجديد") { renamePhoneFile(entry, it) } } ?: setStatus("حدد عنصراً أولاً.") })
-        phoneActions.addView(smallBtn("رفع") { pickFiles() })
-        files.addView(phoneActions)
-        val searchField = EditText(this).apply {
-            hint = "ابحث عن ملف أو مجلد..."
-            textSize = 13f
-            maxLines = 1
-            inputType = android.text.InputType.TYPE_CLASS_TEXT
-            setTextColor(Color.WHITE)
-            setHintTextColor(gray)
-            background = rounded(surfaceAlt, 12f)
-            setPadding(dp(12), 0, dp(12), 0)
-            addTextChangedListener(object : android.text.TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    searchTerm = s?.toString().orEmpty()
-                    if (showingPhoneFiles) showPhoneFiles()
-                }
-                override fun afterTextChanged(s: android.text.Editable?) {}
-            })
+        actionCard.addView(pasteButton)
+        files.addView(actionCard)
+
+        val filterHeader = row().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(2), dp(3), dp(2), dp(4))
         }
-        files.addView(searchField, LinearLayout.LayoutParams(-1, dp(52)).apply { setMargins(0, dp(4), 0, dp(4)) })
-        phoneFilterTabs = row().apply { gravity = Gravity.CENTER; background = rounded(surfaceAlt, 12f); setPadding(dp(4), dp(3), dp(4), dp(3)) }
-        listOf("الكل" to "all", "PKG" to "pkg", "المجلدات" to "folders", "الأخرى" to "other").forEach { (label, key) ->
-            val tab = text(label, 12f, if (phoneFilesFilter == key) Color.WHITE else gray, true).apply {
+        phoneFilterTabs = row().apply {
+            gravity = Gravity.CENTER
+            background = rounded(Color.parseColor("#0E203A"), 12f)
+            setPadding(dp(4), dp(3), dp(4), dp(3))
+        }
+        listOf("الكل" to "all", "المجلدات" to "folders", "ملفات PKG" to "pkg", "الأخرى" to "other").forEach { (label, key) ->
+            val tab = text(label, 11f, if (phoneFilesFilter == key) Color.WHITE else Color.parseColor("#9CB4D2"), true).apply {
                 gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(0, dp(36), 1f)
-                background = if (phoneFilesFilter == key) rounded(Color.parseColor("#1558D8"), 9f) else null
+                layoutParams = LinearLayout.LayoutParams(0, dp(39), 1f).apply { setMargins(dp(2), 0, dp(2), 0) }
+                background = if (phoneFilesFilter == key) rounded(Color.parseColor("#0759C8"), 9f) else null
                 setOnClickListener {
                     phoneFilesFilter = key
                     updatePhoneFilterTabs()
@@ -1038,52 +1075,54 @@ class MainActivity : Activity() {
             }
             phoneFilterTabs?.addView(tab)
         }
-        files.addView(phoneFilterTabs)
+        filterHeader.addView(phoneFilterTabs, LinearLayout.LayoutParams(0, -2, 1f))
+        fileViewModeButton = fileAction("layout-grid", "العرض") {
+            fileGridMode = !fileGridMode
+            getSharedPreferences("ps4", MODE_PRIVATE).edit().putBoolean("file_grid_mode", fileGridMode).apply()
+            if (showingPhoneFiles) showPhoneFiles() else showFiles()
+        }.apply { layoutParams = LinearLayout.LayoutParams(dp(58), dp(45)).apply { marginStart = dp(6) } }
+        filterHeader.addView(fileViewModeButton)
+        filterHeader.addView(fileAction("arrow-down-wide-narrow", "الترتيب") { showFileSortDialog() }.apply {
+            layoutParams = LinearLayout.LayoutParams(dp(58), dp(45))
+        })
+        files.addView(filterHeader)
 
         filesFloatingBackButton = Button(this).apply {
-            text = "↑"; textSize = 23f; isAllCaps = false; setTextColor(Color.WHITE)
-            background = rounded(blue, 24f); elevation = 9f
+            text = "↩ رجوع"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+            isAllCaps = false; setTextColor(Color.WHITE)
+            background = rounded(Color.parseColor("#0759C8"), 13f); elevation = dp(4).toFloat()
             minimumWidth = 0; minimumHeight = 0; minHeight = 0
-            contentDescription = tr("الرجوع للمجلد السابق"); visibility = View.GONE
+            contentDescription = tr("الرجوع للمجلد السابق")
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(dp(96), dp(48))
             setOnClickListener { goUp() }
         }
-        filesFloatingBackButton.apply {
-            text = "↩ رجوع"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            includeFontPadding = true
-            isAllCaps = false
-            background = rounded(blue, 14f); elevation = 3f
-            setPadding(8, 6, 8, 6)
-            minHeight = 50
-            visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(96, 50).apply { setMargins(4, 0, 4, 0) }
-        }
-        // Keep the back control pinned above the file list while the ScrollView moves.
         frame.addView(filesFloatingBackButton, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT, 50, Gravity.BOTTOM or Gravity.END
-        ).apply { setMargins(0, 0, 18, 18) })
+            FrameLayout.LayoutParams.WRAP_CONTENT, dp(48), Gravity.BOTTOM or Gravity.END
+        ).apply { setMargins(0, 0, dp(18), dp(18)) })
         filesFloatingBackButton.bringToFront()
         filesFloatingPasteButton = Button(this).apply {
-            text = "📋"; textSize = 19f; isAllCaps = false; setTextColor(Color.WHITE)
-            background = rounded(Color.parseColor("#252A32"), 24f); elevation = 9f
+            text = "📋 لصق"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
+            isAllCaps = false; setTextColor(Color.WHITE)
+            background = rounded(Color.parseColor("#0759C8"), 13f); elevation = dp(4).toFloat()
             minimumWidth = 0; minimumHeight = 0; minHeight = 0
-            contentDescription = tr("لصق الملف المنسوخ في PS4"); visibility = View.GONE
-            setOnClickListener { if (!showingPhoneFiles && pendingPhoneCopyUri != null) transferPhoneCopyToPs4() else if (!showingPhoneFiles && pendingRemoteCopyPath != null) pasteRemoteCopy() }
-        }
-        filesFloatingPasteButton?.apply {
-            text = "📋 لصق"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE); background = rounded(blue, 14f)
-            elevation = 4f; setPadding(12, 0, 12, 0)
-            minimumWidth = 0; minimumHeight = 0; minHeight = 0
+            contentDescription = tr("لصق الملف المنسوخ في PS4")
             visibility = View.GONE
-            layoutParams = LinearLayout.LayoutParams(88, 48).apply { setMargins(4, 0, 4, 0) }
+            layoutParams = LinearLayout.LayoutParams(dp(88), dp(48))
+            setOnClickListener {
+                if (!showingPhoneFiles && pendingPhoneCopyUri != null) transferPhoneCopyToPs4()
+                else if (!showingPhoneFiles && pendingRemoteCopyPath != null) pasteRemoteCopy()
+            }
         }
         filesFloatingPasteButton?.visibility = View.GONE
-
-        filesBox = LinearLayout(this)
-        filesBox.orientation = LinearLayout.VERTICAL
+        filesBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(3), dp(2), dp(20))
+            clipChildren = false
+            clipToPadding = false
+        }
         files.addView(filesBox)
-        files.setPadding(16, 8, 16, 88)
+        files.setPadding(dp(12), dp(7), dp(12), dp(88))
 
         fun settingAction(target: LinearLayout, label: String, action: () -> Unit) {
             val actionRow = row()
