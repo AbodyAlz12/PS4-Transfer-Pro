@@ -21,7 +21,7 @@ import java.util.Locale
 
 object AppUpdateManager {
     private const val UPDATE_MANIFEST =
-        "https://raw.githubusercontent.com/AbodyAlz12/PS4-Transfer-Pro/main/releases/update.json"
+        "https://raw.githubusercontent.com/AbodyAlz12/PS4-Transfer-Pro/redesign/full-ui-and-queue-fix/releases/update.json"
     private const val PREFS = "ps4"
     private const val UPDATE_DIR = "updates"
     private const val UPDATE_FILE = "PS4-Transfer-Pro-update.apk"
