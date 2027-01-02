@@ -6940,10 +6940,13 @@ runOnUiThread {
                             val file = fileCard(icon, name, detail, fileGridMode)
                             file.setOnClickListener {
                                 if (isDir) {
+                                    selectedRemoteFileName = null
                                     currentPath = requestedPath.trimEnd('/') + "/" + name
                                     pathText.text = "📁 " + (if (currentPath == "/") "المجلد الرئيسي (/)" else currentPath)
                                     showFiles()
                                 } else {
+                                    selectedPhoneEntry = null
+                                    selectedRemoteFileName = name
                                     showDarkDialog(AlertDialog.Builder(this@MainActivity)
                                         .setTitle(name)
                                         .setMessage(tr("الحجم: ") + fmt(size) + "\n" + tr("المسار: ") + currentPath)
@@ -6951,6 +6954,7 @@ runOnUiThread {
                                 }
                             }
                             file.setOnLongClickListener {
+                                selectedRemoteFileName = name
                                 if (isDir) {
                                     showDarkDialog(AlertDialog.Builder(this@MainActivity).setTitle(name)
                                         .setItems(arrayOf("فتح المجلد", "حذف المجلد")) { _, which ->
@@ -7248,23 +7252,31 @@ runOnUiThread {
                             }
                             item.addView(more)
                             item.setOnClickListener {
+                                selectedRemoteFileName = null
                                 selectedPhoneEntry = entry
                                 if (entry.isDirectory) { phoneCurrentPath = entry.documentId; showPhoneFiles() } else showPhoneFileActions(entry)
                             }
                             item.setOnLongClickListener { selectedPhoneEntry = entry; showPhoneFileActions(entry); true }
-                            if (gridRow == null || gridCount >= 2) {
-                                gridRow = row().apply {
-                                    gravity = Gravity.TOP
-                                    layoutParams = LinearLayout.LayoutParams(-1, -2)
+                            if (fileGridMode) {
+                                if (gridRow == null || gridCount >= 2) {
+                                    gridRow = row().apply {
+                                        gravity = Gravity.TOP
+                                        layoutParams = LinearLayout.LayoutParams(-1, -2)
+                                    }
+                                    filesBox.addView(gridRow)
+                                    gridCount = 0
                                 }
-                                filesBox.addView(gridRow)
-                                gridCount = 0
+                                item.layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                                    setMargins(dp(3), dp(3), dp(3), dp(3))
+                                }
+                                gridRow?.addView(item)
+                                gridCount++
+                            } else {
+                                item.layoutParams = LinearLayout.LayoutParams(-1, -2).apply {
+                                    bottomMargin = dp(5)
+                                }
+                                filesBox.addView(item)
                             }
-                            item.layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
-                                setMargins(dp(3), dp(3), dp(3), dp(3))
-                            }
-                            gridRow?.addView(item)
-                            gridCount++
                         }
                         displayed = batchEnd
                         if (sorted.isEmpty()) filesBox.addView(text(if (searchTerm.isBlank()) "لا توجد عناصر في هذا التصنيف" else "لا توجد نتائج للبحث", 13f, gray, false).apply { setPadding(dp(8), dp(18), dp(8), dp(18)) })
