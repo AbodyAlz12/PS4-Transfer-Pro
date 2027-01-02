@@ -41,6 +41,19 @@ jobs:
       - name: Audit PS4 app catalogue and regression requirements
         run: python3 tools/audit_catalog.py
 
+      - name: Network audit all 150 PKG and cover URLs
+        id: catalog_network_audit
+        continue-on-error: true
+        run: python3 tools/audit_catalog_network.py
+
+      - name: Upload catalogue network audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalogue-network-audit
+          path: build/catalog-network-audit/
+          if-no-files-found: warn
+
       - name: Build debug APK
         run: gradle -PbuildNumber=${{ github.run_number }} assembleDebug --stacktrace
 
