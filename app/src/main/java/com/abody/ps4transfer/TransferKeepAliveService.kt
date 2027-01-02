@@ -147,7 +147,10 @@ class TransferKeepAliveService : Service() {
 
     private fun actionPending(action: String, requestCode: Int): PendingIntent {
         val intent = Intent(this, TransferKeepAliveService::class.java).setAction(action)
-        return PendingIntent.getService(this, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT or immutableFlag())
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or immutableFlag()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            PendingIntent.getForegroundService(this, requestCode, intent, flags)
+        else PendingIntent.getService(this, requestCode, intent, flags)
     }
 
     private fun immutableFlag(): Int =

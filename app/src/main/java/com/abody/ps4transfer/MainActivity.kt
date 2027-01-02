@@ -2554,24 +2554,45 @@ class MainActivity : Activity() {
                     bitmap = BitmapFactory.decodeFile(cachedFile.absolutePath, BitmapFactory.Options().apply { inSampleSize = 2 })
                 }
                 if (bitmap == null) {
-                    val connection = DnsFallbackHttp.open(URL(key), "GET", mapOf("User-Agent" to "PS4-Transfer-Pro/1.0"), 3000, 4500)
-                    try {
-                        val bytes = connection.inputStream.use { input ->
-                            val output = java.io.ByteArrayOutputStream()
-                            val buffer = ByteArray(16 * 1024)
-                            var total = 0
-                            while (true) {
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                total += count
-                                if (total > 4 * 1024 * 1024) throw Exception("Cover too large")
-                                output.write(buffer, 0, count)
+                    val imageUrls = mutableListOf(key)
+                    val rawMatch = Regex("^https://raw\\.githubusercontent\\.com/([^/]+)/([^/]+)/([^/]+)/(.*)$")
+                        .find(key)
+                    if (rawMatch != null) {
+                        val (owner, repositoryName, branchName, assetPath) = rawMatch.destructured
+                        imageUrls.add("https://cdn.jsdelivr.net/gh/$owner/$repositoryName@$branchName/$assetPath")
+                    }
+                    for (imageUrl in imageUrls.distinct()) {
+                        var connection: HttpURLConnection? = null
+                        try {
+                            connection = DnsFallbackHttp.open(URL(imageUrl), "GET",
+                                mapOf("User-Agent" to "PS4-Transfer-Pro/1.0"), 2200, 3500)
+                            if (connection.responseCode !in 200..299) continue
+                            val bytes = connection.inputStream.use { input ->
+                                val output = java.io.ByteArrayOutputStream()
+                                val buffer = ByteArray(16 * 1024)
+                                var total = 0
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    total += count
+                                    if (total > 4 * 1024 * 1024) throw Exception("Cover too large")
+                                    output.write(buffer, 0, count)
+                                }
+                                output.toByteArray()
                             }
-                            output.toByteArray()
-                        }
-                        try { cachedFile.writeBytes(bytes) } catch (_: Exception) { }
-                        bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = 2 })
-                    } finally { connection.disconnect() }
+                            if (bytes.isEmpty()) continue
+                            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+                                BitmapFactory.Options().apply { inSampleSize = 2 })
+                            if (decoded != null) {
+                                try { cachedFile.writeBytes(bytes) } catch (_: Exception) { }
+                                bitmap = decoded
+                                break
+                            }
+                        } catch (caughtError: Exception) {
+                            if (!isDnsResolutionFailure(caughtError))
+                                ErrorLogManager.record(this@MainActivity, "ps4-app-cover-download", caughtError, "url=$imageUrl")
+                        } finally { connection?.disconnect() }
+                    }
                 }
                 if (bitmap != null) ps4AppCoverCache[key] = bitmap!!
             } catch (caughtError: Exception) {
@@ -3358,8 +3379,8 @@ class MainActivity : Activity() {
                         (it.message?.contains("تعذر حل اسم الخادم", true) == true)
                 }
                 val reason = if (dnsFailure)
-                    "تعذّر الوصول إلى خادم تنزيل GitHub بسبب مشكلة في DNS. جرت محاولة DNS احتياطية، لكن اسم الخادم لم يُحل. تحقق من اتصال الإنترنت أو DNS ثم أعد المحاولة."
-                else (e.message ?: "خطأ غير معروف")
+                    "تعذر الاتصال بخادم الحزمة. تحقق من الإنترنت أو جرّب لاحقاً."
+                else (e.message ?: "تعذر بدء العملية.")
                 setStatus("تعذر بدء التثبيت المباشر لـ " + entry.name + ":\n" + reason +
                     "\nتأكد أيضاً من اتصال PS4 وتشغيل Remote Package Installer على المنفذ 12800.")
             }
@@ -5006,7 +5027,7 @@ runOnUiThread {
                 val refused = generateSequence(e as Throwable?) { it.cause }.take(12).any { it is java.net.ConnectException || it.message?.contains("ECONNREFUSED", true) == true || it.message?.contains("failed to connect", true) == true }
                 val reason = when {
                     refused -> "Remote Package Installer لا يرد على العنوان " + host + ":12800. افتح Remote Package Installer على PS4 ثم أعد المحاولة."
-                    dnsFailure -> "تعذّر حل اسم خادم تنزيل PKG حتى بعد DNS الاحتياطي."
+                    dnsFailure -> "تعذر الاتصال بخادم الحزمة. تحقق من الإنترنت أو جرّب لاحقاً."
                     else -> e.message ?: "خطأ غير معروف"
                 }
                 activeDirectQueueTaskId?.let { taskId ->
@@ -7011,7 +7032,7 @@ runOnUiThread {
                                 layoutDirection = View.LAYOUT_DIRECTION_RTL
                                 background = rounded(if (selectedPhoneEntry?.documentId == entry.documentId) Color.parseColor("#173B70") else cardColor, 13f)
                                 setPadding(dp(9), dp(7), dp(7), dp(7))
-                                layoutParams = LinearLayout.LayoutParams(-1, dp(66)).apply { setMargins(0, dp(3), 0, dp(3)) }
+                                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(3), 0, dp(3)) }
                             }
                             val icon = ImageView(this).apply {
                                 val fileIconName = when {
@@ -7023,7 +7044,7 @@ runOnUiThread {
                                     else -> "insert_drive_file"
                                 }
                                 setImageDrawable(materialIconDrawable(fileIconName, if (entry.isDirectory) Color.parseColor("#4B9BFF") else Color.parseColor("#8EA9D2"), 25))
-                                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { setMargins(0, 0, dp(10), 0) }
+                                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { setMargins(0, 0, dp(5), 0) }
                             }
                             item.addView(icon)
                             val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
@@ -7041,9 +7062,9 @@ runOnUiThread {
                                     setTextColor(Color.WHITE)
                                     background = rounded(Color.parseColor("#087CC4"), 9f)
                                     minHeight = dp(40); minimumHeight = dp(40)
-                                    layoutParams = LinearLayout.LayoutParams(dp(112), dp(42)).apply { marginStart = dp(4) }
+                                    layoutParams = LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(3) }
                                 }
-                                item.addView(directButton)
+                                details.addView(directButton)
                                 details.addView(smallBtn("نقل إلى PS4") {
                                     enqueueFiles(listOf(entry.uri), true)
                                 }.apply {
