@@ -34,6 +34,7 @@ class LocalPkgHttpServer(
         Thread(runnable, "pkg-progress-ticker").apply { isDaemon = true }
     }
     @Volatile private var serverStartedAt = 0L
+    @Volatile private var firstWireByteAt = 0L
     @Volatile private var wireBytesTransferred = 0L
     @Volatile private var lastWireSampleBytes = 0L
     @Volatile private var lastWireSampleAt = 0L
@@ -59,6 +60,9 @@ class LocalPkgHttpServer(
         server.soTimeout = 30000
         running = true
         serverStartedAt = android.os.SystemClock.elapsedRealtime()
+        firstWireByteAt = 0L
+        wireBytesTransferred = 0L
+        lastWireSampleBytes = 0L
         lastWireSampleAt = serverStartedAt
         progressTicker.scheduleAtFixedRate({
             if (!running) return@scheduleAtFixedRate
@@ -68,8 +72,8 @@ class LocalPkgHttpServer(
             val currentSpeed = if (paused || TransferRuntime.paused) 0.0
                 else ((wireNow - lastWireSampleBytes).coerceAtLeast(0L) * 1000.0) / sampleElapsed
             val totalElapsed = (now - serverStartedAt).coerceAtLeast(1L)
-            val averageSpeed = if (paused || TransferRuntime.paused) 0.0
-                else (wireNow * 1000.0) / totalElapsed
+            val firstByteAt = firstWireByteAt
+            val averageSpeed = if (firstByteAt > 0L) (wireNow * 1000.0) / (now - firstByteAt).coerceAtLeast(1L) else 0.0
             lastWireSampleAt = now
             lastWireSampleBytes = wireNow
             try { onProgress(latestProgressBytes, fileSize, currentSpeed, averageSpeed) }
@@ -217,7 +221,10 @@ class LocalPkgHttpServer(
                             rangeWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - writeStartedNanos
                             rangeWriteCalls++
                             rangeBytes += count
-                            synchronized(coverageLock) { wireBytesTransferred += count.toLong() }
+                            synchronized(coverageLock) {
+                                if (firstWireByteAt == 0L) firstWireByteAt = android.os.SystemClock.elapsedRealtime()
+                                wireBytesTransferred += count.toLong()
+                            }
                             position += count
                             remaining -= count
                             reportCoverage(position - count, position - 1L)
