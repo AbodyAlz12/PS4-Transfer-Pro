@@ -25,13 +25,8 @@ object AppUpdateManager {
         Thread {
             var connection: HttpURLConnection? = null
             try {
-                connection = (URL(RELEASE_API).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 10000
-                    readTimeout = 15000
-                    instanceFollowRedirects = true
-                    setRequestProperty("Accept", "application/vnd.github+json")
-                    setRequestProperty("User-Agent", "PS4-Transfer-Pro-Android")
-                }
+                connection = DnsFallbackHttp.open(URL(RELEASE_API), "GET",
+                    mapOf("Accept" to "application/vnd.github+json", "User-Agent" to "PS4-Transfer-Pro-Android"), 10000, 15000)
                 if (connection.responseCode !in 200..299) throw IllegalStateException("GitHub HTTP ${connection.responseCode}")
                 val release = connection.inputStream.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
                 if (release.optBoolean("draft", false) || release.optBoolean("prerelease", false)) return@Thread
@@ -94,14 +89,8 @@ object AppUpdateManager {
                 if (!directory.exists() && !directory.mkdirs()) throw IllegalStateException("تعذر إنشاء مجلد التحديث.")
                 val apk = File(directory, UPDATE_FILE)
                 val partial = File(directory, UPDATE_FILE + ".part")
-                connection = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 15000
-                    readTimeout = 60000
-                    instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "PS4-Transfer-Pro-Android")
-                    setRequestProperty("Accept", "application/vnd.android.package-archive")
-                    useCaches = false
-                }
+                connection = DnsFallbackHttp.open(URL(apkUrl), "GET",
+                    mapOf("User-Agent" to "PS4-Transfer-Pro-Android", "Accept" to "application/vnd.android.package-archive"), 15000, 60000)
                 if (connection.responseCode !in 200..299) throw IllegalStateException("فشل تنزيل التحديث (HTTP ${connection.responseCode}).")
                 val expected = connection.contentLengthLong
                 var received = 0L
