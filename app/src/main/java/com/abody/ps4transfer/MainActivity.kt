@@ -5416,7 +5416,12 @@ runOnUiThread {
                 (it.state == "queued" || it.state == "failed" || it.state == "cancelled") }?.copy()
         }
         if (task == null) { setStatus("هذه المهمة غير جاهزة للتثبيت المباشر."); return }
+        synchronized(queueLock) {
+            transferQueue.firstOrNull { it.id == task.id }?.apply { state = "running"; sent = 0L; error = "" }
+            persistQueueLocked()
+        }
         activeDirectQueueTaskId = task.id
+        renderQueue()
         startDirectInstall(task.uri, task.name, task.size)
     }
 
