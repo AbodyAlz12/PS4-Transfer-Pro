@@ -137,7 +137,7 @@ class MainActivity : Activity() {
     private var searchTerm = ""
     private var pendingRemoteCopyPath: String? = null
     private var pendingRemoteCopyName: String? = null
-    private var fileGridMode = getSharedPreferences("ps4", MODE_PRIVATE).getBoolean("file_grid_mode", false)
+    private var fileGridMode = false
     private var phoneFilesFilter = "all"
     private var selectedPhoneEntry: PhoneFileEntry? = null
     private var phoneStorageSummary: TextView? = null
@@ -561,6 +561,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         CrashReporter.install(applicationContext)
         val prefs = getSharedPreferences("ps4", MODE_PRIVATE)
+        fileGridMode = prefs.getBoolean("file_grid_mode", false)
         // Remove an old saved low-speed cap once for this performance update.
         // Users can still choose a new cap manually from Settings afterwards.
         if (!prefs.getBoolean("speed_limit_reset_734", false)) {
