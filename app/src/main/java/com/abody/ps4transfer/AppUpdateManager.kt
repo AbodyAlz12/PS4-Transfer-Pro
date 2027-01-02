@@ -1,7 +1,10 @@
 package com.abody.ps4transfer
 
 import android.app.Activity
-import android.app.AlertDialog
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -13,75 +16,73 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
+import java.util.Locale
 
 object AppUpdateManager {
-    private const val RELEASE_API = "https://api.github.com/repos/AbodyAlz12/PS4-Transfer-Pro/releases/latest"
+    private const val UPDATE_MANIFEST =
+        "https://raw.githubusercontent.com/AbodyAlz12/PS4-Transfer-Pro/main/releases/update.json"
     private const val PREFS = "ps4"
-    private const val PENDING_INSTALL = "pending_app_update_install"
     private const val UPDATE_DIR = "updates"
     private const val UPDATE_FILE = "PS4-Transfer-Pro-update.apk"
+    private const val NOTIFICATION_CHANNEL = "ps4_app_updates"
+    private const val NOTIFICATION_ID = 781
 
-    fun checkForUpdate(activity: Activity, onUpdate: (String, String, String) -> Unit) {
+    fun checkForUpdate(activity: Activity, onUpdate: (String, String, String, String) -> Unit) {
         Thread {
             var connection: HttpURLConnection? = null
             try {
-                connection = DnsFallbackHttp.open(URL(RELEASE_API), "GET",
-                    mapOf("Accept" to "application/vnd.github+json", "User-Agent" to "PS4-Transfer-Pro-Android"), 10000, 15000)
-                if (connection.responseCode !in 200..299) throw IllegalStateException("GitHub HTTP ${connection.responseCode}")
-                val release = connection.inputStream.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
-                if (release.optBoolean("draft", false) || release.optBoolean("prerelease", false)) return@Thread
-                val latestTag = release.optString("tag_name", "").trim()
-                val currentVersion = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()
-                if (latestTag.isBlank() || compareVersions(latestTag, currentVersion) <= 0) return@Thread
-                val assets = release.optJSONArray("assets") ?: return@Thread
-                var apkUrl = ""
-                for (i in 0 until assets.length()) {
-                    val asset = assets.optJSONObject(i) ?: continue
-                    val name = asset.optString("name", "")
-                    val url = asset.optString("browser_download_url", "")
-                    if (name.endsWith(".apk", true) && url.startsWith("https://")) {
-                        apkUrl = url
-                        break
-                    }
-                }
-                if (apkUrl.isBlank()) return@Thread
-                val notes = release.optString("body", "").trim().take(5000)
+                connection = DnsFallbackHttp.open(URL(UPDATE_MANIFEST), "GET",
+                    mapOf("User-Agent" to "PS4-Transfer-Pro-Android", "Cache-Control" to "no-cache"),
+                    8000, 10000)
+                if (connection.responseCode !in 200..299) return@Thread
+                val manifest = connection.inputStream.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
+                val remoteCode = manifest.optLong("versionCode", 0L)
+                val apkUrl = manifest.optString("apkUrl", "")
+                val sha256 = manifest.optString("sha256", "").lowercase(Locale.ROOT)
+                if (remoteCode <= 0L || apkUrl.isBlank() || !apkUrl.startsWith("https://") ||
+                    !sha256.matches(Regex("[a-f0-9]{64}"))) return@Thread
+                val packageInfo = activity.packageManager.getPackageInfo(activity.packageName, 0)
+                val localCode = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else @Suppress("DEPRECATION") packageInfo.versionCode.toLong()
+                if (remoteCode <= localCode) return@Thread
+                val version = manifest.optString("versionName", "Build $remoteCode")
+                val notes = manifest.optString("notes", "تحسينات وإصلاحات عامة.")
                 activity.runOnUiThread {
                     if (!activity.isFinishing && (Build.VERSION.SDK_INT < 17 || !activity.isDestroyed)) {
-                        onUpdate(latestTag, notes, apkUrl)
+                        onUpdate(version, notes, apkUrl, sha256)
                     }
                 }
+                postUpdateNotification(activity, version)
             } catch (caughtError: Exception) {
                 ErrorLogManager.record(activity, "app-update-check", caughtError)
-                // Update checks are optional; keep the app usable when GitHub is unavailable.
             } finally {
                 connection?.disconnect()
             }
         }.start()
     }
 
-    private fun compareVersions(first: String, second: String): Int {
-        fun numbers(value: String): List<Long> =
-            Regex("\\d+").findAll(value).mapNotNull { it.value.toLongOrNull() }.toList()
-        val a = numbers(first)
-        val b = numbers(second)
-        if (a.isEmpty() || b.isEmpty()) return 0
-        for (i in 0 until maxOf(a.size, b.size)) {
-            val left = a.getOrElse(i) { 0L }
-            val right = b.getOrElse(i) { 0L }
-            if (left != right) return left.compareTo(right)
+    private fun postUpdateNotification(activity: Activity, version: String) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        val manager = activity.getSystemService(Activity.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(NotificationChannel(
+                NOTIFICATION_CHANNEL, "تحديثات التطبيق", NotificationManager.IMPORTANCE_DEFAULT
+            ).apply { description = "تنبيهات توفر إصدارات جديدة من PS4 Transfer Pro" })
         }
-        // A stable release is newer than a beta with the same numeric version.
-        val firstIsPreRelease = Regex("(?i)(alpha|beta|rc|pre)").containsMatchIn(first)
-        val secondIsPreRelease = Regex("(?i)(alpha|beta|rc|pre)").containsMatchIn(second)
-        return when {
-            firstIsPreRelease == secondIsPreRelease -> 0
-            firstIsPreRelease -> -1
-            else -> 1
-        }
+        val intent = Intent(activity, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val pending = PendingIntent.getActivity(activity, NOTIFICATION_ID, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0))
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(activity, NOTIFICATION_CHANNEL)
+            else @Suppress("DEPRECATION") Notification.Builder(activity)
+        manager.notify(NOTIFICATION_ID, builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("يتوفر تحديث جديد لـ PS4 Transfer Pro")
+            .setContentText(version + " • اضغط لفتح التطبيق")
+            .setContentIntent(pending).setAutoCancel(true).build())
     }
 
-    fun downloadAndInstall(activity: Activity, apkUrl: String) {
+    fun downloadAndInstall(activity: Activity, apkUrl: String, expectedSha256: String) {
         Thread {
             var connection: HttpURLConnection? = null
             try {
@@ -90,9 +91,11 @@ object AppUpdateManager {
                 val apk = File(directory, UPDATE_FILE)
                 val partial = File(directory, UPDATE_FILE + ".part")
                 connection = DnsFallbackHttp.open(URL(apkUrl), "GET",
-                    mapOf("User-Agent" to "PS4-Transfer-Pro-Android", "Accept" to "application/vnd.android.package-archive"), 15000, 60000)
+                    mapOf("User-Agent" to "PS4-Transfer-Pro-Android", "Accept" to "application/vnd.android.package-archive"),
+                    15000, 60000)
                 if (connection.responseCode !in 200..299) throw IllegalStateException("فشل تنزيل التحديث (HTTP ${connection.responseCode}).")
-                val expected = connection.contentLengthLong
+                val expectedSize = connection.contentLengthLong
+                val digest = MessageDigest.getInstance("SHA-256")
                 var received = 0L
                 connection.inputStream.use { input ->
                     FileOutputStream(partial).use { output ->
@@ -101,32 +104,34 @@ object AppUpdateManager {
                             val count = input.read(buffer)
                             if (count < 0) break
                             if (count == 0) continue
+                            digest.update(buffer, 0, count)
                             output.write(buffer, 0, count)
                             received += count
                         }
                         output.fd.sync()
                     }
                 }
-                if (received < 1024L || (expected > 0L && received != expected)) {
+                if (received < 1024L || (expectedSize > 0L && received != expectedSize))
                     throw IllegalStateException("ملف التحديث غير مكتمل؛ لم يتم تثبيته.")
-                }
+                val actualSha256 = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                if (!actualSha256.equals(expectedSha256, true))
+                    throw IllegalStateException("فشل التحقق من SHA-256؛ رُفض ملف التحديث.")
                 val archive = activity.packageManager.getPackageArchiveInfo(partial.absolutePath, 0)
                     ?: throw IllegalStateException("الملف الذي تم تنزيله ليس APK صالحاً.")
-                if (archive.packageName != activity.packageName) {
+                if (archive.packageName != activity.packageName)
                     throw IllegalStateException("ملف التحديث لا يخص تطبيق PS4 Transfer Pro.")
-                }
                 if (apk.exists() && !apk.delete()) throw IllegalStateException("تعذر استبدال ملف التحديث السابق.")
                 if (!partial.renameTo(apk)) throw IllegalStateException("تعذر تجهيز ملف التحديث للتثبيت.")
                 activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE).edit()
-                    .putBoolean(PENDING_INSTALL, true).apply()
+                    .putBoolean("pending_app_update_install", true).apply()
                 activity.runOnUiThread {
-                    Toast.makeText(activity, "اكتمل تنزيل التحديث. جارٍ فتح مثبت Android...", Toast.LENGTH_LONG).show()
+                    Toast.makeText(activity, "اكتمل التنزيل والتحقق من الملف. جارٍ فتح مثبت Android...", Toast.LENGTH_LONG).show()
                     installPending(activity)
                 }
-            } catch (e: Exception) {
-                ErrorLogManager.record(activity, "app-update-download-install", e)
+            } catch (error: Exception) {
+                ErrorLogManager.record(activity, "app-update-download-install", error)
                 activity.runOnUiThread {
-                    Toast.makeText(activity, e.message ?: "تعذر تنزيل التحديث.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(activity, error.message ?: "تعذر تنزيل التحديث.", Toast.LENGTH_LONG).show()
                 }
             } finally {
                 connection?.disconnect()
@@ -136,18 +141,16 @@ object AppUpdateManager {
 
     fun installPending(activity: Activity) {
         val prefs = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
-        if (!prefs.getBoolean(PENDING_INSTALL, false)) return
+        if (!prefs.getBoolean("pending_app_update_install", false)) return
         val apk = File(File(activity.cacheDir, UPDATE_DIR), UPDATE_FILE)
         if (!apk.isFile || apk.length() < 1024L) {
-            prefs.edit().putBoolean(PENDING_INSTALL, false).apply()
+            prefs.edit().putBoolean("pending_app_update_install", false).apply()
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.packageManager.canRequestPackageInstalls()) {
             try {
-                activity.startActivity(Intent(
-                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:" + activity.packageName)
-                ))
+                activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + activity.packageName)))
             } catch (caughtError: Exception) {
                 ErrorLogManager.record(activity, "app-update-install-permission", caughtError)
                 Toast.makeText(activity, "اسمح بتثبيت التطبيقات من هذا المصدر ثم أعد المحاولة.", Toast.LENGTH_LONG).show()
@@ -160,11 +163,11 @@ object AppUpdateManager {
                 setDataAndType(uri, "application/vnd.android.package-archive")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            prefs.edit().putBoolean(PENDING_INSTALL, false).apply()
+            prefs.edit().putBoolean("pending_app_update_install", false).apply()
             activity.startActivity(install)
-        } catch (e: Exception) {
-            ErrorLogManager.record(activity, "app-update-launch-installer", e)
-            Toast.makeText(activity, e.message ?: "تعذر فتح مثبت التحديث.", Toast.LENGTH_LONG).show()
+        } catch (error: Exception) {
+            ErrorLogManager.record(activity, "app-update-launch-installer", error)
+            Toast.makeText(activity, error.message ?: "تعذر فتح مثبت التحديث.", Toast.LENGTH_LONG).show()
         }
     }
 }
