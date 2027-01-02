@@ -7080,11 +7080,17 @@ runOnUiThread {
                         val batchEnd = minOf(displayed + 80, sorted.size)
                         for (entry in sorted.subList(displayed, batchEnd)) {
                             val item = LinearLayout(this).apply {
-                                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                                orientation = LinearLayout.VERTICAL
+                                gravity = Gravity.CENTER_HORIZONTAL
                                 layoutDirection = View.LAYOUT_DIRECTION_RTL
-                                background = rounded(if (selectedPhoneEntry?.documentId == entry.documentId) Color.parseColor("#173B70") else cardColor, 13f)
-                                setPadding(dp(9), dp(7), dp(7), dp(7))
-                                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(3), 0, dp(3)) }
+                                background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                                    intArrayOf(Color.parseColor("#172B48"), Color.parseColor("#0D1B31"))).apply {
+                                    cornerRadius = dp(15).toFloat()
+                                    setStroke(dp(1), if (selectedPhoneEntry?.documentId == entry.documentId)
+                                        Color.parseColor("#3B91F0") else Color.parseColor("#263D5D"))
+                                }
+                                setPadding(dp(10), dp(10), dp(10), dp(10))
+                                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(4)) }
                             }
                             val icon = ImageView(this).apply {
                                 val fileIconName = when {
@@ -7096,11 +7102,19 @@ runOnUiThread {
                                     else -> "insert_drive_file"
                                 }
                                 setImageDrawable(materialIconDrawable(fileIconName, if (entry.isDirectory) Color.parseColor("#4B9BFF") else Color.parseColor("#8EA9D2"), 25))
-                                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { setMargins(0, 0, dp(5), 0) }
+                                layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply { bottomMargin = dp(8) }
                             }
                             item.addView(icon)
-                            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-                            details.addView(text(entry.name, 13f, Color.WHITE, true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR; gravity = Gravity.START; setPadding(dp(4), 0, 0, 0) })
+                            val details = LinearLayout(this).apply {
+                                orientation = LinearLayout.VERTICAL
+                                gravity = Gravity.CENTER_HORIZONTAL
+                                layoutParams = LinearLayout.LayoutParams(-1, -2)
+                            }
+                            details.addView(text(entry.name, 13f, Color.WHITE, true).apply {
+                                maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                                textDirection = View.TEXT_DIRECTION_FIRST_STRONG_LTR; gravity = Gravity.CENTER
+                                setPadding(dp(2), 0, dp(2), dp(3))
+                            })
                             val dateLabel = if (entry.modified > 0L) java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.US).format(java.util.Date(entry.modified)) else "التاريخ غير متاح"
                             details.addView(text((if (entry.isDirectory) "مجلد" else fmt(entry.size)) + "  •  " + dateLabel, 10f, gray, false).apply { maxLines = 1 })
                             item.addView(details)
@@ -7127,8 +7141,10 @@ runOnUiThread {
                                 }, LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(3) })
                             }
                             val more = android.widget.ImageButton(this).apply {
-                                setImageDrawable(materialIconDrawable("more-vert", gray, 20)); background = rounded(Color.TRANSPARENT, 8f)
-                                contentDescription = "خيارات " + entry.name; layoutParams = LinearLayout.LayoutParams(dp(34), dp(42))
+                                setImageDrawable(materialIconDrawable("more-vert", gray, 20))
+                                background = rounded(Color.TRANSPARENT, 8f)
+                                contentDescription = "خيارات " + entry.name
+                                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { gravity = Gravity.END }
                                 setOnClickListener { selectedPhoneEntry = entry; showPhoneFileActions(entry) }
                             }
                             item.addView(more)
