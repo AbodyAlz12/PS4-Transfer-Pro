@@ -275,6 +275,7 @@ class MainActivity : Activity() {
     private var localPkgCacheUri: String = ""
     private var localPkgCacheFile: File? = null
     @Volatile private var remoteDirectInstallTemp: File? = null
+    @Volatile private var directPkgPreparing = false
 
     private fun clearLocalPkgCache() {
         synchronized(localPkgCacheLock) {
@@ -3316,8 +3317,8 @@ class MainActivity : Activity() {
             setStatus("لا يوجد ملف PKG أو رابط تنزيل صالح لهذا التطبيق.")
             return
         }
-        if (queueRunning || urlDownloadRunning || phoneCopyRunning || directInstallServer != null) {
-            setStatus("أنه عملية النقل أو التثبيت الحالية أولاً ثم حاول تثبيت التطبيق.")
+        if (queueRunning || urlDownloadRunning || phoneCopyRunning || directInstallServer != null || directPkgPreparing) {
+            setStatus("أنه عملية النقل أو تجهيز التثبيت الحالية أولاً ثم حاول تثبيت التطبيق.")
             return
         }
         TransferRuntime.cancelRequested = false
@@ -3599,7 +3600,67 @@ class MainActivity : Activity() {
     }
 
     private fun startDirectInstallFromUrl(sourceUrl: String, name: String, size: Long) {
-        startDirectInstallSource(name, size) { start, end -> openRemotePkgRange(sourceUrl, size, start, end) }
+        if (queueRunning || directInstallServer != null || directPkgPreparing || urlDownloadRunning || phoneCopyRunning) {
+            setStatus("أوقف عملية النقل الحالية أولاً قبل تجهيز حزمة التثبيت.")
+            return
+        }
+        if (size <= 0L) { setStatus("حجم حزمة PKG غير معروف؛ تعذر تجهيزها."); return }
+        val available = android.os.StatFs(cacheDir.absolutePath).availableBytes
+        if (available < size + 16L * 1024L * 1024L) {
+            setStatus("المساحة الحرة في الهاتف لا تكفي لتجهيز الحزمة مؤقتاً. وفر مساحة ثم أعد المحاولة.")
+            return
+        }
+        directPkgPreparing = true
+        setStatus("جارٍ تنزيل الحزمة مؤقتاً إلى الهاتف عبر DNS الاحتياطي، ثم إرسالها إلى PS4...")
+        Thread {
+            val temp = File(cacheDir, "ps4-direct-source-" + UUID.randomUUID().toString() + ".pkg")
+            var connection: HttpURLConnection? = null
+            var handedOff = false
+            try {
+                connection = DnsFallbackHttp.open(URL(sourceUrl), "GET",
+                    mapOf("User-Agent" to "PS4-Transfer-Pro/1.0", "Accept" to "application/octet-stream"),
+                    15000, 60000)
+                val code = connection.responseCode
+                if (code !in 200..299) throw Exception("خادم تنزيل الحزمة أعاد HTTP " + code)
+                val expected = connection.contentLengthLong
+                var received = 0L
+                connection.inputStream.use { input ->
+                    FileOutputStream(temp).use { output ->
+                        val buffer = ByteArray(1024 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (count == 0) continue
+                            output.write(buffer, 0, count)
+                            received += count
+                            if (received > size) throw Exception("مصدر PKG أرسل بيانات أكبر من الحجم المتوقع.")
+                        }
+                        output.fd.sync()
+                    }
+                }
+                if (received != size || (expected > 0L && received != expected))
+                    throw Exception("لم يكتمل تنزيل الحزمة المؤقتة: " + fmt(received) + " من " + fmt(size) + ".")
+                FileInputStream(temp).use { input ->
+                    val magic = ByteArray(4)
+                    if (input.read(magic) != 4 || magic[0] != 0x7f.toByte() || magic[1] != 0x43.toByte() ||
+                        magic[2] != 0x4e.toByte() || magic[3] != 0x54.toByte())
+                        throw Exception("الرابط لم يُرجع ملف PS4 PKG صالحاً.")
+                }
+                remoteDirectInstallTemp = temp
+                handedOff = true
+                runOnUiThread {
+                    directPkgPreparing = false
+                    startDirectInstall(Uri.fromFile(temp), name, size)
+                }
+            } catch (error: Exception) {
+                try { temp.delete() } catch (_: Exception) { }
+                directPkgPreparing = false
+                setStatus("تعذر تجهيز حزمة التطبيق: " + (error.message ?: "خطأ شبكة غير معروف"))
+            } finally {
+                connection?.disconnect()
+                if (!handedOff) directPkgPreparing = false
+            }
+        }.start()
     }
 
     private fun downloadPs4AppToDownloads(entry: Ps4AppEntry, startNow: Boolean = false) {
@@ -3607,8 +3668,8 @@ class MainActivity : Activity() {
             openPs4AppSource(entry)
             return
         }
-        if (queueRunning || urlDownloadRunning || phoneCopyRunning || directInstallServer != null) {
-            setStatus("أوقف عملية النقل أو التثبيت الحالية أولاً، ثم حاول تنزيل التطبيق.")
+        if (queueRunning || urlDownloadRunning || phoneCopyRunning || directInstallServer != null || directPkgPreparing) {
+            setStatus("أوقف عملية النقل أو تجهيز التثبيت الحالية أولاً، ثم حاول تنزيل التطبيق.")
             return
         }
         if (!startNow) {
@@ -6220,6 +6281,7 @@ runOnUiThread {
     }
 
     private fun upload() {
+        if (directPkgPreparing) { setStatus("انتظر انتهاء تجهيز حزمة التثبيت المباشر أولاً."); return }
         if (phoneCopyRunning) {
             setStatus("انتظر انتهاء نقل ملف الهاتف إلى PS4 أولاً.")
             return
