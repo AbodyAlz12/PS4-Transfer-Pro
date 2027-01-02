@@ -21,18 +21,23 @@ class LocalPkgHttpServer(
     private val fileName: String,
     private val fileSize: Long,
     private val openFile: (Long, Long) -> InputStream,
-    private val onProgress: (Long, Long, Double) -> Unit,
+    private val onProgress: (Long, Long, Double, Double) -> Unit,
     private val onComplete: () -> Unit,
     private val onStopped: () -> Unit,
     private val onDiagnostic: (String, Throwable?, String) -> Unit = { _, _, _ -> }
 ) : Closeable {
     private val server = ServerSocket()
-    private val workers = Executors.newFixedThreadPool(4) { runnable ->
+    private val workers = Executors.newFixedThreadPool(8) { runnable ->
         Thread(runnable, "pkg-http-client").apply { isDaemon = true }
     }
     private val progressTicker = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "pkg-progress-ticker").apply { isDaemon = true }
     }
+    @Volatile private var serverStartedAt = 0L
+    @Volatile private var wireBytesTransferred = 0L
+    @Volatile private var lastWireSampleBytes = 0L
+    @Volatile private var lastWireSampleAt = 0L
+    @Volatile private var rangeRequestCount = 0L
     private val coverage = TreeMap<Long, Long>()
     private val coverageLock = java.lang.Object()
     private val activeSockets = java.util.concurrent.ConcurrentHashMap.newKeySet<Socket>()
@@ -42,11 +47,7 @@ class LocalPkgHttpServer(
     @Volatile private var completedAt = 0L
     @Volatile private var completionReported = false
     @Volatile private var stoppedReported = false
-    private var lastProgressTime = android.os.SystemClock.elapsedRealtime()
-    private var lastProgressBytes = 0L
     @Volatile private var latestProgressBytes = 0L
-    @Volatile private var latestSpeedBytesPerSecond = 0.0
-    @Volatile private var lastUniqueProgressAt = android.os.SystemClock.elapsedRealtime()
     private val token = java.util.UUID.randomUUID().toString().replace("-", "")
     val requestPath: String = "/pkg/" + token + "/" +
         URLEncoder.encode(fileName, "UTF-8").replace("+", "%20")
@@ -57,13 +58,23 @@ class LocalPkgHttpServer(
         server.bind(InetSocketAddress("0.0.0.0", 0))
         server.soTimeout = 30000
         running = true
+        serverStartedAt = android.os.SystemClock.elapsedRealtime()
+        lastWireSampleAt = serverStartedAt
         progressTicker.scheduleAtFixedRate({
             if (!running) return@scheduleAtFixedRate
             val now = android.os.SystemClock.elapsedRealtime()
-            val speed = if (now - lastUniqueProgressAt >= 650L || paused || TransferRuntime.paused) 0.0
-                else latestSpeedBytesPerSecond
-            try { onProgress(latestProgressBytes, fileSize, speed) } catch (caughtError: Exception) { onDiagnostic("pkg-http-progress-callback", caughtError, "") }
-        }, 0L, 200L, TimeUnit.MILLISECONDS)
+            val sampleElapsed = (now - lastWireSampleAt).coerceAtLeast(1L)
+            val wireNow = wireBytesTransferred
+            val currentSpeed = if (paused || TransferRuntime.paused) 0.0
+                else ((wireNow - lastWireSampleBytes).coerceAtLeast(0L) * 1000.0) / sampleElapsed
+            val totalElapsed = (now - serverStartedAt).coerceAtLeast(1L)
+            val averageSpeed = if (paused || TransferRuntime.paused) 0.0
+                else (wireNow * 1000.0) / totalElapsed
+            lastWireSampleAt = now
+            lastWireSampleBytes = wireNow
+            try { onProgress(latestProgressBytes, fileSize, currentSpeed, averageSpeed) }
+            catch (caughtError: Exception) { onDiagnostic("pkg-http-progress-callback", caughtError, "") }
+        }, 0L, 1L, TimeUnit.SECONDS)
         Thread({ acceptLoop() }, "pkg-http-server").apply { isDaemon = true }.start()
         return server.localPort
     }
@@ -104,104 +115,117 @@ class LocalPkgHttpServer(
     private fun handle(socket: Socket) {
         socket.use { client ->
             try {
-                client.soTimeout = 30000
+                client.soTimeout = 15000
                 val reader = BufferedReader(InputStreamReader(client.getInputStream(), Charsets.ISO_8859_1))
-                val request = reader.readLine() ?: return
-                val parts = request.split(" ")
-                if (parts.size < 2) {
-                    respond(client, 400, "Bad Request", "Invalid request")
-                    return
-                }
-                val method = parts[0].uppercase()
-                val target = parts[1].substringBefore("?")
-                val headers = HashMap<String, String>()
-                var headerCount = 0
-                while (headerCount++ < 100) {
-                    val line = reader.readLine() ?: break
-                    if (line.isEmpty()) break
-                    val colon = line.indexOf(':')
-                    if (colon > 0) headers[line.substring(0, colon).trim().lowercase()] =
-                        line.substring(colon + 1).trim()
-                }
-                lastActivity = System.currentTimeMillis()
-                if (target != requestPath) {
-                    respond(client, 404, "Not Found", "Not found")
-                    return
-                }
-                if (method != "GET" && method != "HEAD") {
-                    respond(client, 405, "Method Not Allowed", "Only GET and HEAD are supported")
-                    return
-                }
-
-                val range = parseRange(headers["range"])
-                if (range == null) {
-                    val output = client.getOutputStream()
-                    val header = "HTTP/1.1 416 Range Not Satisfiable\r\n" +
-                        "Content-Range: bytes */$fileSize\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                val output = client.getOutputStream()
+                while (running && !TransferRuntime.cancelRequested) {
+                    val request = try { reader.readLine() } catch (_: SocketTimeoutException) { break } ?: break
+                    if (request.isBlank()) continue
+                    val parts = request.split(" ")
+                    if (parts.size < 2) {
+                        respond(client, 400, "Bad Request", "Invalid request")
+                        break
+                    }
+                    val method = parts[0].uppercase()
+                    val target = parts[1].substringBefore("?")
+                    val headers = HashMap<String, String>()
+                    var headerCount = 0
+                    while (headerCount++ < 100) {
+                        val line = reader.readLine() ?: break
+                        if (line.isEmpty()) break
+                        val colon = line.indexOf(':')
+                        if (colon > 0) headers[line.substring(0, colon).trim().lowercase()] =
+                            line.substring(colon + 1).trim()
+                    }
+                    val http11 = parts.lastOrNull()?.equals("HTTP/1.1", true) == true
+                    val keepAlive = headers["connection"]?.equals("close", true) != true &&
+                        (http11 || headers["connection"]?.equals("keep-alive", true) == true)
+                    lastActivity = System.currentTimeMillis()
+                    if (target != requestPath) {
+                        respond(client, 404, "Not Found", "Not found")
+                        break
+                    }
+                    if (method != "GET" && method != "HEAD") {
+                        respond(client, 405, "Method Not Allowed", "Only GET and HEAD are supported")
+                        break
+                    }
+                    val range = parseRange(headers["range"])
+                    if (range == null) {
+                        respond(client, 416, "Range Not Satisfiable", "Invalid range")
+                        break
+                    }
+                    val (start, end, partial) = range
+                    val length = end - start + 1L
+                    val status = if (partial) "206 Partial Content" else "200 OK"
+                    val connectionHeader = if (keepAlive) "keep-alive" else "close"
+                    val header = buildString {
+                        append("HTTP/1.1 ").append(status).append("\r\n")
+                        append("Content-Type: application/octet-stream\r\n")
+                        append("Content-Length: ").append(length).append("\r\n")
+                        append("Accept-Ranges: bytes\r\n")
+                        if (partial) append("Content-Range: bytes ").append(start).append("-").append(end)
+                            .append("/").append(fileSize).append("\r\n")
+                        append("Cache-Control: no-store\r\n")
+                        append("Connection: ").append(connectionHeader).append("\r\n")
+                        if (keepAlive) append("Keep-Alive: timeout=15, max=100\r\n")
+                        append("\r\n")
+                    }
                     output.write(header.toByteArray(Charsets.ISO_8859_1))
                     output.flush()
-                    return
-                }
-                val (start, end, partial) = range
-                val length = end - start + 1L
-                val status = if (partial) "206 Partial Content" else "200 OK"
-                val output = client.getOutputStream()
-                val header = buildString {
-                    append("HTTP/1.1 ").append(status).append("\r\n")
-                    append("Content-Type: application/octet-stream\r\n")
-                    append("Content-Length: ").append(length).append("\r\n")
-                    append("Accept-Ranges: bytes\r\n")
-                    if (partial) append("Content-Range: bytes ").append(start).append("-").append(end)
-                        .append("/").append(fileSize).append("\r\n")
-                    append("Cache-Control: no-store\r\n")
-                    append("Connection: close\r\n\r\n")
-                }
-                output.write(header.toByteArray(Charsets.ISO_8859_1))
-                output.flush()
-                if (method == "HEAD") return
-
-                var rangeReadNanos = 0L
-                var rangeWriteNanos = 0L
-                var rangeReadCalls = 0L
-                var rangeWriteCalls = 0L
-                var rangeBytes = 0L
-                val rangeStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
-                val sourceOpenStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
-                val source = openFile(start, end)
-                val rangeOpenNanos = android.os.SystemClock.elapsedRealtimeNanos() - sourceOpenStartedNanos
-                source.use { input ->
-                    val buffer = ByteArray(512 * 1024)
-                    var remaining = length
-                    var position = start
-                    while (remaining > 0L && running) {
-                        synchronized(coverageLock) {
-                            while ((paused || TransferRuntime.paused) && running && !TransferRuntime.cancelRequested) coverageLock.wait(500L)
-                        }
-                        if (!running || TransferRuntime.cancelRequested) break
-                        val readStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
-                        val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                        rangeReadNanos += android.os.SystemClock.elapsedRealtimeNanos() - readStartedNanos
-                        rangeReadCalls++
-                        if (count < 0) throw IllegalStateException("Source PKG ended before expected size")
-                        val writeStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
-                        output.write(buffer, 0, count)
-                        rangeWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - writeStartedNanos
-                        rangeWriteCalls++
-                        rangeBytes += count
-                        position += count
-                        remaining -= count
-                        reportCoverage(position - count, position - 1L)
+                    if (method == "HEAD") {
+                        if (!keepAlive) break
+                        continue
                     }
-                    val flushStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
-                    output.flush()
-                    rangeWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - flushStartedNanos
-                    if (remaining == 0L) lastActivity = System.currentTimeMillis()
-                    onDiagnostic("pkg-http-range-io-metrics", null,
-                        "bytes=$rangeBytes; open_ms=${rangeOpenNanos / 1_000_000}; read_ms=${rangeReadNanos / 1_000_000}; write_ms=${rangeWriteNanos / 1_000_000}; read_calls=$rangeReadCalls; write_calls=$rangeWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - rangeStartedNanos) / 1_000_000}; range_start=$start; range_end=$end; buffer_bytes=524288")
+                    val requestNumber = synchronized(coverageLock) { ++rangeRequestCount }
+                    onDiagnostic("pkg-http-range-request", null,
+                        "request=$requestNumber; method=$method; range_start=$start; range_end=$end; requested_bytes=$length; keep_alive=$keepAlive")
+                    var rangeReadNanos = 0L
+                    var rangeWriteNanos = 0L
+                    var rangeReadCalls = 0L
+                    var rangeWriteCalls = 0L
+                    var rangeBytes = 0L
+                    val rangeStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
+                    val sourceOpenStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
+                    val source = openFile(start, end)
+                    val rangeOpenNanos = android.os.SystemClock.elapsedRealtimeNanos() - sourceOpenStartedNanos
+                    source.use { input ->
+                        val buffer = ByteArray(512 * 1024)
+                        var remaining = length
+                        var position = start
+                        while (remaining > 0L && running) {
+                            synchronized(coverageLock) {
+                                while ((paused || TransferRuntime.paused) && running && !TransferRuntime.cancelRequested)
+                                    coverageLock.wait(500L)
+                            }
+                            if (!running || TransferRuntime.cancelRequested) break
+                            val readStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
+                            val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                            rangeReadNanos += android.os.SystemClock.elapsedRealtimeNanos() - readStartedNanos
+                            rangeReadCalls++
+                            if (count < 0) throw IllegalStateException("Source PKG ended before expected size")
+                            if (count == 0) { Thread.yield(); continue }
+                            val writeStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
+                            output.write(buffer, 0, count)
+                            rangeWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - writeStartedNanos
+                            rangeWriteCalls++
+                            rangeBytes += count
+                            synchronized(coverageLock) { wireBytesTransferred += count.toLong() }
+                            position += count
+                            remaining -= count
+                            reportCoverage(position - count, position - 1L)
+                        }
+                        val flushStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
+                        output.flush()
+                        rangeWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - flushStartedNanos
+                        if (remaining == 0L) lastActivity = System.currentTimeMillis()
+                        onDiagnostic("pkg-http-range-io-metrics", null,
+                            "request=$requestNumber; bytes=$rangeBytes; requested_bytes=$length; open_ms=${rangeOpenNanos / 1_000_000}; read_ms=${rangeReadNanos / 1_000_000}; write_ms=${rangeWriteNanos / 1_000_000}; read_calls=$rangeReadCalls; write_calls=$rangeWriteCalls; total_ms=${(android.os.SystemClock.elapsedRealtimeNanos() - rangeStartedNanos) / 1_000_000}; range_start=$start; range_end=$end; buffer_bytes=524288; keep_alive=$keepAlive")
+                    }
+                    if (!keepAlive) break
                 }
             } catch (caughtError: Exception) {
-                onDiagnostic("pkg-http-range-transfer", caughtError, "A client may close a range request early; a later range can retry it.")
-                // A client may close a range request early; a later range can retry it.
+                if (caughtError !is SocketTimeoutException)
+                    onDiagnostic("pkg-http-range-transfer", caughtError, "A client may close a range request early; a later range can retry it.")
             } finally {
                 activeSockets.remove(client)
             }
@@ -245,8 +269,6 @@ class LocalPkgHttpServer(
 
     private fun reportCoverage(start: Long, end: Long) {
         var completedNow = false
-        var progressBytes = 0L
-        var speed = 0.0
         synchronized(coverageLock) {
             var mergedStart = start
             var mergedEnd = end
@@ -257,27 +279,14 @@ class LocalPkgHttpServer(
                 coverage.remove(entry.key)
             }
             coverage[mergedStart] = mergedEnd
-            progressBytes = coverage.entries.sumOf { it.value - it.key + 1L }.coerceAtMost(fileSize)
-            val now = android.os.SystemClock.elapsedRealtime()
-            if (progressBytes > latestProgressBytes) lastUniqueProgressAt = now
+            val progressBytes = coverage.entries.sumOf { it.value - it.key + 1L }.coerceAtMost(fileSize)
             latestProgressBytes = progressBytes
-            val elapsed = now - lastProgressTime
-            if (elapsed >= 200L || progressBytes >= fileSize) {
-                speed = if (elapsed > 0L) ((progressBytes - lastProgressBytes).coerceAtLeast(0L) / 1_048_576.0) /
-                    (elapsed / 1000.0) else 0.0
-                lastProgressBytes = progressBytes
-                lastProgressTime = now
-                latestSpeedBytesPerSecond = speed
-            } else {
-                speed = -1.0
-            }
             if (!completionReported && progressBytes >= fileSize) {
                 completionReported = true
                 completedAt = System.currentTimeMillis()
                 completedNow = true
             }
         }
-        // UI updates are delivered by the fixed 200 ms ticker, not by every socket read.
         if (completedNow) {
             try { onComplete() } catch (caughtError: Exception) { onDiagnostic("pkg-http-complete-callback", caughtError, "") }
         }
@@ -298,8 +307,6 @@ class LocalPkgHttpServer(
         synchronized(coverageLock) {
             if (paused && !value) {
                 // Exclude paused time from the next throughput sample and ETA.
-                lastProgressTime = android.os.SystemClock.elapsedRealtime()
-                lastProgressBytes = coverage.entries.sumOf { it.value - it.key + 1L }
             }
             paused = value
             coverageLock.notifyAll()
