@@ -64,8 +64,7 @@ jobs:
           echo "$BADGING" | grep -F "package: name='com.abody.ps4transfer'"
           echo "APK integrity, Android signature and package ID checks passed."
 
-      - name: Publish release and update manifest on main
-        if: github.ref == 'refs/heads/main'
+      - name: Publish validated build and update branch manifest
         env:
           GH_TOKEN: ${{ github.token }}
           APK_PATH: app/build/outputs/apk/debug/app-debug.apk
@@ -101,7 +100,7 @@ jobs:
           git add releases/update.json
           if ! git diff --cached --quiet; then
             git commit -m "Publish update manifest for ${TAG}"
-            git push origin HEAD:main
+            git push origin HEAD:${GITHUB_REF_NAME}
           fi
           echo "Published ${TAG}; SHA-256=${SHA256}"
 
