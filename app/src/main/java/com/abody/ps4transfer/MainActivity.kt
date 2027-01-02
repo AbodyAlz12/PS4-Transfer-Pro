@@ -4965,7 +4965,14 @@ runOnUiThread {
             var connection: HttpURLConnection? = null
             var directLastSpeedMb = 0.0
             var directLastSpeedAt = 0L
+            fun awaitDirectInstallResume() {
+                synchronized(queueLock) {
+                    while (queuePaused && !TransferRuntime.cancelRequested) queueLock.wait(300L)
+                }
+                if (TransferRuntime.cancelRequested) throw InterruptedException("تم إلغاء التثبيت المباشر أثناء التجهيز.")
+            }
             try {
+                awaitDirectInstallResume()
                 // Validate and, when needed, spool a non-seekable SAF source before PS4 starts requesting ranges.
                 openRange(0L, 3L).use { input ->
                     val magic = ByteArray(4)
@@ -4979,6 +4986,7 @@ runOnUiThread {
                         magic[2] != 0x4e.toByte() || magic[3] != 0x54.toByte())
                         throw Exception("الرابط أو الملف لا يحتوي على ترويسة PS4 PKG صحيحة.")
                 }
+                awaitDirectInstallResume()
                 val previousServer = directInstallServer
                 directInstallServer = null
                 previousServer?.close()
@@ -5059,6 +5067,7 @@ runOnUiThread {
                 liveTransferLastDataAt = android.os.SystemClock.elapsedRealtime()
                 liveTransferStartedAt = liveTransferLastDataAt
                 directInstallServer = currentServer
+                currentServer.setPaused(queuePaused)
                 val port = currentServer.start()
                 liveSpeedHandler.removeCallbacks(liveSpeedTicker)
                 liveSpeedHandler.postDelayed(liveSpeedTicker, 1000L)
@@ -5643,10 +5652,10 @@ runOnUiThread {
                 transferAverageText?.text = "—"
             }
             if (::pauseButton.isInitialized) {
-                val canStart = queueRunning || directInstallServer != null || snapshot.any { it.state == "queued" }
+                val canStart = queueRunning || directInstallServer != null || activeDirectQueueTaskId != null || snapshot.any { it.state == "queued" }
                 pauseButton.isEnabled = canStart
                 pauseButton.alpha = if (canStart) 1f else 0.48f
-                pauseButton.text = if (queueRunning || directInstallServer != null) tr(if (TransferRuntime.paused) "استئناف النقل" else "إيقاف مؤقت") else tr("بدء النقل إلى PS4")
+                pauseButton.text = if (queueRunning || directInstallServer != null || activeDirectQueueTaskId != null) tr(if (TransferRuntime.paused) "استئناف النقل" else "إيقاف مؤقت") else tr("بدء النقل إلى PS4")
             }
             val visibleTasks = snapshot.filter { it.state == "running" || it.state == "queued" || it.state == "failed" }
                 .take(5)
@@ -5684,12 +5693,17 @@ runOnUiThread {
                 val titleView = text(task.name, 13f, Color.WHITE, true)
                 info.addView(titleView)
                 info.addView(text(titleId ?: "ملف PKG", 10f, gray, false))
+                val runningLabel = if (activeDirectQueueTaskId == task.id) {
+                    if (directInstallServer == null) "جارٍ تجهيز التثبيت المباشر"
+                    else if (liveTransferSent <= 0L) "بانتظار PS4 لطلب الملف"
+                    else "جارٍ الإرسال إلى PS4"
+                } else "جارٍ النقل"
                 info.addView(text(when (task.state) {
-                    "running" -> "جارٍ النقل"
+                    "running" -> runningLabel
                     "queued" -> "في الانتظار"
                     "failed" -> "فشل"
                     else -> task.state
-                }, 11f, if (task.state == "failed") danger else if (task.state == "running") green else gray, true))
+                }, 11f, if (task.state == "failed") danger else if (task.state == "running" && activeDirectQueueTaskId != task.id) green else Color.parseColor("#D9A441"), true))
                 gameRow.addView(info)
                 c.addView(gameRow)
                 val percent = if (task.size > 0) (task.sent * 100 / task.size).toInt().coerceIn(0, 100) else 0
@@ -6232,6 +6246,15 @@ runOnUiThread {
             return
         }
         val direct = directInstallServer
+        if (direct == null && activeDirectQueueTaskId != null) {
+            queuePaused = !queuePaused
+            TransferRuntime.paused = queuePaused
+            synchronized(queueLock) { queueLock.notifyAll() }
+            if (::pauseButton.isInitialized) pauseButton.text = tr(if (queuePaused) "استئناف النقل" else "إيقاف مؤقت")
+            sendNotificationCommand(if (queuePaused) TransferKeepAliveService.ACTION_PAUSE else TransferKeepAliveService.ACTION_RESUME)
+            setStatus(if (queuePaused) "تم إيقاف تجهيز التثبيت المباشر مؤقتاً." else "تم استئناف تجهيز التثبيت المباشر.")
+            return
+        }
         if (direct != null) {
             val paused = !TransferRuntime.paused
             TransferRuntime.paused = paused
