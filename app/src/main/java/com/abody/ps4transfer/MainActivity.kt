@@ -1155,11 +1155,11 @@ class MainActivity : Activity() {
         updateCard.addView(settingCaptionNew("تحقق من وجود إصدار أحدث واحصل على سجل التغييرات."))
         val updateRow = row()
         updateRow.addView(settingButtonNew("تحديث الآن") {
-            AppUpdateManager.checkForUpdate(this) { version, notes, apkUrl ->
+            AppUpdateManager.checkForUpdate(this) { version, notes, apkUrl, sha256 ->
                 runOnUiThread {
                     AlertDialog.Builder(this).setTitle("يتوفر تحديث جديد: " + version)
                         .setMessage(if (notes.isBlank()) "تحسينات وإصلاحات." else notes)
-                        .setPositiveButton("تنزيل وتثبيت") { _, _ -> AppUpdateManager.downloadAndInstall(this, apkUrl) }
+                        .setPositiveButton("تنزيل وتثبيت") { _, _ -> AppUpdateManager.downloadAndInstall(this, apkUrl, sha256) }
                         .setNegativeButton("لاحقاً", null).show()
                 }
             }
@@ -1432,7 +1432,7 @@ class MainActivity : Activity() {
             try { frame.removeView(splashLayer) } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError);}
         }.start()
         renderQueue()
-        AppUpdateManager.checkForUpdate(this) { version, notes, apkUrl ->
+        AppUpdateManager.checkForUpdate(this) { version, notes, apkUrl, sha256 ->
             val message = buildString {
                 append("الإصدار الجديد: ").append(version)
                 append("\\n\\nالتعديلات الجديدة:")
@@ -1443,7 +1443,7 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this)
                 .setTitle("يتوفر تحديث جديد لـ PS4 Transfer Pro")
                 .setMessage(message)
-                .setPositiveButton("تحديث الآن") { _, _ -> AppUpdateManager.downloadAndInstall(this, apkUrl) }
+                .setPositiveButton("تحديث الآن") { _, _ -> AppUpdateManager.downloadAndInstall(this, apkUrl, sha256) }
                 .setNegativeButton("لاحقاً", null)
                 .show()
         }
