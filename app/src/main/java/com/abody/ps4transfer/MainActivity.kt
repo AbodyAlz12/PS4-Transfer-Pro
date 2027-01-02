@@ -3034,6 +3034,17 @@ class MainActivity : Activity() {
         val visible = entries.asSequence()
             .filter { ps4AppsCategory == "الكل" || it.category.ifBlank { "أخرى" } == ps4AppsCategory }
             .filter { ps4AppsSearchTerm.isBlank() || it.name.contains(ps4AppsSearchTerm, true) || it.description.contains(ps4AppsSearchTerm, true) || it.id.contains(ps4AppsSearchTerm, true) }
+            .filter { entry ->
+                when (ps4AppsFilterMode) {
+                    "direct_pkg" -> entry.uri.isNotBlank() || try { URL(entry.url).path.endsWith(".pkg", true) } catch (_: Exception) { false }
+                    "source_only" -> isPs4AppSourceOnly(entry)
+                    "known_size" -> entry.size > 0L
+                    "unknown_size" -> entry.size <= 0L
+                    "large" -> entry.size >= 10L * 1024L * 1024L * 1024L
+                    "small" -> entry.size in 1L until (10L * 1024L * 1024L * 1024L)
+                    else -> true
+                }
+            }
             .let { sequence -> when (ps4AppsSortMode) {
                 "name_desc" -> sequence.sortedByDescending { it.name.lowercase(Locale.ROOT) }
                 "size_desc" -> sequence.sortedByDescending { it.size }
@@ -3061,10 +3072,14 @@ class MainActivity : Activity() {
         ps4AppsBox.addView(hero)
         val toolbar = row().apply { gravity = Gravity.CENTER_VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL; setPadding(dp(4), dp(2), dp(4), dp(5)) }
         toolbar.addView(text("التطبيقات", 14f, Color.WHITE, true).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
-        toolbar.addView(smallBtn(when (ps4AppsSortMode) { "name_desc" -> "الاسم: تنازلي"; "size_desc" -> "الحجم: الأكبر"; "size_asc" -> "الحجم: الأصغر"; else -> "الاسم: تصاعدي" }) {
-            ps4AppsSortMode = when (ps4AppsSortMode) { "name_asc" -> "name_desc"; "name_desc" -> "size_desc"; "size_desc" -> "size_asc"; else -> "name_asc" }
-            renderPs4Apps()
-        }.apply { textSize = 10f; minHeight = dp(38); minimumHeight = dp(38); background = rounded(Color.parseColor("#142B4B"), 11f) })
+        toolbar.addView(smallBtn("تصفية") { showPs4AppsFilterDialog() }.apply {
+            textSize = 10f; minHeight = dp(38); minimumHeight = dp(38)
+            background = rounded(Color.parseColor("#142B4B"), 11f)
+        })
+        toolbar.addView(smallBtn("ترتيب") { showPs4AppsSortDialog() }.apply {
+            textSize = 10f; minHeight = dp(38); minimumHeight = dp(38)
+            background = rounded(Color.parseColor("#142B4B"), 11f)
+        })
         ps4AppsBox.addView(toolbar)
         if (visible.isEmpty()) {
             val empty = outlinedCard().apply {
@@ -3124,6 +3139,36 @@ class MainActivity : Activity() {
         }
         resolveUnknownAppSizes(entries)
     }
+    private fun showPs4AppsFilterDialog() {
+        val modes = listOf("all", "direct_pkg", "source_only", "known_size", "unknown_size", "large", "small")
+        val labels = arrayOf("الكل", "ملفات PKG مباشرة", "مصادر فقط", "حجم معروف", "حجم غير معروف", "أكبر من 10 GB", "أقل من 10 GB")
+        val selected = modes.indexOf(ps4AppsFilterMode).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("تصفية التطبيقات")
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                ps4AppsFilterMode = modes[which]
+                dialog.dismiss()
+                renderPs4Apps()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun showPs4AppsSortDialog() {
+        val modes = listOf("name_asc", "name_desc", "size_desc", "size_asc")
+        val labels = arrayOf("الاسم: أ إلى ي", "الاسم: ي إلى أ", "الحجم: الأكبر أولاً", "الحجم: الأصغر أولاً")
+        val selected = modes.indexOf(ps4AppsSortMode).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("ترتيب التطبيقات")
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                ps4AppsSortMode = modes[which]
+                dialog.dismiss()
+                renderPs4Apps()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
     private fun isPs4AppSourceOnly(entry: Ps4AppEntry): Boolean {
         if (entry.uri.isNotBlank()) return false
         val path = try { URL(entry.url).path } catch (caughtError: Exception) { ErrorLogManager.record(this@MainActivity, "handled-catch", caughtError); "" }
