@@ -34,9 +34,9 @@ class LocalPkgHttpServer(
         Thread(runnable, "pkg-progress-ticker").apply { isDaemon = true }
     }
     @Volatile private var serverStartedAt = 0L
-    @Volatile private var firstWireByteAt = 0L
-    @Volatile private var wireBytesTransferred = 0L
-    @Volatile private var lastWireSampleBytes = 0L
+    private val firstWireByteAt = java.util.concurrent.atomic.AtomicLong(0L)
+    private val wireBytesTransferred = java.util.concurrent.atomic.AtomicLong(0L)
+    private val lastWireSampleBytes = java.util.concurrent.atomic.AtomicLong(0L)
     @Volatile private var lastWireSampleAt = 0L
     private val rangeRequestCount = java.util.concurrent.atomic.AtomicLong(0L)
     private val coverage = TreeMap<Long, Long>()
@@ -63,22 +63,22 @@ class LocalPkgHttpServer(
         server.soTimeout = 30000
         running = true
         serverStartedAt = android.os.SystemClock.elapsedRealtime()
-        firstWireByteAt = 0L
-        wireBytesTransferred = 0L
-        lastWireSampleBytes = 0L
+        firstWireByteAt.set(0L)
+        wireBytesTransferred.set(0L)
+        lastWireSampleBytes.set(0L)
         lastWireSampleAt = serverStartedAt
         progressTicker.scheduleAtFixedRate({
             if (!running) return@scheduleAtFixedRate
             val now = android.os.SystemClock.elapsedRealtime()
             val sampleElapsed = (now - lastWireSampleAt).coerceAtLeast(1L)
-            val wireNow = wireBytesTransferred
+            val wireNow = wireBytesTransferred.get()
+            val previousSampleBytes = lastWireSampleBytes.get()
             val currentSpeed = if (paused || TransferRuntime.paused) 0.0
-                else ((wireNow - lastWireSampleBytes).coerceAtLeast(0L) * 1000.0) / sampleElapsed
-            val totalElapsed = (now - serverStartedAt).coerceAtLeast(1L)
-            val firstByteAt = firstWireByteAt
+                else ((wireNow - previousSampleBytes).coerceAtLeast(0L) * 1000.0) / sampleElapsed
+            val firstByteAt = firstWireByteAt.get()
             val averageSpeed = if (firstByteAt > 0L) (wireNow * 1000.0) / (now - firstByteAt).coerceAtLeast(1L) else 0.0
             lastWireSampleAt = now
-            lastWireSampleBytes = wireNow
+            lastWireSampleBytes.set(wireNow)
             try { onProgress(latestProgressBytes, fileSize, currentSpeed, averageSpeed) }
             catch (caughtError: Exception) { onDiagnostic("pkg-http-progress-callback", caughtError, "") }
         }, 0L, 1L, TimeUnit.SECONDS)
@@ -194,6 +194,7 @@ class LocalPkgHttpServer(
                     val rangeStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
                     val sourceOpenStartedNanos = android.os.SystemClock.elapsedRealtimeNanos()
                     val existingSource = sharedSource
+                    var openedForThisServer = false
                     val source = existingSource ?: synchronized(sourceInitLock) {
                         sharedSource ?: run {
                             val opened = openFile(start, end)
@@ -203,10 +204,11 @@ class LocalPkgHttpServer(
                                 throw IllegalStateException("PKG source must be staged as a seekable local file before serving ranges")
                             }
                             sharedSource = seekable
+                            openedForThisServer = true
                             seekable
                         }
                     }
-                    val sourceReused = existingSource != null
+                    val sourceReused = !openedForThisServer
                     val rangeOpenNanos = if (sourceReused) 0L else android.os.SystemClock.elapsedRealtimeNanos() - sourceOpenStartedNanos
                     try {
                         val sourceChannel = source.channel
@@ -233,10 +235,8 @@ class LocalPkgHttpServer(
                             rangeWriteNanos += android.os.SystemClock.elapsedRealtimeNanos() - writeStartedNanos
                             rangeWriteCalls++
                             rangeBytes += count
-                            synchronized(coverageLock) {
-                                if (firstWireByteAt == 0L) firstWireByteAt = android.os.SystemClock.elapsedRealtime()
-                                wireBytesTransferred += count.toLong()
-                            }
+                            firstWireByteAt.compareAndSet(0L, android.os.SystemClock.elapsedRealtime())
+                            wireBytesTransferred.addAndGet(count.toLong())
                             position += count
                             remaining -= count
                             reportCoverage(position - count, position - 1L)
